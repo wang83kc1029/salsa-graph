@@ -68,13 +68,16 @@
         <div class="flex flex-wrap items-center gap-3">
           <span class="font-medium">狀態轉換圖（可拖曳節點 / 滾輪縮放）</span>
           <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
-            <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: var(--chart-1)"></span> pre_1 (接 123)
+            <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: var(--warning)"></span> pre_1 / 123
           </span>
           <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
-            <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: var(--chart-2)"></span> pre_5 (接 567)
+            <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: var(--primary)"></span> pre_5 / 567
           </span>
           <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
-            <span class="w-4 border-t-2 border-dashed inline-block" style="border-color: var(--warning)"></span> 冷門 / 生疏邊
+            <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: #ef4444"></span> 選中 / 演示中
+          </span>
+          <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]" title="實線＝常用(≥2次)或已標熟練；虛線＝出現≤1次或生疏">
+            <span class="w-4 border-t-2 border-dashed inline-block" style="border-color: var(--muted-foreground)"></span> 虛線=冷門/生疏
           </span>
         </div>
         <div class="flex items-center gap-1">
@@ -1439,6 +1442,9 @@ function fitGraphView() {
 
 function renderGraph() {
   const tc = getThemeColors();
+  const col123 = tc.warning;   // Yellow/Amber: pre_1 nodes & 123 edges
+  const col567 = tc.primary;   // Blue:         pre_5 nodes & 567 edges
+  const colActive = '#ef4444'; // Red:          selected or currently demonstrating nodes & edges
   svg.innerHTML = '';
 
   const defs = el('defs');
@@ -1447,9 +1453,9 @@ function renderGraph() {
     m.appendChild(el('path', { d: 'M 0 1 L 10 5 L 0 9 z', fill: color }));
     return m;
   };
-  defs.appendChild(makeMarker('arr-norm', tc.muted));
-  defs.appendChild(makeMarker('arr-cold', tc.warning));
-  defs.appendChild(makeMarker('arr-active', tc.primary));
+  defs.appendChild(makeMarker('arr-123', col123));
+  defs.appendChild(makeMarker('arr-567', col567));
+  defs.appendChild(makeMarker('arr-active', colActive));
   svg.appendChild(defs);
 
   const root = el('g', { id: 'graph-root', transform: `translate(${state.view.x},${state.view.y}) scale(${state.view.scale})` });
@@ -1462,12 +1468,29 @@ function renderGraph() {
   svg.appendChild(root);
 
   const comboEdgeSet = new Set();
+  const comboNodeSet = new Set();
   let activeComboEdge = null;
   if (state.activeComboId && GRAPH_DATA.combos[state.activeComboId]) {
     const steps = GRAPH_DATA.combos[state.activeComboId].steps;
-    steps.forEach(st => comboEdgeSet.add(st.edge));
+    steps.forEach(st => {
+      comboEdgeSet.add(st.edge);
+      const ed = GRAPH_DATA.edges[st.edge];
+      if (ed) { comboNodeSet.add(ed.from); comboNodeSet.add(ed.to); }
+    });
     if (state.comboStepIdx >= 0 && steps[state.comboStepIdx]) {
       activeComboEdge = steps[state.comboStepIdx].edge;
+    }
+  }
+
+  // Also track incident nodes for patternFilter & coldMode dimming
+  const patternNodeSet = new Set();
+  const coldNodeSet = new Set();
+  for (const [eid, e] of Object.entries(GRAPH_DATA.edges)) {
+    if (!state.patternFilter || e.pattern_type === state.patternFilter) {
+      patternNodeSet.add(e.from); patternNodeSet.add(e.to);
+    }
+    if (isColdEdge(eid)) {
+      coldNodeSet.add(e.from); coldNodeSet.add(e.to);
     }
   }
 
@@ -1505,18 +1528,24 @@ function renderGraph() {
     const pathD = `M ${startPt.x} ${startPt.y} Q ${cx} ${cy} ${endPt.x} ${endPt.y}`;
 
     const cold = isColdEdge(eid);
+    const is123 = e.beats === '123';
     const isSelected = (state.selectedType === 'edge' && state.selectedId === eid) || activeComboEdge === eid;
     const isFromSelectedNode = state.selectedType === 'node' && e.from === state.selectedId;
     const matchesPattern = !state.patternFilter || e.pattern_type === state.patternFilter;
 
-    let opacity = 0.90;
-    if (!matchesPattern) opacity = 0.14;
-    else if (state.coldMode && !cold && !isSelected) opacity = 0.18;
-    else if (state.activeComboId && !comboEdgeSet.has(eid) && !isSelected) opacity = 0.22;
+    let opacity = 0.92;
+    if (!isSelected) {
+      if (state.activeComboId && !comboEdgeSet.has(eid)) opacity = 0.14;
+      else if (!matchesPattern) opacity = 0.14;
+      else if (state.coldMode && !cold) opacity = 0.16;
+    } else {
+      opacity = 1.0;
+    }
 
-    const stroke = isSelected ? tc.primary : (cold ? tc.warning : tc.muted);
-    const marker = isSelected ? 'url(#arr-active)' : (cold ? 'url(#arr-cold)' : 'url(#arr-norm)');
-    const strokeWidth = isSelected ? 3.5 : (isFromSelectedNode ? 2.8 : (cold ? 2.4 : Math.min(4, 1.8 + (e.usage_count || 1) * 0.6)));
+    const baseBeatColor = is123 ? col123 : col567;
+    const stroke = isSelected ? colActive : baseBeatColor;
+    const marker = isSelected ? 'url(#arr-active)' : (is123 ? 'url(#arr-123)' : 'url(#arr-567)');
+    const strokeWidth = isSelected ? 3.8 : (isFromSelectedNode ? 2.9 : Math.min(3.6, 2.0 + (e.usage_count || 1) * 0.45));
 
     const eg = el('g', { class: 'edge-hit', opacity });
     eg.appendChild(el('path', { d: pathD, fill: 'none', stroke: 'transparent', 'stroke-width': 18 }));
@@ -1539,43 +1568,58 @@ function renderGraph() {
     const lg = el('g', { class: 'edge-hit', opacity });
     lg.appendChild(el('rect', {
       x: mx - bw / 2, y: my - 12, width: bw, height: 24, rx: 12,
-      fill: tc.card, stroke: isSelected ? tc.primary : (cold ? tc.warning : tc.border),
-      'stroke-width': isSelected ? 1.8 : 1.1,
+      fill: tc.card,
+      stroke: isSelected ? colActive : baseBeatColor,
+      'stroke-width': isSelected ? 2.2 : 1.3,
     }));
     lg.appendChild(el('text', {
       x: mx, y: my + 4, 'text-anchor': 'middle', 'font-size': 12,
-      fill: isSelected ? tc.primary : (cold ? tc.warning : tc.fg),
-      'font-weight': isSelected ? '700' : '500',
+      fill: isSelected ? colActive : baseBeatColor,
+      'font-weight': isSelected ? '700' : '600',
     }, badgeTxt));
     lg.addEventListener('click', (ev) => { ev.stopPropagation(); selectEdge(eid, true); });
     edgeLabelsLayer.appendChild(lg);
   }
 
   // 2. Draw Nodes
+  const activeEdgeObj = (state.selectedType === 'edge' && state.selectedId)
+    ? GRAPH_DATA.edges[state.selectedId]
+    : (activeComboEdge ? GRAPH_DATA.edges[activeComboEdge] : null);
+
   for (const [nid, node] of Object.entries(GRAPH_DATA.nodes)) {
     const p = state.nodePos[nid];
     const isPre1 = node.phase === 'pre_1';
     const isSel = state.selectedType === 'node' && state.selectedId === nid;
-    const isEdgeEnd = state.selectedType === 'edge' && state.selectedId &&
-      (GRAPH_DATA.edges[state.selectedId].from === nid || GRAPH_DATA.edges[state.selectedId].to === nid);
+    const isEdgeEnd = !!(activeEdgeObj && (activeEdgeObj.from === nid || activeEdgeObj.to === nid));
+    const isHighlighted = isSel || isEdgeEnd;
     const branches = outCount[nid] || 0;
-    const accent = isPre1 ? tc.chart1 : tc.chart2;
+    const accent = isPre1 ? col123 : col567;
 
-    const ng = el('g', { class: 'node-group', transform: `translate(${p.x},${p.y})` });
+    let nodeOpacity = 1.0;
+    if (!isHighlighted) {
+      if (state.activeComboId && !comboNodeSet.has(nid)) nodeOpacity = 0.16;
+      else if (state.patternFilter && !patternNodeSet.has(nid)) nodeOpacity = 0.20;
+      else if (state.coldMode && !coldNodeSet.has(nid)) nodeOpacity = 0.24;
+    }
 
-    if (branches >= 2 || isSel) {
+    const ng = el('g', { class: 'node-group', transform: `translate(${p.x},${p.y})`, opacity: nodeOpacity });
+
+    if (branches >= 2 || isHighlighted) {
       ng.appendChild(el('rect', {
         x: -(NODE_HW + 6), y: -(NODE_HH + 6), width: (NODE_HW + 6) * 2, height: (NODE_HH + 6) * 2, rx: 16,
-        fill: 'none', stroke: isSel ? tc.primary : accent,
-        'stroke-width': isSel ? 2.5 : 1.5, 'stroke-dasharray': isSel ? '' : '4 3', opacity: isSel ? 0.95 : 0.65,
+        fill: 'none',
+        stroke: isHighlighted ? colActive : accent,
+        'stroke-width': isSel ? 2.6 : (isEdgeEnd ? 2.2 : 1.5),
+        'stroke-dasharray': isHighlighted ? '' : '4 3',
+        opacity: isSel ? 0.95 : (isEdgeEnd ? 0.85 : 0.60),
       }));
     }
 
     ng.appendChild(el('rect', {
       x: -NODE_HW, y: -NODE_HH, width: NODE_HW * 2, height: NODE_HH * 2, rx: 12,
       fill: tc.card,
-      stroke: isSel ? tc.primary : (isEdgeEnd ? tc.primary : accent),
-      'stroke-width': isSel ? 2.6 : 1.8,
+      stroke: isHighlighted ? colActive : accent,
+      'stroke-width': isSel ? 2.8 : (isEdgeEnd ? 2.4 : 1.8),
     }));
 
     ng.appendChild(el('rect', { x: -NODE_HW, y: -NODE_HH, width: 7, height: NODE_HH * 2, rx: 3, fill: accent }));
@@ -1709,7 +1753,7 @@ function renderInspector() {
       <div class="flex items-start justify-between gap-2">
         <div>
           <div class="flex flex-wrap items-center gap-1.5 mb-1">
-            <span class="px-2 py-0.5 rounded-full text-xs font-mono font-semibold" style="background:${isPre1 ? 'color-mix(in srgb, var(--chart-1) 18%, transparent)' : 'color-mix(in srgb, var(--chart-2) 18%, transparent)'}; color:${isPre1 ? 'var(--chart-1)' : 'var(--chart-2)'}">${node.phase} · 下一步 ${nextBeats}</span>
+            <span class="px-2 py-0.5 rounded-full text-xs font-mono font-semibold" style="background:${isPre1 ? 'color-mix(in srgb, var(--warning) 18%, transparent)' : 'color-mix(in srgb, var(--primary) 18%, transparent)'}; color:${isPre1 ? 'var(--warning)' : 'var(--primary)'}">${node.phase} · 下一步 ${nextBeats}</span>
             <span class="px-2 py-0.5 rounded-full text-xs border border-[var(--border)] text-[var(--muted-foreground)]">${node.rel.facing} / ${node.rel.distance}</span>
             <span class="px-2 py-0.5 rounded-full text-xs border border-[var(--border)] text-[var(--muted-foreground)]">重心 L:${node.feet.L_weight} F:${node.feet.F_weight}</span>
             ${extraRelTags.map(t => `<span class="px-2 py-0.5 rounded-full text-xs bg-amber-500/15 text-amber-500 border border-amber-500/40 font-medium">⚡ ${t}</span>`).join('')}
@@ -1770,11 +1814,12 @@ function renderInspector() {
         ${outEdges.length === 0 ? `<div class="text-xs text-[var(--muted-foreground)] p-2 rounded border border-dashed border-[var(--border)]">目前還沒有從這個節點出發的招式，匯入更多 Combo 後就會長出來！</div>` :
           outEdges.map(([eid, e]) => {
             const cold = isColdEdge(eid);
+            const is123 = e.beats === '123';
             const matchesVar = e.from_variant && e.from_variant === state.activeVariantId;
             return `<div class="rounded-lg border ${matchesVar ? 'border-[var(--primary)]' : (cold ? 'border-amber-500/50' : 'border-[var(--border)]')} bg-[var(--background)] p-2.5 space-y-1.5">
               <div class="flex flex-wrap items-center justify-between gap-1.5">
                 <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-                  <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono text-xs">${e.beats}</span>
+                  <span class="px-1.5 py-0.5 rounded font-mono text-xs font-semibold" style="background:${is123 ? 'color-mix(in srgb, var(--warning) 18%, transparent)' : 'color-mix(in srgb, var(--primary) 18%, transparent)'}; color:${is123 ? 'var(--warning)' : 'var(--primary)'}">${e.beats}</span>
                   ${e.from_variant ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/40 text-xs font-mono">⚡ Prep:${e.from_variant}</span>` : ''}
                   ${cold ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 text-xs font-medium">❄ 冷門</span>` : ''}
                   <span class="font-semibold text-xs truncate">${e.name}</span>
@@ -1810,6 +1855,7 @@ function renderInspector() {
     const eid = state.selectedId;
     const e = GRAPH_DATA.edges[eid];
     const cold = isColdEdge(eid);
+    const is123 = e.beats === '123';
     const fw = e.footwork ? GRAPH_DATA.primitives.footwork_presets[e.footwork] : null;
     const lookahead = getActiveLookahead(e);
     const rules = getEdgeSynthesisSummary(e);
@@ -1826,7 +1872,7 @@ function renderInspector() {
       <div class="space-y-1.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-1.5">
-            <span class="px-2 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-mono text-xs font-semibold">拍點 ${e.beats}</span>
+            <span class="px-2 py-0.5 rounded-full font-mono text-xs font-semibold" style="background:${is123 ? 'var(--warning)' : 'var(--primary)'}; color:${is123 ? '#0f172a' : 'var(--primary-foreground)'}">拍點 ${e.beats}</span>
             <span class="px-2 py-0.5 rounded-full border border-[var(--border)] text-xs">${e.pattern_type}</span>
             ${e.from_variant ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/40 text-xs font-mono">⚡ Prep:${e.from_variant}</span>` : ''}
             ${e.to_variant ? `<span class="px-2 py-0.5 rounded-full bg-[var(--background)] text-[var(--primary)] border border-[var(--primary)] text-xs font-mono">落點:${e.to_variant}</span>` : ''}
