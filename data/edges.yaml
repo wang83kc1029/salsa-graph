@@ -79,3 +79,105 @@ edges:
     turn: { L_deg: 0, F_deg: 0 }
     footwork: et2_basic_567
     description: "標準 On2 Open Position 單手 L-R 基本步 5-6-7（L 右腳前、左腳前 Break、右腳回重心），穩定收尾並回到 pre_1 狀態。"
+
+  basic_567_open_both:
+    name: "基本步 5-6-7（Open 雙手平行）"
+    pattern_type: basic
+    beats: "567"
+    from: open_both_pre5
+    to: open_both_pre1
+    slot_swap: false
+    turn: { L_deg: 0, F_deg: 0 }
+    footwork: et2_basic_567
+    description: "標準 On2 Open 雙手平行基本步 5-6-7；第 7 拍尾可依下一招需求順勢做 Prep（例如舉高右手、L 微側身、F 微左側傾準備 CBL）。"
+
+  outside_turn_RL_high:
+    name: "右手舉高 Outside Turn（途中放左手）"
+    pattern_type: outside_turn
+    beats: "123"
+    from: open_both_pre1
+    from_variant: cbl_R_high
+    to: open_RL_pre5
+    slot_swap: true
+    turn: { L_deg: -180, F_deg: 540 }
+    footwork: et2_cbl_outside_turn_123
+    description: "由右手舉高 CBL Prep 起手，L 往右側讓出軌道並以右手（L.R-F.L）過頭順時針帶 F 完成 Outside Turn（1.5 圈右轉換邊），途中放掉左手，結束留單手右手接左手（L.R-F.L）。"
+
+  leader_right_turn_behind_back_RL:
+    name: "Leader Right Turn 360°（Behind the Back）"
+    pattern_type: leader_right_turn_behind_back
+    beats: "567"
+    from: open_RL_pre5
+    to: open_RL_pre1
+    slot_swap: false
+    turn: { L_deg: 360, F_deg: 0 }
+    footwork: et2_l_right_turn_567
+    description: "起手為單手右手接左手（L.R-F.L），Leader 順時針右轉 360°：轉身背對時在背後短暫由左手接住 F 左手（L.L-F.L），轉回面向 F 時交回右手接左手（L.R-F.L）。"
+
+  f_right_turn_RL_to_open_both:
+    name: "右手 Lead Follower Right Turn（轉完接回左手）"
+    pattern_type: follower_right_turn
+    beats: "123"
+    from: open_RL_pre1
+    to: open_both_pre5
+    to_variant: R_high
+    slot_swap: false
+    turn: { L_deg: 0, F_deg: 360 }
+    footwork: et2_f_right_turn_123
+    description: "Leader 以右手（L.R-F.L）舉高順時針帶 F 原地右轉 360°，轉完同時 Leader 左手順勢在低位接回 F 右手（L.L-F.R），結束為雙手平行且右手留在上方（R_high）。"
+
+  r_haircomb_RL_to_closed:
+    name: "右手梳頭 → 順勢接背進 Closed（CBL Prepare）"
+    pattern_type: follower_hair_comb
+    beats: "567"
+    from: open_both_pre5
+    from_variant: R_high
+    to: closed_pre1
+    slot_swap: false
+    turn: { L_deg: 0, F_deg: 0 }
+    footwork: et2_basic_567
+    description: "左手維持牽著 F 右手（L.L-F.R），右手將 F 左手（L.R-F.L）帶過 F 頭頂梳頭放開，L 右手順勢搭上 F 後背、F 左手搭上 L 肩背，進入 Closed Position（CBL 準備動作）。"
+
+  inside_turn_closed_to_open_LR:
+    name: "左手 Lead Inside Turn（Closed → Open L-R）"
+    pattern_type: inside_turn
+    beats: "123"
+    from: closed_pre1
+    to: open_LR_pre5
+    slot_swap: true
+    turn: { L_deg: -180, F_deg: -540 }
+    footwork: et2_cbl_inside_turn_123
+    description: "Closed Position 起手，L 往右側開軌道送 F 過身並鬆開右手，同時左手（L.L-F.R）過頭引導 F 逆時針完成 Inside Turn 換邊，結束維持單手 L-R。"
+
+  l_head_comb_shoulder_slide_to_RR:
+    name: "L 左側傾左手梳自己頭 → 右肩滑落換單手 R-R"
+    pattern_type: leader_head_comb_hand_slide
+    beats: "567"
+    from: open_LR_pre5
+    to: open_RR_pre1
+    slot_swap: false
+    turn: { L_deg: 0, F_deg: 0 }
+    footwork: et2_basic_567
+    description: "Leader 左側傾並以左手（L.L-F.R）過頭梳自己頭後鬆開，讓 F 右手順著 L 右肩滑落，由 L 右手順勢接住變成單手右手接右手（L.R-F.R 握手式）。"
+
+  f_right_turn_RR_to_crossed_L_over_R:
+    name: "Follower Right Turn（途中接左手 → 左上右下交叉）"
+    pattern_type: follower_right_turn
+    beats: "123"
+    from: open_RR_pre1
+    to: open_crossed_L_over_R_pre5
+    slot_swap: false
+    turn: { L_deg: 0, F_deg: 360 }
+    footwork: et2_f_right_turn_123
+    description: "Leader 右手（L.R-F.R）帶 F 順時針右轉 360°，轉圈同時左手接上 F 左手（L.L-F.L）並順勢拉過上方，轉完形成雙手交叉：L 左手在上（L-L）、右手在下（R-R）。"
+
+  sombrero_to_closed:
+    name: "Sombrero（雙手牽著互梳頭 → 進 Closed）"
+    pattern_type: sombrero
+    beats: "567"
+    from: open_crossed_L_over_R_pre5
+    to: closed_pre1
+    slot_swap: false
+    turn: { L_deg: 0, F_deg: 0 }
+    footwork: et2_basic_567
+    description: "Sombrero：雙手全程維持牽手，L 右手（R-R）過頭梳 F 頭、同時 L 左手（L-L）過頭梳自己頭，結束時順勢收進 Closed Position（L 右手在 F 後背、F 左手在 L 後背，準備接 CBL）。"

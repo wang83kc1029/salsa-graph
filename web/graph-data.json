@@ -492,6 +492,265 @@
         ],
         "crossing": "none"
       }
+    },
+    "open_both_pre5": {
+      "name": "Open 雙手平行 (pre_5)",
+      "phase": "pre_5",
+      "rel": {
+        "facing": "face_to_face",
+        "distance": "medium",
+        "slot_offset": "on_slot"
+      },
+      "feet": {
+        "L_weight": "L",
+        "F_weight": "R"
+      },
+      "hands": {
+        "slots": {
+          "L.L": "F.R_hand",
+          "L.R": "F.L_hand",
+          "F.L": "L.R_hand",
+          "F.R": "L.L_hand"
+        },
+        "holds": [
+          {
+            "pair": [
+              "L.L",
+              "F.R"
+            ],
+            "place": "between_mid",
+            "grip": "L_under_F"
+          },
+          {
+            "pair": [
+              "L.R",
+              "F.L"
+            ],
+            "place": "between_mid",
+            "grip": "L_under_F"
+          }
+        ],
+        "crossing": "none"
+      },
+      "variants": {
+        "R_high": {
+          "label": "右手高位（L.R-F.L 在上、L.L-F.R 在下，準備右手梳頭）",
+          "overrides": {
+            "holds": [
+              {
+                "pair": [
+                  "L.L",
+                  "F.R"
+                ],
+                "place": "between_low"
+              },
+              {
+                "pair": [
+                  "L.R",
+                  "F.L"
+                ],
+                "place": "between_high"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "open_both_pre1": {
+      "name": "Open 雙手平行 (pre_1)",
+      "phase": "pre_1",
+      "rel": {
+        "facing": "face_to_face",
+        "distance": "medium",
+        "slot_offset": "on_slot"
+      },
+      "feet": {
+        "L_weight": "R",
+        "F_weight": "L"
+      },
+      "hands": {
+        "slots": {
+          "L.L": "F.R_hand",
+          "L.R": "F.L_hand",
+          "F.L": "L.R_hand",
+          "F.R": "L.L_hand"
+        },
+        "holds": [
+          {
+            "pair": [
+              "L.L",
+              "F.R"
+            ],
+            "place": "between_mid",
+            "grip": "L_under_F"
+          },
+          {
+            "pair": [
+              "L.R",
+              "F.L"
+            ],
+            "place": "between_mid",
+            "grip": "L_under_F"
+          }
+        ],
+        "crossing": "none"
+      },
+      "variants": {
+        "cbl_R_high": {
+          "label": "右手舉高 CBL Prep（L 微側身 / F 微左側傾）",
+          "overrides": {
+            "rel": {
+              "L_yaw_deg": -25,
+              "F_lean": "left"
+            },
+            "holds": [
+              {
+                "pair": [
+                  "L.R",
+                  "F.L"
+                ],
+                "place": "between_high"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "open_RL_pre5": {
+      "name": "Open 單手右手接左手 L.R-F.L (pre_5)",
+      "phase": "pre_5",
+      "rel": {
+        "facing": "face_to_face",
+        "distance": "medium",
+        "slot_offset": "on_slot"
+      },
+      "feet": {
+        "L_weight": "L",
+        "F_weight": "R"
+      },
+      "hands": {
+        "slots": {
+          "L.L": "free_low",
+          "L.R": "F.L_hand",
+          "F.L": "L.R_hand",
+          "F.R": "free_low"
+        },
+        "holds": [
+          {
+            "pair": [
+              "L.R",
+              "F.L"
+            ],
+            "place": "between_mid",
+            "grip": "L_under_F"
+          }
+        ],
+        "crossing": "none"
+      }
+    },
+    "open_RL_pre1": {
+      "name": "Open 單手右手接左手 L.R-F.L (pre_1)",
+      "phase": "pre_1",
+      "rel": {
+        "facing": "face_to_face",
+        "distance": "medium",
+        "slot_offset": "on_slot"
+      },
+      "feet": {
+        "L_weight": "R",
+        "F_weight": "L"
+      },
+      "hands": {
+        "slots": {
+          "L.L": "free_low",
+          "L.R": "F.L_hand",
+          "F.L": "L.R_hand",
+          "F.R": "free_low"
+        },
+        "holds": [
+          {
+            "pair": [
+              "L.R",
+              "F.L"
+            ],
+            "place": "between_mid",
+            "grip": "L_under_F"
+          }
+        ],
+        "crossing": "none"
+      }
+    },
+    "open_RR_pre1": {
+      "name": "Open 單手右手接右手 R-R (pre_1)",
+      "phase": "pre_1",
+      "rel": {
+        "facing": "face_to_face",
+        "distance": "medium",
+        "slot_offset": "on_slot"
+      },
+      "feet": {
+        "L_weight": "R",
+        "F_weight": "L"
+      },
+      "hands": {
+        "slots": {
+          "L.L": "free_low",
+          "L.R": "F.R_hand",
+          "F.L": "free_low",
+          "F.R": "L.R_hand"
+        },
+        "holds": [
+          {
+            "pair": [
+              "L.R",
+              "F.R"
+            ],
+            "place": "between_mid",
+            "grip": "handshake"
+          }
+        ],
+        "crossing": "none"
+      }
+    },
+    "open_crossed_L_over_R_pre5": {
+      "name": "Open 左上右下交叉手 L-L上 / R-R下 (pre_5)",
+      "phase": "pre_5",
+      "rel": {
+        "facing": "face_to_face",
+        "distance": "medium",
+        "slot_offset": "on_slot"
+      },
+      "feet": {
+        "L_weight": "L",
+        "F_weight": "R"
+      },
+      "hands": {
+        "slots": {
+          "L.L": "F.L_hand",
+          "L.R": "F.R_hand",
+          "F.L": "L.L_hand",
+          "F.R": "L.R_hand"
+        },
+        "holds": [
+          {
+            "pair": [
+              "L.L",
+              "F.L"
+            ],
+            "place": "between_mid",
+            "grip": "L_under_F"
+          },
+          {
+            "pair": [
+              "L.R",
+              "F.R"
+            ],
+            "place": "between_low",
+            "grip": "handshake"
+          }
+        ],
+        "crossing": "L_L_over_L_R"
+      }
     }
   },
   "edges": {
@@ -508,9 +767,10 @@
       },
       "footwork": "et2_cbl_123",
       "description": "Closed Position 起手，第 1 拍 L 逆時針開 90° 讓出軌道，第 2 拍右手送 F 上背帶過身，第 3 拍 L 再逆時針轉 90° 換邊面向 F；右手與 F 左手順勢放開，留單手 L-R 回到 Open Position。",
-      "usage_count": 2,
+      "usage_count": 3,
       "combos": [
-        "IMG_9259"
+        "IMG_9259",
+        "IMG_0023"
       ]
     },
     "hand_switch_open_LR_to_crossed_R_over_L": {
@@ -620,6 +880,171 @@
       "combos": [
         "IMG_9259"
       ]
+    },
+    "basic_567_open_both": {
+      "name": "基本步 5-6-7（Open 雙手平行）",
+      "pattern_type": "basic",
+      "beats": "567",
+      "from": "open_both_pre5",
+      "to": "open_both_pre1",
+      "slot_swap": false,
+      "turn": {
+        "L_deg": 0,
+        "F_deg": 0
+      },
+      "footwork": "et2_basic_567",
+      "description": "標準 On2 Open 雙手平行基本步 5-6-7；第 7 拍尾可依下一招需求順勢做 Prep（例如舉高右手、L 微側身、F 微左側傾準備 CBL）。",
+      "usage_count": 1,
+      "combos": [
+        "IMG_0023"
+      ]
+    },
+    "outside_turn_RL_high": {
+      "name": "右手舉高 Outside Turn（途中放左手）",
+      "pattern_type": "outside_turn",
+      "beats": "123",
+      "from": "open_both_pre1",
+      "from_variant": "cbl_R_high",
+      "to": "open_RL_pre5",
+      "slot_swap": true,
+      "turn": {
+        "L_deg": -180,
+        "F_deg": 540
+      },
+      "footwork": "et2_cbl_outside_turn_123",
+      "description": "由右手舉高 CBL Prep 起手，L 往右側讓出軌道並以右手（L.R-F.L）過頭順時針帶 F 完成 Outside Turn（1.5 圈右轉換邊），途中放掉左手，結束留單手右手接左手（L.R-F.L）。",
+      "usage_count": 1,
+      "combos": [
+        "IMG_0023"
+      ]
+    },
+    "leader_right_turn_behind_back_RL": {
+      "name": "Leader Right Turn 360°（Behind the Back）",
+      "pattern_type": "leader_right_turn_behind_back",
+      "beats": "567",
+      "from": "open_RL_pre5",
+      "to": "open_RL_pre1",
+      "slot_swap": false,
+      "turn": {
+        "L_deg": 360,
+        "F_deg": 0
+      },
+      "footwork": "et2_l_right_turn_567",
+      "description": "起手為單手右手接左手（L.R-F.L），Leader 順時針右轉 360°：轉身背對時在背後短暫由左手接住 F 左手（L.L-F.L），轉回面向 F 時交回右手接左手（L.R-F.L）。",
+      "usage_count": 1,
+      "combos": [
+        "IMG_0023"
+      ]
+    },
+    "f_right_turn_RL_to_open_both": {
+      "name": "右手 Lead Follower Right Turn（轉完接回左手）",
+      "pattern_type": "follower_right_turn",
+      "beats": "123",
+      "from": "open_RL_pre1",
+      "to": "open_both_pre5",
+      "to_variant": "R_high",
+      "slot_swap": false,
+      "turn": {
+        "L_deg": 0,
+        "F_deg": 360
+      },
+      "footwork": "et2_f_right_turn_123",
+      "description": "Leader 以右手（L.R-F.L）舉高順時針帶 F 原地右轉 360°，轉完同時 Leader 左手順勢在低位接回 F 右手（L.L-F.R），結束為雙手平行且右手留在上方（R_high）。",
+      "usage_count": 1,
+      "combos": [
+        "IMG_0023"
+      ]
+    },
+    "r_haircomb_RL_to_closed": {
+      "name": "右手梳頭 → 順勢接背進 Closed（CBL Prepare）",
+      "pattern_type": "follower_hair_comb",
+      "beats": "567",
+      "from": "open_both_pre5",
+      "from_variant": "R_high",
+      "to": "closed_pre1",
+      "slot_swap": false,
+      "turn": {
+        "L_deg": 0,
+        "F_deg": 0
+      },
+      "footwork": "et2_basic_567",
+      "description": "左手維持牽著 F 右手（L.L-F.R），右手將 F 左手（L.R-F.L）帶過 F 頭頂梳頭放開，L 右手順勢搭上 F 後背、F 左手搭上 L 肩背，進入 Closed Position（CBL 準備動作）。",
+      "usage_count": 1,
+      "combos": [
+        "IMG_0023"
+      ]
+    },
+    "inside_turn_closed_to_open_LR": {
+      "name": "左手 Lead Inside Turn（Closed → Open L-R）",
+      "pattern_type": "inside_turn",
+      "beats": "123",
+      "from": "closed_pre1",
+      "to": "open_LR_pre5",
+      "slot_swap": true,
+      "turn": {
+        "L_deg": -180,
+        "F_deg": -540
+      },
+      "footwork": "et2_cbl_inside_turn_123",
+      "description": "Closed Position 起手，L 往右側開軌道送 F 過身並鬆開右手，同時左手（L.L-F.R）過頭引導 F 逆時針完成 Inside Turn 換邊，結束維持單手 L-R。",
+      "usage_count": 1,
+      "combos": [
+        "IMG_0023"
+      ]
+    },
+    "l_head_comb_shoulder_slide_to_RR": {
+      "name": "L 左側傾左手梳自己頭 → 右肩滑落換單手 R-R",
+      "pattern_type": "leader_head_comb_hand_slide",
+      "beats": "567",
+      "from": "open_LR_pre5",
+      "to": "open_RR_pre1",
+      "slot_swap": false,
+      "turn": {
+        "L_deg": 0,
+        "F_deg": 0
+      },
+      "footwork": "et2_basic_567",
+      "description": "Leader 左側傾並以左手（L.L-F.R）過頭梳自己頭後鬆開，讓 F 右手順著 L 右肩滑落，由 L 右手順勢接住變成單手右手接右手（L.R-F.R 握手式）。",
+      "usage_count": 1,
+      "combos": [
+        "IMG_0023"
+      ]
+    },
+    "f_right_turn_RR_to_crossed_L_over_R": {
+      "name": "Follower Right Turn（途中接左手 → 左上右下交叉）",
+      "pattern_type": "follower_right_turn",
+      "beats": "123",
+      "from": "open_RR_pre1",
+      "to": "open_crossed_L_over_R_pre5",
+      "slot_swap": false,
+      "turn": {
+        "L_deg": 0,
+        "F_deg": 360
+      },
+      "footwork": "et2_f_right_turn_123",
+      "description": "Leader 右手（L.R-F.R）帶 F 順時針右轉 360°，轉圈同時左手接上 F 左手（L.L-F.L）並順勢拉過上方，轉完形成雙手交叉：L 左手在上（L-L）、右手在下（R-R）。",
+      "usage_count": 1,
+      "combos": [
+        "IMG_0023"
+      ]
+    },
+    "sombrero_to_closed": {
+      "name": "Sombrero（雙手牽著互梳頭 → 進 Closed）",
+      "pattern_type": "sombrero",
+      "beats": "567",
+      "from": "open_crossed_L_over_R_pre5",
+      "to": "closed_pre1",
+      "slot_swap": false,
+      "turn": {
+        "L_deg": 0,
+        "F_deg": 0
+      },
+      "footwork": "et2_basic_567",
+      "description": "Sombrero：雙手全程維持牽手，L 右手（R-R）過頭梳 F 頭、同時 L 左手（L-L）過頭梳自己頭，結束時順勢收進 Closed Position（L 右手在 F 後背、F 左手在 L 後背，準備接 CBL）。",
+      "usage_count": 1,
+      "combos": [
+        "IMG_0023"
+      ]
     }
   },
   "combos": {
@@ -703,6 +1128,108 @@
             12.4
           ],
           "edge": "basic_567_open_LR"
+        }
+      ]
+    },
+    "IMG_0023": {
+      "title": "R-L Outside Turn → Behind-the-Back → Shoulder Slide → Sombrero",
+      "source_file": "IMG_0023.MOV",
+      "drive_file_id": "1qU1Sm58GojdF_fy86sDvQuvXOvRYz8T-",
+      "recorded_at": "2026-05-23T18:12:51+08:00",
+      "style": "salsa_on2_et2",
+      "perspective": "leader",
+      "bpm_approx": 155,
+      "steps": [
+        {
+          "bar": 1,
+          "beats": "567",
+          "t": [
+            0.0,
+            1.0
+          ],
+          "edge": "basic_567_open_both"
+        },
+        {
+          "bar": 2,
+          "beats": "123",
+          "t": [
+            1.1,
+            2.7
+          ],
+          "edge": "outside_turn_RL_high"
+        },
+        {
+          "bar": 2,
+          "beats": "567",
+          "t": [
+            2.9,
+            4.4
+          ],
+          "edge": "leader_right_turn_behind_back_RL"
+        },
+        {
+          "bar": 3,
+          "beats": "123",
+          "t": [
+            4.6,
+            5.9
+          ],
+          "edge": "f_right_turn_RL_to_open_both"
+        },
+        {
+          "bar": 3,
+          "beats": "567",
+          "t": [
+            6.0,
+            7.8
+          ],
+          "edge": "r_haircomb_RL_to_closed"
+        },
+        {
+          "bar": 4,
+          "beats": "123",
+          "t": [
+            7.9,
+            9.2
+          ],
+          "edge": "inside_turn_closed_to_open_LR"
+        },
+        {
+          "bar": 4,
+          "beats": "567",
+          "t": [
+            9.3,
+            10.8
+          ],
+          "edge": "l_head_comb_shoulder_slide_to_RR"
+        },
+        {
+          "bar": 5,
+          "beats": "123",
+          "t": [
+            10.9,
+            12.2
+          ],
+          "edge": "f_right_turn_RR_to_crossed_L_over_R"
+        },
+        {
+          "bar": 5,
+          "beats": "567",
+          "t": [
+            12.3,
+            13.8
+          ],
+          "edge": "sombrero_to_closed"
+        },
+        {
+          "bar": 6,
+          "beats": "123",
+          "t": [
+            13.9,
+            14.4
+          ],
+          "edge": "cbl_closed_to_open_LR",
+          "partial": true
         }
       ]
     }

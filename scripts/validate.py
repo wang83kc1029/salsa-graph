@@ -145,6 +145,60 @@ def main() -> int:
         if crossing != "none" and len(hold_pairs) < 2:
             warnings.append(f"[node:{nid}] crossing={crossing!r} set with fewer than 2 holds")
 
+        # Validate optional node variants (Prep / height / posture overrides)
+        variants = node.get("variants")
+        if variants is not None:
+            if not isinstance(variants, dict):
+                errors.append(f"[node:{nid}] variants must be a mapping")
+            else:
+                valid_leans = {"none", "left", "right", "forward", "back"}
+                for vid, vdef in variants.items():
+                    if not isinstance(vdef, dict) or not vdef.get("label"):
+                        errors.append(f"[node:{nid}.variants.{vid}] must define a non-empty label")
+                        continue
+                    ov = vdef.get("overrides", {})
+                    if not isinstance(ov, dict):
+                        errors.append(f"[node:{nid}.variants.{vid}] overrides must be a mapping")
+                        continue
+                    ov_rel = ov.get("rel")
+                    if ov_rel is not None:
+                        if not isinstance(ov_rel, dict):
+                            errors.append(f"[node:{nid}.variants.{vid}] overrides.rel must be a mapping")
+                        else:
+                            for rk, rv in ov_rel.items():
+                                if rk == "facing" and rv not in valid_facing:
+                                    errors.append(f"[node:{nid}.variants.{vid}] invalid rel.facing: {rv!r}")
+                                elif rk == "distance" and rv not in valid_distance:
+                                    errors.append(f"[node:{nid}.variants.{vid}] invalid rel.distance: {rv!r}")
+                                elif rk == "slot_offset" and rv not in valid_slot_offset:
+                                    errors.append(f"[node:{nid}.variants.{vid}] invalid rel.slot_offset: {rv!r}")
+                                elif rk in ("L_yaw_deg", "F_yaw_deg"):
+                                    if not isinstance(rv, (int, float)) or not (-180 <= rv <= 180):
+                                        errors.append(f"[node:{nid}.variants.{vid}] invalid rel.{rk}: {rv!r}")
+                                elif rk in ("L_lean", "F_lean"):
+                                    if rv not in valid_leans:
+                                        errors.append(f"[node:{nid}.variants.{vid}] invalid rel.{rk}: {rv!r}")
+                                elif rk not in ("facing", "distance", "slot_offset"):
+                                    errors.append(f"[node:{nid}.variants.{vid}] unknown rel override key: {rk!r}")
+                    ov_holds = ov.get("holds")
+                    if ov_holds is not None:
+                        if not isinstance(ov_holds, list):
+                            errors.append(f"[node:{nid}.variants.{vid}] overrides.holds must be a list")
+                        else:
+                            for hidx, h in enumerate(ov_holds):
+                                pair = h.get("pair", [])
+                                if len(pair) != 2 or not all(p in HAND_SLOTS for p in pair):
+                                    errors.append(f"[node:{nid}.variants.{vid}] holds[{hidx}].pair invalid: {pair!r}")
+                                    continue
+                                if tuple(sorted(pair)) not in hold_pairs:
+                                    errors.append(
+                                        f"[node:{nid}.variants.{vid}] holds[{hidx}].pair {pair!r} not in base node holds"
+                                    )
+                                if "place" in h and h["place"] not in valid_hold_places:
+                                    errors.append(f"[node:{nid}.variants.{vid}] holds[{hidx}].place invalid: {h['place']!r}")
+                                if "grip" in h and h["grip"] not in valid_grips:
+                                    errors.append(f"[node:{nid}.variants.{vid}] holds[{hidx}].grip invalid: {h['grip']!r}")
+
         # Duplicate detection
         exact_k = canonical_node_key(node, ignore_free_height=False)
         if exact_k in exact_seen:
@@ -172,6 +226,19 @@ def main() -> int:
             errors.append(f"[edge:{eid}] unknown to node: {dst!r}")
         if beats not in ("123", "567", "123567"):
             errors.append(f"[edge:{eid}] invalid beats: {beats!r}")
+
+        from_var = edge.get("from_variant")
+        if from_var is not None and src in nodes:
+            if from_var not in (nodes[src].get("variants") or {}):
+                errors.append(
+                    f"[edge:{eid}] unknown from_variant {from_var!r} on node {src!r}"
+                )
+        to_var = edge.get("to_variant")
+        if to_var is not None and dst in nodes:
+            if to_var not in (nodes[dst].get("variants") or {}):
+                errors.append(
+                    f"[edge:{eid}] unknown to_variant {to_var!r} on node {dst!r}"
+                )
 
         if src in nodes and dst in nodes:
             src_phase = nodes[src]["phase"]
@@ -204,6 +271,7 @@ def main() -> int:
             warnings.append(f"[combo:{cid}] has no steps")
             continue
         prev_to: str | None = None
+        prev_to_var: str | None = None
         prev_t_end: float = -1.0
         for idx, step in enumerate(steps, start=1):
             eid = step.get("edge")
@@ -223,7 +291,14 @@ def main() -> int:
                     f"[combo:{cid}] step {idx} discontinuity: previous ended at {prev_to!r}, "
                     f"but {eid!r} starts at {edge['from']!r}"
                 )
+            cur_from_var = edge.get("from_variant")
+            if prev_to_var is not None and cur_from_var is not None and prev_to_var != cur_from_var:
+                errors.append(
+                    f"[combo:{cid}] step {idx} variant conflict: previous ended in variant {prev_to_var!r}, "
+                    f"but {eid!r} requires from_variant {cur_from_var!r}"
+                )
             prev_to = edge["to"]
+            prev_to_var = edge.get("to_variant")
 
             t = step.get("t")
             if isinstance(t, list) and len(t) == 2:
@@ -248,10 +323,11 @@ def main() -> int:
             print(f"  - {e}")
         return 1
 
+    variant_count = sum(len(n.get("variants") or {}) for n in nodes.values())
     print("VALIDATION PASSED ✓")
-    print(f"  Nodes:  {len(nodes)}")
-    print(f"  Edges:  {len(edges)}")
-    print(f"  Combos: {len(combos)}")
+    print(f"  Nodes:    {len(nodes)} (variants: {variant_count})")
+    print(f"  Edges:    {len(edges)}")
+    print(f"  Combos:   {len(combos)}")
 
     branch_nodes = {n: es for n, es in out_edges.items() if len(es) >= 2}
     if branch_nodes:
@@ -259,7 +335,9 @@ def main() -> int:
         for nid, eids in branch_nodes.items():
             print(f"    * {nid} ({nodes[nid]['name']}):")
             for eid in eids:
-                print(f"        -> [{edges[eid]['beats']}] {eid} ({edges[eid]['name']}) [used {edge_usage[eid]}x]")
+                e = edges[eid]
+                vtag = f" [prep:{e['from_variant']}]" if e.get("from_variant") else ""
+                print(f"        -> [{e['beats']}]{vtag} {eid} ({e['name']}) [used {edge_usage[eid]}x]")
 
     unused_edges = [eid for eid in edges if edge_usage[eid] == 0]
     if unused_edges:

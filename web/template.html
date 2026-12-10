@@ -201,6 +201,7 @@ function saveFamiliarity(map) {
 const state = {
   selectedType: 'node',     // 'node' | 'edge'
   selectedId: null,
+  activeVariantId: null,    // optional variant key when viewing a node
   activeComboId: '',
   comboStepIdx: -1,
   comboPlaying: false,
@@ -219,6 +220,57 @@ const state = {
   view: { x: 0, y: 0, scale: 1 },
   nodePos: {},
 };
+
+const LEAN_ZH = { none: '中立', left: '微左側傾', right: '微右側傾', forward: '微前傾', back: '微後傾' };
+
+function normPairKey(pair) {
+  return [...pair].sort().join('|');
+}
+
+function resolveNodeWithVariant(nodeId, variantId = null) {
+  const base = GRAPH_DATA.nodes[nodeId];
+  if (!base) return null;
+  const vdef = variantId && base.variants ? base.variants[variantId] : null;
+  const ov = vdef?.overrides || {};
+  const rel = { ...base.rel, ...(ov.rel || {}) };
+  const holdOverrides = new Map();
+  for (const oh of (ov.holds || [])) {
+    holdOverrides.set(normPairKey(oh.pair), oh);
+  }
+  const holds = (base.hands.holds || []).map(h => {
+    const oh = holdOverrides.get(normPairKey(h.pair));
+    return oh ? { ...h, ...(oh.place ? { place: oh.place } : {}), ...(oh.grip ? { grip: oh.grip } : {}), _overridden: true } : { ...h };
+  });
+  return {
+    ...base,
+    rel,
+    hands: { ...base.hands, holds },
+    activeVariant: vdef ? { id: variantId, ...vdef } : null,
+  };
+}
+
+function getActiveLookahead(edge) {
+  if (!edge || edge.to_variant) return null;
+  if (state.mode3d !== 'combo' || !state.activeComboId || state.comboStepIdx < 0) return null;
+  const combo = GRAPH_DATA.combos[state.activeComboId];
+  if (!combo || state.comboStepIdx + 1 >= combo.steps.length) return null;
+  const nextStep = combo.steps[state.comboStepIdx + 1];
+  const nextEdge = GRAPH_DATA.edges[nextStep.edge];
+  if (nextEdge && nextEdge.from === edge.to && nextEdge.from_variant) {
+    return {
+      variantId: nextEdge.from_variant,
+      nextEdgeId: nextStep.edge,
+      nextEdgeName: nextEdge.name,
+    };
+  }
+  return null;
+}
+
+function leanToMeters(lean) {
+  if (lean === 'left') return -0.10;
+  if (lean === 'right') return 0.10;
+  return 0;
+}
 
 function getFam(edgeId) {
   return state.familiarity[edgeId] || 'normal';
@@ -286,7 +338,7 @@ function anchorWorld(anchor, L, F, ownerRole, sideSign) {
   if (anchor === 'free_high') return localToWorld(ownerRole==='L'?L:F, 0.14, 1.54, sideSign*0.25);
   if (anchor.startsWith('between_')) {
     const mid = V.lerp(L.pos, F.pos, 0.5);
-    const y = anchor === 'between_low' ? 0.96 : (anchor === 'between_high' ? 1.54 : 1.18);
+    const y = anchor === 'between_low' ? 0.96 : (anchor === 'between_high' ? 1.58 : 1.18);
     return [mid[0], y, mid[2]];
   }
   const dotIdx = anchor.indexOf('.');
@@ -323,9 +375,9 @@ function solve2BoneIK(root, target, l1, l2, poleDir) {
   return { mid, end: effTarget };
 }
 
-// Compute canonical static 3D pose from a Node (at current slotFlipped orientation)
-function computeNodeTargets(nodeId, L, F) {
-  const node = GRAPH_DATA.nodes[nodeId];
+// Compute canonical static 3D pose from a Node (with optional variant override)
+function computeNodeTargets(nodeId, L, F, variantId = null) {
+  const node = resolveNodeWithVariant(nodeId, variantId);
   const slots = node.hands.slots;
   const holds = node.hands.holds || [];
   const crossing = node.hands.crossing || 'none';
@@ -344,8 +396,8 @@ function computeNodeTargets(nodeId, L, F) {
       const hasLR = (a === 'L.R' || b === 'L.R');
       const hasLL = (a === 'L.L' || b === 'L.L');
       let lateral = 0;
-      if (a === 'L.L' && b === 'F.R') lateral = -0.14;
-      else if (a === 'L.R' && b === 'F.L') lateral = 0.14;
+      if ((a === 'L.L' && b === 'F.R') || (a === 'F.R' && b === 'L.L')) lateral = -0.15;
+      else if ((a === 'L.R' && b === 'F.L') || (a === 'F.L' && b === 'L.R')) lateral = 0.15;
       else if (hasLR && !hasLL) lateral = 0.04;
       else if (hasLL && !hasLR) lateral = -0.04;
       pt = V.add(pt, V.mul(L.right, lateral));
@@ -375,8 +427,9 @@ function computeNodeTargets(nodeId, L, F) {
   return { hands, activeHolds, contacts };
 }
 
-function nodeDistance(nodeId) {
-  const d = GRAPH_DATA.nodes[nodeId]?.rel?.distance || 'medium';
+function nodeDistance(nodeId, variantId = null) {
+  const node = resolveNodeWithVariant(nodeId, variantId);
+  const d = node?.rel?.distance || 'medium';
   return d === 'close' ? 0.48 : (d === 'far' ? 0.86 : 0.66);
 }
 
@@ -458,11 +511,16 @@ function computeFeetForStep(basis, role, beats, u, isCBL) {
 }
 
 // ============================================================
-// LAYER 2 MOTION COMPILER: (from_node, to_node, metadata, description) -> Live 3D Pose(u)
+// LAYER 2 MOTION COMPILER: (from_node, to_node, variants, metadata) -> Live 3D Pose(u)
 // ============================================================
 function getEdgeSynthesisSummary(edge) {
   const rules = [];
-  rules.push(`起終點邊界：${edge.from} → ${edge.to}`);
+  const fromLbl = edge.from_variant ? `${edge.from} [⚡${edge.from_variant}]` : edge.from;
+  const lookahead = getActiveLookahead(edge);
+  const toLbl = edge.to_variant
+    ? `${edge.to} [⚡${edge.to_variant}]`
+    : (lookahead ? `${edge.to} [🔮Lookahead → ${lookahead.variantId}]` : edge.to);
+  rules.push(`起終點邊界：${fromLbl} → ${toLbl}`);
   rules.push(edge.slot_swap
     ? `換邊軌跡 (slot_swap=true)：(8)/(4) 拍後半微抬預備；第 1 拍踩下同時 L 往右側開軌道（逆時針轉 90°），第 2 拍 F 從前方沿 Slot 穿越，第 3 拍 L 踩下轉滿 ${edge.turn.L_deg}° 換端`
     : `原地軌跡 (slot_swap=false)：(8)/(4) 拍後半微抬預備，於 1-2-3 / 5-6-7 落拍踩實並完成重心與距離轉換`);
@@ -470,13 +528,45 @@ function getEdgeSynthesisSummary(edge) {
     rules.push(`旋轉積分：L=${edge.turn.L_deg}°，F=${edge.turn.F_deg}°（隨 1-2-3 / 5-6-7 踩點平滑完成）`);
   }
   const pt = edge.pattern_type;
-  if (pt === 'follower_right_turn') rules.push('語意弧線 [follower_right_turn]：R-R 舉過 F 頭頂順時針畫圈，L-L 保持低位繞進 F 右腰後 Hammerlock');
-  else if (pt === 'follower_hair_comb') rules.push('語意弧線 [follower_hair_comb]：R-R 上舉過 F 頭頂後放手（F.R 梳後頸），L.R 落至 F 左肩');
-  else if (pt === 'inside_turn') rules.push('語意弧線 [inside_turn]：L-L 全程保持連接不斷手，隨 F 逆時針旋轉由腰後解開回低位');
-  else if (pt === 'leader_hair_comb') rules.push('語意弧線 [leader_hair_comb]：L-L 於 5-6 拍抬起繞過 L 自己頭頂、7 拍鬆手梳頭並搭 F 背，尾拍順勢接回 Closed');
-  else if (pt === 'hand_switch') rules.push('語意弧線 [hand_switch]：第 5 拍 L.R 接 F.R（握手），第 6 拍 L.L 從下方接 F.L 成右上左下交叉');
-  else if (pt === 'cbl') rules.push('語意弧線 [cbl]：右手送 F 上背過身後放開，保留單手 L-R');
-  else rules.push('語意弧線 [default]：起終點四手錨點球面平滑插值 + 對應 On2 基本步');
+  if (pt === 'follower_right_turn') {
+    if (edge.to === 'hammerlock_FL_RR_high_pre5') {
+      rules.push('語意弧線 [follower_right_turn → Hammerlock]：R-R 舉過 F 頭頂順時針畫圈，L-L 保持低位繞進 F 右腰後 Hammerlock');
+    } else if (edge.from === 'open_RL_pre1') {
+      rules.push('語意弧線 [follower_right_turn · R-L Lead]：右手 L.R-F.L 過頭順時針帶轉 360°，尾拍 L 左手順勢在低位接回 F 右手進入雙手 R_high 變體');
+    } else if (edge.from === 'open_RR_pre1') {
+      rules.push('語意弧線 [follower_right_turn · R-R → 交叉]：右手 R-R 過頭帶轉 360°，轉圈中 L 左手接上 F 左手並拉至上方形成 L-L上/R-R下 交叉');
+    } else {
+      rules.push('語意弧線 [follower_right_turn]：主導手過 F 頭頂順時針畫圈完成 360° 右轉');
+    }
+  } else if (pt === 'outside_turn') {
+    rules.push('語意弧線 [outside_turn]：由 cbl_R_high 預備姿態起手，右手 L.R-F.L 過頭帶 F 順時針 1.5 圈換邊，途中放掉左手保留單手 L.R-F.L');
+  } else if (pt === 'leader_right_turn_behind_back') {
+    rules.push('語意弧線 [leader_right_turn_behind_back]：L 順時針 360° 右轉，轉至背對時在背後短暫以 L.L-F.L 換手接力，轉正後交回 L.R-F.L');
+  } else if (pt === 'follower_hair_comb') {
+    if (edge.from === 'open_both_pre5') {
+      rules.push('語意弧線 [follower_hair_comb → Closed]：左手 L.L-F.R 全程不放，右手 L.R-F.L 過 F 頭頂梳頭鬆開後，L.R 搭 F 上背、F.L 搭 L 肩進 Closed');
+    } else {
+      rules.push('語意弧線 [follower_hair_comb]：R-R 上舉過 F 頭頂後放手（F.R 梳後頸），L.R 落至 F 左肩');
+    }
+  } else if (pt === 'inside_turn') {
+    if (edge.from === 'closed_pre1') {
+      rules.push('語意弧線 [inside_turn · Closed]：第 1 拍 L 往右開軌道並放開右手框架，左手 L.L-F.R 舉高引導 F 逆時針完成 1.5 圈換邊');
+    } else {
+      rules.push('語意弧線 [inside_turn]：L-L 全程保持連接不斷手，隨 F 逆時針旋轉由腰後解開回低位');
+    }
+  } else if (pt === 'leader_hair_comb') {
+    rules.push('語意弧線 [leader_hair_comb]：L-L 於 5-6 拍抬起繞過 L 自己頭頂、7 拍鬆手梳頭並搭 F 背，尾拍順勢接回 Closed');
+  } else if (pt === 'leader_head_comb_hand_slide') {
+    rules.push('語意弧線 [leader_head_comb_hand_slide]：L 左側傾並以左手 L.L-F.R 梳自己頭後鬆開，F 右手順著 L 右肩滑落並由 L 右手接成握手式 R-R');
+  } else if (pt === 'sombrero') {
+    rules.push('語意弧線 [sombrero]：雙手全程維持牽手，R-R 過 F 頭頂同時 L-L 過 L 自己頭頂互梳頭，尾拍順勢收進 Closed Position');
+  } else if (pt === 'hand_switch') {
+    rules.push('語意弧線 [hand_switch]：第 5 拍 L.R 接 F.R（握手），第 6 拍 L.L 從下方接 F.L 成右上左下交叉');
+  } else if (pt === 'cbl') {
+    rules.push('語意弧線 [cbl]：右手送 F 上背過身後放開，保留單手 L-R');
+  } else {
+    rules.push('語意弧線 [basic]：起終點四手錨點球面平滑插值 + 對應 On2 基本步' + (lookahead ? `；尾拍自動 Lookahead 銜接 ${lookahead.variantId}` : ''));
+  }
   return rules;
 }
 
@@ -485,44 +575,61 @@ function evaluateScene3D(u) {
   const baseYawL = state.slotFlipped ? Math.PI : 0;
   const baseYawF = state.slotFlipped ? 0 : Math.PI;
 
-  // Static Node mode
+  // Static Node mode (supports activeVariantId!)
   if (state.mode3d === 'node' || !state.edge3dId) {
     const nid = state.selectedType === 'node' && state.selectedId ? state.selectedId : Object.keys(GRAPH_DATA.nodes)[0];
-    const dist = nodeDistance(nid);
-    const L = dancerBasis([-dirSign * dist * 0.5, 0, 0], baseYawL);
-    const F = dancerBasis([ dirSign * dist * 0.5, 0, 0], baseYawF);
-    const t = computeNodeTargets(nid, L, F);
+    const vid = state.activeVariantId;
+    const resolved = resolveNodeWithVariant(nid, vid);
+    const dist = nodeDistance(nid, vid);
+    const extraYawL = (resolved.rel.L_yaw_deg || 0) * DEG;
+    const extraYawF = (resolved.rel.F_yaw_deg || 0) * DEG;
+    const leanL = leanToMeters(resolved.rel.L_lean);
+    const leanF = leanToMeters(resolved.rel.F_lean);
+    const L = dancerBasis([-dirSign * dist * 0.5, 0, 0], baseYawL + extraYawL);
+    const F = dancerBasis([ dirSign * dist * 0.5, 0, 0], baseYawF + extraYawF);
+    const t = computeNodeTargets(nid, L, F, vid);
     const feetL = { L: localToWorld(L, 0, 0, -0.11), R: localToWorld(L, 0, 0, 0.11), pelvisDip: 0, weightSide: 0 };
     const feetF = { L: localToWorld(F, 0, 0, -0.11), R: localToWorld(F, 0, 0, 0.11), pelvisDip: 0, weightSide: 0 };
-    return { L, F, hands: t.hands, activeHolds: t.activeHolds, contacts: t.contacts, feetL, feetF, beats: null };
+    return { L, F, leanL, leanF, hands: t.hands, activeHolds: t.activeHolds, contacts: t.contacts, feetL, feetF, beats: null, activeVariant: resolved.activeVariant, lookahead: null };
   }
 
-  // Edge / Combo Transition mode:
-  //   u in [0.00, 0.12]: pause settle
-  //   u in [0.12, 0.88]: smooth active body & hand transfer synced to upbeat lifts -> on-beat plants at 0.25, 0.50, 0.75!
+  // Edge / Combo Transition mode with Variant + 1-Step Lookahead:
   const edge = GRAPH_DATA.edges[state.edge3dId];
-  const d0 = nodeDistance(edge.from);
-  const d1 = nodeDistance(edge.to);
+  const startVariant = edge.from_variant || null;
+  const lookahead = getActiveLookahead(edge);
+  const endVariant = edge.to_variant || (lookahead ? lookahead.variantId : null);
+
+  const startNode = resolveNodeWithVariant(edge.from, startVariant);
+  const endNode   = resolveNodeWithVariant(edge.to,   endVariant);
+
+  const d0 = nodeDistance(edge.from, startVariant);
+  const d1 = nodeDistance(edge.to,   endVariant);
   const m = clamp((u - 0.14) / 0.74, 0, 1);
   const s = smoothstep(m);
+
+  // Variant yaw & lean interpolation (guarantees C0 continuity across combo steps)
+  const lYaw0 = (startNode.rel.L_yaw_deg || 0) * DEG;
+  const lYaw1 = (endNode.rel.L_yaw_deg   || 0) * DEG;
+  const fYaw0 = (startNode.rel.F_yaw_deg || 0) * DEG;
+  const fYaw1 = (endNode.rel.F_yaw_deg   || 0) * DEG;
+  const prepBlend = lookahead ? smoothstep(clamp((m - 0.30) / 0.70, 0, 1)) : s;
+  let leanL = leanToMeters(startNode.rel.L_lean) + (leanToMeters(endNode.rel.L_lean) - leanToMeters(startNode.rel.L_lean)) * prepBlend;
+  let leanF = leanToMeters(startNode.rel.F_lean) + (leanToMeters(endNode.rel.F_lean) - leanToMeters(startNode.rel.F_lean)) * prepBlend;
 
   // 1. Dancers' root position & yaw along Slot (all inside 1-2-3 / 5-6-7 -> m in [0, 1])
   let posL, posF, yawL, yawF;
   if (edge.slot_swap) {
-    // (8) pause (m=0): still in from_node
-    // Beat 1 (m=0..0.33): L opens -90° CCW & steps RIGHT (+dirSign) off slot
-    // Beat 2 (m=0.33..0.67): F crosses slot straight in front of L
-    // Beat 3 (m=0.67..1.00): L returns to opposite end & finishes -180°, F finishes turn
     const offSlotZ = dirSign * 0.46 * Math.sin(Math.PI * smoothstep(m));
     const lx = -dirSign * (d0 * 0.5) + dirSign * ((d0 + d1) * 0.5) * smoothstep(clamp((m - 0.15) / 0.85, 0, 1));
     const fx =  dirSign * (d0 * 0.5) - dirSign * ((d0 + d1) * 0.5) * smoothstep(clamp((m - 0.12) / 0.82, 0, 1));
     posL = [lx, 0, offSlotZ];
     posF = [fx, 0, -dirSign * 0.06 * Math.sin(Math.PI * m)];
-    yawL = baseYawL + (edge.turn.L_deg * DEG) * smoothstep(m);
-    const fTurnProgress = edge.pattern_type === 'inside_turn'
-      ? smoothstep(clamp((m - 0.18) / 0.82, 0, 1))
+    const lProg = smoothstep(m);
+    yawL = baseYawL + lYaw0 + ((edge.turn.L_deg * DEG) + (lYaw1 - lYaw0)) * lProg;
+    const fTurnProgress = (edge.pattern_type === 'inside_turn' || edge.pattern_type === 'outside_turn')
+      ? smoothstep(clamp((m - 0.16) / 0.82, 0, 1))
       : smoothstep(clamp((m - 0.30) / 0.70, 0, 1));
-    yawF = baseYawF + (edge.turn.F_deg * DEG) * fTurnProgress;
+    yawF = baseYawF + fYaw0 + ((edge.turn.F_deg * DEG) + (fYaw1 - fYaw0)) * fTurnProgress;
   } else {
     const dist = d0 + (d1 - d0) * s;
     const rock = edge.beats === '567'
@@ -530,80 +637,206 @@ function evaluateScene3D(u) {
       :  0.05 * Math.sin(Math.PI * clamp((m - 0.15) / 0.70, 0, 1));
     posL = [-dirSign * (dist * 0.5 + rock), 0, 0];
     posF = [ dirSign * (dist * 0.5 + rock * 0.5), 0, 0];
-    yawL = baseYawL + (edge.turn.L_deg * DEG) * smoothstep(clamp((m - 0.10) / 0.90, 0, 1));
-    yawF = baseYawF + (edge.turn.F_deg * DEG) * smoothstep(clamp((m - 0.14) / 0.86, 0, 1));
+    const lProg = edge.turn.L_deg !== 0 ? smoothstep(clamp((m - 0.08) / 0.84, 0, 1)) : prepBlend;
+    const fProg = edge.turn.F_deg !== 0 ? smoothstep(clamp((m - 0.14) / 0.82, 0, 1)) : prepBlend;
+    yawL = baseYawL + lYaw0 + ((edge.turn.L_deg * DEG) + (lYaw1 - lYaw0)) * lProg;
+    yawF = baseYawF + fYaw0 + ((edge.turn.F_deg * DEG) + (fYaw1 - fYaw0)) * fProg;
   }
 
   const L = dancerBasis(posL, yawL);
   const F = dancerBasis(posF, yawF);
 
-  // 2. Compute start-pose and end-pose hand targets in CURRENT dancer frames
-  const tStart = computeNodeTargets(edge.from, L, F);
-  const tEnd   = computeNodeTargets(edge.to,   L, F);
+  // 2. Compute start-pose and end-pose hand targets in CURRENT dancer frames (with variants!)
+  const tStart = computeNodeTargets(edge.from, L, F, startVariant);
+  const tEnd   = computeNodeTargets(edge.to,   L, F, endVariant);
 
   // Default smooth hand interpolation across beats 1-2-3 / 5-6-7
+  const handBlend = lookahead ? prepBlend : s;
   const hands = {};
   for (const k of ['L.L', 'L.R', 'F.L', 'F.R']) {
-    hands[k] = V.lerp(tStart.hands[k], tEnd.hands[k], s);
+    hands[k] = V.lerp(tStart.hands[k], tEnd.hands[k], handBlend);
   }
-  let activeHolds = s < 0.5 ? tStart.activeHolds : tEnd.activeHolds;
-  let contacts = s < 0.5 ? tStart.contacts : tEnd.contacts;
+  let activeHolds = handBlend < 0.5 ? tStart.activeHolds : tEnd.activeHolds;
+  let contacts = handBlend < 0.5 ? tStart.contacts : tEnd.contacts;
 
   // 3. Semantic Mid-Motion Arcs (Pattern Compiler synced to active 3-beat m)
   const pt = edge.pattern_type;
-  if (pt === 'follower_right_turn') {
+  if (pt === 'outside_turn') {
+    // R-L high overhead CW halo across slot; L-R releases early
+    const haloLift = Math.sin(Math.PI * smoothstep(clamp((m - 0.04) / 0.90, 0, 1)));
+    const fHead = localToWorld(F, 0.02, 1.88, 0);
+    const rlBase = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s);
+    const rlPos = V.lerp(rlBase, fHead, haloLift * 0.92);
+    hands['L.R'] = rlPos; hands['F.L'] = rlPos;
+    if (m < 0.28) {
+      const lrPos = tStart.hands['L.L'];
+      hands['L.L'] = lrPos; hands['F.R'] = lrPos;
+      activeHolds = [
+        { pair: ['L.R', 'F.L'], pos: rlPos, place: 'F.head_above', grip: 'L_under_F' },
+        { pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' },
+      ];
+    } else {
+      const rp = smoothstep((m - 0.28) / 0.50);
+      hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], rp);
+      hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], rp);
+      activeHolds = [{ pair: ['L.R', 'F.L'], pos: rlPos, place: 'F.head_above', grip: 'L_under_F' }];
+    }
+    contacts = [];
+  } else if (pt === 'leader_right_turn_behind_back') {
+    // L turns +360 CW: L.R-F.L -> behind back L.L-F.L -> back to L.R-F.L
+    const backMid = localToWorld(L, -0.16, 1.04, 0.0);
+    const backRight = localToWorld(L, -0.14, 1.04, 0.14);
+    const backLeft = localToWorld(L, -0.14, 1.04, -0.14);
+    hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], s);
+    if (m < 0.34) {
+      const p = smoothstep(m / 0.34);
+      const rlPos = V.lerp(tStart.hands['L.R'], backRight, p);
+      hands['L.R'] = rlPos; hands['F.L'] = rlPos;
+      hands['L.L'] = V.lerp(tStart.hands['L.L'], backLeft, p);
+      activeHolds = [{ pair: ['L.R', 'F.L'], pos: rlPos, place: 'L.R_waist_back', grip: 'L_under_F' }];
+    } else if (m < 0.68) {
+      const p = smoothstep((m - 0.34) / 0.34);
+      const llPos = V.lerp(backMid, backLeft, p * 0.65);
+      hands['L.L'] = llPos; hands['F.L'] = llPos;
+      hands['L.R'] = localToWorld(L, 0.18, 1.02, 0.24);
+      activeHolds = [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'L.C_lower_back', grip: 'L_under_F' }];
+    } else {
+      const p = smoothstep((m - 0.68) / 0.32);
+      const rlPos = V.lerp(backLeft, tEnd.hands['L.R'], p);
+      hands['L.R'] = rlPos; hands['F.L'] = rlPos;
+      hands['L.L'] = V.lerp(backLeft, tEnd.hands['L.L'], p);
+      activeHolds = [{ pair: ['L.R', 'F.L'], pos: rlPos, place: 'between_mid', grip: 'L_under_F' }];
+    }
+    contacts = [];
+  } else if (pt === 'follower_right_turn') {
     const haloLift = Math.sin(Math.PI * smoothstep(clamp((m - 0.04) / 0.92, 0, 1)));
     const fHead = localToWorld(F, 0.02, 1.88, 0);
-    const rrBase = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s);
-    const rrPos = V.lerp(rrBase, fHead, haloLift * 0.92);
-    hands['L.R'] = rrPos; hands['F.R'] = rrPos;
-    const llPos = V.lerp(tStart.hands['L.L'], localToWorld(F, -0.14, 1.04, 0.15), smoothstep(clamp((m - 0.15) / 0.78, 0, 1)));
-    hands['L.L'] = llPos; hands['F.L'] = llPos;
-    activeHolds = [
-      { pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' },
-      { pair: ['L.L', 'F.L'], pos: llPos, place: 'F.R_waist_back', grip: 'L_under_F' },
-    ];
-    contacts = [];
-  } else if (pt === 'follower_hair_comb') {
-    const llPos = localToWorld(F, -0.14, 1.04, 0.15);
-    hands['L.L'] = llPos; hands['F.L'] = llPos;
-    if (m < 0.58) {
-      const p = smoothstep(m / 0.58);
-      const overHead = localToWorld(F, -0.02, 1.86, 0.08);
-      const rrPos = V.lerp(tStart.hands['L.R'], overHead, p);
+    if (edge.to === 'hammerlock_FL_RR_high_pre5') {
+      const rrBase = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s);
+      const rrPos = V.lerp(rrBase, fHead, haloLift * 0.92);
       hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+      const llPos = V.lerp(tStart.hands['L.L'], localToWorld(F, -0.14, 1.04, 0.15), smoothstep(clamp((m - 0.15) / 0.78, 0, 1)));
+      hands['L.L'] = llPos; hands['F.L'] = llPos;
       activeHolds = [
-        { pair: ['L.L', 'F.L'], pos: llPos, place: 'F.R_waist_back', grip: 'L_under_F' },
         { pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' },
+        { pair: ['L.L', 'F.L'], pos: llPos, place: 'F.R_waist_back', grip: 'L_under_F' },
       ];
       contacts = [];
-    } else {
-      const p = smoothstep((m - 0.58) / 0.42);
-      const overHead = localToWorld(F, -0.02, 1.86, 0.08);
-      const neck = localToWorld(F, -0.11, 1.49, 0.05);
-      hands['F.R'] = p < 0.5 ? V.lerp(overHead, neck, p * 2) : V.lerp(neck, tEnd.hands['F.R'], (p - 0.5) * 2);
-      hands['L.R'] = V.lerp(overHead, tEnd.hands['L.R'], p);
-      activeHolds = [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'F.R_waist_back', grip: 'L_under_F' }];
-      contacts = p > 0.65 ? [{ hand: 'L.R', target: 'F.L_shoulder_front', pos: hands['L.R'] }] : [];
-    }
-  } else if (pt === 'inside_turn') {
-    const unwrapP = smoothstep(clamp((m - 0.22) / 0.76, 0, 1));
-    const hammerPt = localToWorld(F, -0.14, 1.04, 0.15);
-    const lowEnd = tEnd.hands['L.L'];
-    const llPos = V.lerp(hammerPt, lowEnd, unwrapP);
-    hands['L.L'] = llPos; hands['F.L'] = llPos;
-    if (m < 0.52) {
-      hands['L.R'] = localToWorld(F, 0.11, 1.37, -0.19);
-      contacts = [{ hand: 'L.R', target: 'F.L_shoulder_front', pos: hands['L.R'] }];
-    } else {
-      const rp = smoothstep((m - 0.52) / 0.48);
-      hands['L.R'] = V.lerp(localToWorld(F, 0.11, 1.37, -0.19), tEnd.hands['L.R'], rp);
+    } else if (edge.from === 'open_RL_pre1') {
+      // R-L leads F right turn; L.L catches F.R low near end -> open_both (R_high)
+      const rlBase = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s);
+      const rlPos = V.lerp(rlBase, fHead, haloLift * 0.90);
+      hands['L.R'] = rlPos; hands['F.L'] = rlPos;
+      const catchP = smoothstep(clamp((m - 0.55) / 0.45, 0, 1));
+      hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], catchP);
+      hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], catchP);
+      activeHolds = [{ pair: ['L.R', 'F.L'], pos: rlPos, place: 'F.head_above', grip: 'L_under_F' }];
+      if (catchP > 0.72) {
+        activeHolds.push({ pair: ['L.L', 'F.R'], pos: hands['L.L'], place: 'between_low', grip: 'L_under_F' });
+      }
+      contacts = [];
+    } else if (edge.from === 'open_RR_pre1') {
+      // R-R leads F right turn; L.L catches F.L mid-turn & crosses OVER R-R -> open_crossed_L_over_R_pre5
+      const rrBase = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s);
+      const rrPos = V.lerp(rrBase, fHead, haloLift * 0.90);
+      hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+      const catchP = smoothstep(clamp((m - 0.46) / 0.52, 0, 1));
+      hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], catchP);
+      hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], catchP);
+      activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' }];
+      if (catchP > 0.72) {
+        activeHolds.push({ pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'between_mid', grip: 'L_under_F' });
+      }
       contacts = [];
     }
-    hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], s);
-    activeHolds = [{ pair: ['L.L', 'F.L'], pos: llPos, place: unwrapP < 0.5 ? 'F.R_waist_back' : 'between_low', grip: 'L_under_F' }];
+  } else if (pt === 'follower_hair_comb') {
+    if (edge.from === 'open_both_pre5') {
+      // IMG_0023: Keep L.L-F.R connected; comb L.R-F.L over F head -> Closed Position
+      const lrPos = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
+      hands['L.L'] = lrPos; hands['F.R'] = lrPos;
+      const overHead = localToWorld(F, -0.02, 1.86, -0.05);
+      const fNeck = localToWorld(F, -0.11, 1.49, -0.06);
+      if (m < 0.52) {
+        const p = smoothstep(m / 0.52);
+        const rlPos = V.lerp(tStart.hands['L.R'], overHead, p);
+        hands['L.R'] = rlPos; hands['F.L'] = rlPos;
+        activeHolds = [
+          { pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' },
+          { pair: ['L.R', 'F.L'], pos: rlPos, place: 'F.head_above', grip: 'L_under_F' },
+        ];
+        contacts = [];
+      } else {
+        const p = smoothstep((m - 0.52) / 0.48);
+        hands['F.L'] = p < 0.45 ? V.lerp(overHead, fNeck, p / 0.45) : V.lerp(fNeck, tEnd.hands['F.L'], (p - 0.45) / 0.55);
+        hands['L.R'] = V.lerp(overHead, tEnd.hands['L.R'], p);
+        activeHolds = [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' }];
+        contacts = p > 0.65 ? [
+          { hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] },
+          { hand: 'F.L', target: 'L.R_shoulder_back', pos: hands['F.L'] },
+        ] : [];
+      }
+    } else {
+      // IMG_9259: Hammerlock R-R hair-comb -> L.R on F left shoulder
+      const llPos = localToWorld(F, -0.14, 1.04, 0.15);
+      hands['L.L'] = llPos; hands['F.L'] = llPos;
+      if (m < 0.58) {
+        const p = smoothstep(m / 0.58);
+        const overHead = localToWorld(F, -0.02, 1.86, 0.08);
+        const rrPos = V.lerp(tStart.hands['L.R'], overHead, p);
+        hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+        activeHolds = [
+          { pair: ['L.L', 'F.L'], pos: llPos, place: 'F.R_waist_back', grip: 'L_under_F' },
+          { pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' },
+        ];
+        contacts = [];
+      } else {
+        const p = smoothstep((m - 0.58) / 0.42);
+        const overHead = localToWorld(F, -0.02, 1.86, 0.08);
+        const neck = localToWorld(F, -0.11, 1.49, 0.05);
+        hands['F.R'] = p < 0.5 ? V.lerp(overHead, neck, p * 2) : V.lerp(neck, tEnd.hands['F.R'], (p - 0.5) * 2);
+        hands['L.R'] = V.lerp(overHead, tEnd.hands['L.R'], p);
+        activeHolds = [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'F.R_waist_back', grip: 'L_under_F' }];
+        contacts = p > 0.65 ? [{ hand: 'L.R', target: 'F.L_shoulder_front', pos: hands['L.R'] }] : [];
+      }
+    }
+  } else if (pt === 'inside_turn') {
+    if (edge.from === 'closed_pre1') {
+      // IMG_0023: Closed -> Open L-R Inside Turn via L.L-F.R overhead CCW arc
+      const haloLift = Math.sin(Math.PI * smoothstep(clamp((m - 0.08) / 0.86, 0, 1)));
+      const fHead = localToWorld(F, 0.02, 1.88, 0);
+      const lrBase = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
+      const lrPos = V.lerp(lrBase, fHead, haloLift * 0.90);
+      hands['L.L'] = lrPos; hands['F.R'] = lrPos;
+      if (m < 0.36) {
+        hands['L.R'] = localToWorld(F, -0.13, 1.30, -0.11);
+        hands['F.L'] = localToWorld(L, -0.11, 1.37, 0.19);
+        contacts = [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
+      } else {
+        const rp = smoothstep((m - 0.36) / 0.45);
+        hands['L.R'] = V.lerp(localToWorld(F, -0.13, 1.30, -0.11), tEnd.hands['L.R'], rp);
+        hands['F.L'] = V.lerp(localToWorld(L, -0.11, 1.37, 0.19), tEnd.hands['F.L'], rp);
+        contacts = [];
+      }
+      activeHolds = [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' }];
+    } else {
+      // IMG_9259: Hammerlock L-L continuous unwind
+      const unwrapP = smoothstep(clamp((m - 0.22) / 0.76, 0, 1));
+      const hammerPt = localToWorld(F, -0.14, 1.04, 0.15);
+      const lowEnd = tEnd.hands['L.L'];
+      const llPos = V.lerp(hammerPt, lowEnd, unwrapP);
+      hands['L.L'] = llPos; hands['F.L'] = llPos;
+      if (m < 0.52) {
+        hands['L.R'] = localToWorld(F, 0.11, 1.37, -0.19);
+        contacts = [{ hand: 'L.R', target: 'F.L_shoulder_front', pos: hands['L.R'] }];
+      } else {
+        const rp = smoothstep((m - 0.52) / 0.48);
+        hands['L.R'] = V.lerp(localToWorld(F, 0.11, 1.37, -0.19), tEnd.hands['L.R'], rp);
+        contacts = [];
+      }
+      hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], s);
+      activeHolds = [{ pair: ['L.L', 'F.L'], pos: llPos, place: unwrapP < 0.5 ? 'F.R_waist_back' : 'between_low', grip: 'L_under_F' }];
+    }
   } else if (pt === 'leader_hair_comb') {
-    // (4) pause (m=0): open_LL; 5-6 (m=0..0.55): L-L over L head; 7 (m=0.55..1.0): comb & drop into Closed!
     const lHead = localToWorld(L, 0.02, 1.88, -0.05);
     const lNeck = localToWorld(L, -0.10, 1.50, -0.16);
     if (m < 0.55) {
@@ -622,6 +855,77 @@ function evaluateScene3D(u) {
       hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], 0.40 + 0.60 * p);
       activeHolds = p > 0.78 ? [{ pair: ['L.L', 'F.R'], pos: tEnd.hands['L.L'], place: 'between_mid', grip: 'L_under_F' }] : [];
       contacts = [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
+    }
+  } else if (pt === 'leader_head_comb_hand_slide') {
+    // IMG_0023 Bar 4 567: L leans left, combs own head with L.L-F.R, F.R slides down L.R_shoulder -> L.R catches F.R (R-R)!
+    leanL += -0.14 * Math.sin(Math.PI * smoothstep(clamp((m - 0.04) / 0.86, 0, 1)));
+    const lHead = localToWorld(L, 0.02, 1.88, -0.02);
+    const lRShoulder = localToWorld(L, 0.13, 1.38, 0.21);
+    const catchPt = localToWorld(L, 0.24, 1.18, 0.17);
+    hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], s);
+    if (m < 0.44) {
+      const p = smoothstep(m / 0.44);
+      const lrPos = V.lerp(tStart.hands['L.L'], lHead, p);
+      hands['L.L'] = lrPos; hands['F.R'] = lrPos;
+      hands['L.R'] = V.lerp(tStart.hands['L.R'], catchPt, p * 0.45);
+      activeHolds = [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'L.head_above', grip: 'L_under_F' }];
+      contacts = [];
+    } else if (m < 0.78) {
+      const p = smoothstep((m - 0.44) / 0.34);
+      hands['L.L'] = V.lerp(lHead, tEnd.hands['L.L'], p);
+      hands['F.R'] = p < 0.55
+        ? V.lerp(lHead, lRShoulder, p / 0.55)
+        : V.lerp(lRShoulder, catchPt, (p - 0.55) / 0.45);
+      hands['L.R'] = V.lerp(V.lerp(tStart.hands['L.R'], catchPt, 0.45), catchPt, p);
+      activeHolds = [];
+      contacts = p < 0.75 ? [{ hand: 'F.R', target: 'L.R_shoulder_front', pos: hands['F.R'] }] : [];
+    } else {
+      const p = smoothstep((m - 0.78) / 0.22);
+      const rrPos = V.lerp(catchPt, tEnd.hands['L.R'], p);
+      hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+      hands['L.L'] = tEnd.hands['L.L'];
+      activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_mid', grip: 'handshake' }];
+      contacts = [];
+    }
+  } else if (pt === 'sombrero') {
+    // IMG_0023 Bar 5 567: Double connected comb! R-R over F head + L-L over L head -> Closed Position
+    const fHead = localToWorld(F, 0.00, 1.88,  0.04);
+    const fNeck = localToWorld(F, -0.12, 1.48, 0.04);
+    const lHead = localToWorld(L, 0.00, 1.88, -0.04);
+    const lNeck = localToWorld(L, -0.12, 1.48, -0.04);
+    if (m < 0.42) {
+      const p = smoothstep(m / 0.42);
+      const rrPos = V.lerp(tStart.hands['L.R'], fHead, p);
+      const llPos = V.lerp(tStart.hands['L.L'], lHead, p);
+      hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+      hands['L.L'] = llPos; hands['F.L'] = llPos;
+      activeHolds = [
+        { pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' },
+        { pair: ['L.L', 'F.L'], pos: llPos, place: 'L.head_above', grip: 'L_under_F' },
+      ];
+      contacts = [];
+    } else if (m < 0.72) {
+      const p = smoothstep((m - 0.42) / 0.30);
+      const rrPos = V.lerp(fHead, fNeck, p);
+      const llPos = V.lerp(lHead, lNeck, p);
+      hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+      hands['L.L'] = llPos; hands['F.L'] = llPos;
+      activeHolds = [
+        { pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.neck_back', grip: 'handshake' },
+        { pair: ['L.L', 'F.L'], pos: llPos, place: 'L.neck_back', grip: 'L_under_F' },
+      ];
+      contacts = [];
+    } else {
+      const p = smoothstep((m - 0.72) / 0.28);
+      hands['L.R'] = V.lerp(fNeck, tEnd.hands['L.R'], p);
+      hands['F.L'] = V.lerp(lNeck, tEnd.hands['F.L'], p);
+      hands['L.L'] = V.lerp(lNeck, tEnd.hands['L.L'], p);
+      hands['F.R'] = V.lerp(fNeck, tEnd.hands['F.R'], p);
+      activeHolds = p > 0.72 ? [{ pair: ['L.L', 'F.R'], pos: tEnd.hands['L.L'], place: 'between_mid', grip: 'L_under_F' }] : [];
+      contacts = p > 0.55 ? [
+        { hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] },
+        { hand: 'F.L', target: 'L.R_shoulder_back', pos: hands['F.L'] },
+      ] : [];
     }
   } else if (pt === 'hand_switch') {
     const p1 = smoothstep(clamp(m / 0.45, 0, 1));
@@ -652,7 +956,7 @@ function evaluateScene3D(u) {
 
   const feetL = computeFeetForStep(L, 'L', edge.beats, u, edge.slot_swap);
   const feetF = computeFeetForStep(F, 'F', edge.beats, u, edge.slot_swap);
-  return { L, F, hands, activeHolds, contacts, feetL, feetF, beats: edge.beats };
+  return { L, F, leanL, leanF, hands, activeHolds, contacts, feetL, feetF, beats: edge.beats, activeVariant: null, lookahead };
 }
 
 // ============================================================
@@ -693,20 +997,20 @@ function project3D(p, w, h) {
   };
 }
 
-function buildDancerGeometry(basis, role, hands, feet, colorMain, colorDark, colorShoeL, colorShoeR) {
+function buildDancerGeometry(basis, role, hands, feet, colorMain, colorDark, colorShoeL, colorShoeR, leanSide = 0) {
   const dip = feet.pelvisDip || 0;
   const ws = feet.weightSide || 0;
   const pelvis = localToWorld(basis, 0, 0.94 + dip, ws);
-  const chest  = localToWorld(basis, 0, 1.36 + dip * 0.7, ws * 0.45);
-  const neck   = localToWorld(basis, 0, 1.47 + dip * 0.6, ws * 0.35);
-  const head   = localToWorld(basis, 0, 1.62 + dip * 0.5, ws * 0.25);
-  const nose   = localToWorld(basis, 0.12, 1.62 + dip * 0.5, ws * 0.25);
-  const shL    = localToWorld(basis, 0, 1.37 + dip * 0.7, -0.19 + ws * 0.45);
-  const shR    = localToWorld(basis, 0, 1.37 + dip * 0.7,  0.19 + ws * 0.45);
+  const chest  = localToWorld(basis, 0, 1.36 + dip * 0.7, ws * 0.45 + leanSide * 0.72);
+  const neck   = localToWorld(basis, 0, 1.47 + dip * 0.6, ws * 0.35 + leanSide * 0.92);
+  const head   = localToWorld(basis, 0, 1.62 + dip * 0.5, ws * 0.25 + leanSide * 1.10);
+  const nose   = localToWorld(basis, 0.12, 1.62 + dip * 0.5, ws * 0.25 + leanSide * 1.10);
+  const shL    = localToWorld(basis, 0, 1.37 + dip * 0.7 + leanSide * 0.24, -0.19 + ws * 0.45 + leanSide * 0.72);
+  const shR    = localToWorld(basis, 0, 1.37 + dip * 0.7 - leanSide * 0.24,  0.19 + ws * 0.45 + leanSide * 0.72);
   const hipL   = localToWorld(basis, 0, 0.92 + dip, -0.11 + ws);
   const hipR   = localToWorld(basis, 0, 0.92 + dip,  0.11 + ws);
 
-  // Arms IK with smart behind-back pole detection (critical for Hammerlock!)
+  // Arms IK with smart behind-back pole detection (critical for Hammerlock & Behind-the-Back!)
   const wL = hands[role + '.L'];
   const wR = hands[role + '.R'];
   const relL = V.dot(V.sub(wL, chest), basis.fwd);
@@ -838,8 +1142,8 @@ function render3D() {
 
   // 3. Collect depth-sorted primitives
   const prims = [
-    ...buildDancerGeometry(sc.L, 'L', sc.hands, sc.feetL, '#10b981', '#047857', '#34d399', '#065f46'),
-    ...buildDancerGeometry(sc.F, 'F', sc.hands, sc.feetF, '#f43f5e', '#be123c', '#fda4af', '#9f1239'),
+    ...buildDancerGeometry(sc.L, 'L', sc.hands, sc.feetL, '#10b981', '#047857', '#34d399', '#065f46', sc.leanL || 0),
+    ...buildDancerGeometry(sc.F, 'F', sc.hands, sc.feetF, '#f43f5e', '#be123c', '#fda4af', '#9f1239', sc.leanF || 0),
   ];
 
   // Glowing hold points & body contacts
@@ -906,17 +1210,21 @@ function render3D() {
     }
   }
 
-  updateBeatOverlay(sc.beats);
+  updateBeatOverlay(sc);
 }
 
-function updateBeatOverlay(beats) {
+function updateBeatOverlay(sc) {
+  const beats = sc.beats;
   const wrap = document.getElementById('beat-pills');
   const cap = document.getElementById('stage-caption');
   if (!beats) {
     const nid = state.selectedType === 'node' ? state.selectedId : null;
     const node = nid ? GRAPH_DATA.nodes[nid] : null;
-    wrap.innerHTML = `<span class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-xs font-mono">靜態節點姿態</span>`;
-    cap.textContent = node ? node.name : '';
+    const vTag = sc.activeVariant
+      ? `<span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/50 text-xs font-mono font-semibold">⚡ ${sc.activeVariant.id}</span>`
+      : '';
+    wrap.innerHTML = `<span class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-xs font-mono">靜態節點姿態</span>${vTag}`;
+    cap.textContent = node ? (sc.activeVariant ? `${node.name} · ${sc.activeVariant.id}` : node.name) : '';
     return;
   }
   const labels = beats === '123' ? ['(8)', '1', '2', '3'] : ['(4)', '5', '6', '7'];
@@ -930,7 +1238,7 @@ function updateBeatOverlay(beats) {
           : 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold')
       : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)]';
     return `<span class="px-2 py-0.5 rounded font-mono text-xs border ${cls}">${lb}</span>`;
-  }).join('');
+  }).join('') + (sc.lookahead ? `<span class="px-1.5 py-0.5 rounded bg-[var(--card)] text-[var(--primary)] border border-[var(--primary)] text-xs font-mono font-semibold">🔮→${sc.lookahead.variantId}</span>` : '');
   const edge = GRAPH_DATA.edges[state.edge3dId];
   cap.textContent = edge ? edge.name : '';
 }
@@ -1029,14 +1337,27 @@ function rectEdgePoint(cx, cy, dx, dy, hw, hh) {
 
 function initGraphLayout() {
   const ids = Object.keys(GRAPH_DATA.nodes);
+  // Clean planar layout: Central backbone (closed_pre1 <-> open_LR_pre5 -> open_LR_pre1),
+  // Top-Left IMG_0023 R-L / Outside Turn loop, Top-Right IMG_0023 Shoulder Slide / Sombrero loop,
+  // Bottom IMG_9259 Hammerlock loop.
   const presets = {
-    closed_pre1:                   { x: 120, y: 120 },
-    open_LR_pre5:                  { x: 480, y: 120 },
-    open_LR_pre1:                  { x: 840, y: 120 },
-    open_crossed_R_over_L_pre1:    { x: 750, y: 330 },
-    hammerlock_FL_RR_high_pre5:    { x: 640, y: 540 },
-    hammerlock_FL_R_Lshoulder_pre1:{ x: 240, y: 540 },
-    open_LL_pre5:                  { x: 110, y: 330 },
+    // Central backbone
+    closed_pre1:                   { x:  490, y: 310 },
+    open_LR_pre5:                  { x:  890, y: 310 },
+    open_LR_pre1:                  { x: 1270, y: 310 },
+    // Top-left loop (IMG_0023 Bars 1-3: open_both & R-L)
+    open_both_pre5:                { x:   70, y: 240 },
+    open_both_pre1:                { x:   70, y:  10 },
+    open_RL_pre5:                  { x: -370, y:  10 },
+    open_RL_pre1:                  { x: -370, y: 240 },
+    // Top-right loop (IMG_0023 Bars 4-5: R-R & Sombrero)
+    open_RR_pre1:                  { x: 1020, y:  95 },
+    open_crossed_L_over_R_pre5:    { x:  620, y:  55 },
+    // Bottom loop (IMG_9259 Bars 1-3: Hammerlock)
+    open_crossed_R_over_L_pre1:    { x: 1010, y: 525 },
+    hammerlock_FL_RR_high_pre5:    { x:  820, y: 720 },
+    hammerlock_FL_R_Lshoulder_pre1:{ x:  430, y: 720 },
+    open_LL_pre5:                  { x:  240, y: 525 },
   };
   let extraIdx = 0;
   for (const nid of ids) {
@@ -1044,7 +1365,7 @@ function initGraphLayout() {
       state.nodePos[nid] = { ...presets[nid] };
     } else {
       const ang = (extraIdx++ / Math.max(1, ids.length)) * Math.PI * 2;
-      state.nodePos[nid] = { x: 480 + Math.cos(ang) * 340, y: 330 + Math.sin(ang) * 240 };
+      state.nodePos[nid] = { x: 480 + Math.cos(ang) * 420, y: 340 + Math.sin(ang) * 300 };
     }
   }
   fitGraphView();
@@ -1054,12 +1375,12 @@ function fitGraphView() {
   const rect = document.getElementById('graph-wrap').getBoundingClientRect();
   const xs = Object.values(state.nodePos).map(p => p.x);
   const ys = Object.values(state.nodePos).map(p => p.y);
-  const minX = Math.min(...xs) - 130, maxX = Math.max(...xs) + 130;
-  const minY = Math.min(...ys) - 90,  maxY = Math.max(...ys) + 90;
+  const minX = Math.min(...xs) - 135, maxX = Math.max(...xs) + 135;
+  const minY = Math.min(...ys) - 85,  maxY = Math.max(...ys) + 85;
   const gw = Math.max(200, maxX - minX);
   const gh = Math.max(200, maxY - minY);
   const scale = Math.min((rect.width || 760) / gw, (rect.height || 560) / gh, 1.15);
-  state.view.scale = clamp(scale, 0.42, 1.45);
+  state.view.scale = clamp(scale, 0.36, 1.45);
   state.view.x = ((rect.width || 760) - gw * state.view.scale) * 0.5 - minX * state.view.scale;
   state.view.y = ((rect.height || 560) - gh * state.view.scale) * 0.5 - minY * state.view.scale;
 }
@@ -1123,7 +1444,7 @@ function renderGraph() {
 
     const group = pairGroups[[e.from, e.to].sort().join('|')];
     const gIdx = group.indexOf(eid);
-    const curveBase = group.length > 1 ? (gIdx - (group.length - 1) / 2) * 64 : 26;
+    const curveBase = group.length > 1 ? (gIdx - (group.length - 1) / 2) * 76 : 22;
 
     const startPt = rectEdgePoint(p1.x, p1.y, dx, dy, NODE_HW + 2, NODE_HH + 2);
     const endPt   = rectEdgePoint(p2.x, p2.y, -dx, -dy, NODE_HW + 6, NODE_HH + 6);
@@ -1159,7 +1480,8 @@ function renderGraph() {
     const mx = 0.25 * startPt.x + 0.5 * cx + 0.25 * endPt.x;
     const my = 0.25 * startPt.y + 0.5 * cy + 0.25 * endPt.y;
     const shortName = e.name.split('（')[0].replace(/→.*/, '').trim();
-    const badgeTxt = `${e.beats} · ${shortName} (${e.usage_count || 0}x)`;
+    const prepPrefix = e.from_variant ? '⚡' : '';
+    const badgeTxt = `${prepPrefix}${e.beats} · ${shortName} (${e.usage_count || 0}x)`;
     const bw = Math.max(84, textWidthPx(badgeTxt) + 20);
 
     const lg = el('g', { class: 'edge-hit', opacity });
@@ -1206,7 +1528,7 @@ function renderGraph() {
 
     ng.appendChild(el('rect', { x: -NODE_HW, y: -NODE_HH, width: 7, height: NODE_HH * 2, rx: 3, fill: accent }));
 
-    // Smart 2-line title so compound Hammerlock states are instantly distinct
+    // Smart 2-line title so compound states are instantly distinct
     const cleanTitle = node.name.replace(/\s*\(pre_[15]\)/, '').trim();
     let line1 = cleanTitle, line2 = '';
     if (cleanTitle.includes('+')) {
@@ -1232,10 +1554,13 @@ function renderGraph() {
     }
 
     const holdCount = (node.hands.holds || []).length;
-    const sub = `${node.phase} · ${holdCount}組牽手${branches >= 2 ? ` · ${branches}出路` : ''}`;
+    const varCount = Object.keys(node.variants || {}).length;
+    const subParts = [node.phase, `${holdCount}組牽手`];
+    if (branches >= 2) subParts.push(`${branches}出路`);
+    if (varCount > 0) subParts.push(`⚡${varCount}變體`);
     ng.appendChild(el('text', {
       x: -NODE_HW + 15, y: 22, 'font-size': 11, fill: tc.muted,
-    }, sub));
+    }, subParts.join(' · ')));
 
     // Drag & Click handling
     let moved = false;
@@ -1308,13 +1633,25 @@ function renderInspector() {
   const box = document.getElementById('inspector');
   if (state.selectedType === 'node' && state.selectedId) {
     const nid = state.selectedId;
-    const node = GRAPH_DATA.nodes[nid];
+    const baseNode = GRAPH_DATA.nodes[nid];
+    const variants = baseNode.variants || {};
+    const variantKeys = Object.keys(variants);
+    if (state.activeVariantId && !variants[state.activeVariantId]) {
+      state.activeVariantId = null;
+    }
+    const node = resolveNodeWithVariant(nid, state.activeVariantId);
     const isPre1 = node.phase === 'pre_1';
     const nextBeats = GRAPH_DATA.primitives.phases[node.phase].next_beats;
     const outEdges = Object.entries(GRAPH_DATA.edges)
       .filter(([, e]) => e.from === nid)
       .sort((a, b) => coldScore(b[0]) - coldScore(a[0]));
     const inEdges = Object.entries(GRAPH_DATA.edges).filter(([, e]) => e.to === nid);
+
+    const extraRelTags = [];
+    if (node.rel.L_yaw_deg) extraRelTags.push(`L 偏角 ${node.rel.L_yaw_deg}°`);
+    if (node.rel.F_yaw_deg) extraRelTags.push(`F 偏角 ${node.rel.F_yaw_deg}°`);
+    if (node.rel.L_lean && node.rel.L_lean !== 'none') extraRelTags.push(`L ${LEAN_ZH[node.rel.L_lean] || node.rel.L_lean}`);
+    if (node.rel.F_lean && node.rel.F_lean !== 'none') extraRelTags.push(`F ${LEAN_ZH[node.rel.F_lean] || node.rel.F_lean}`);
 
     box.innerHTML = `
       <div class="flex items-start justify-between gap-2">
@@ -1323,16 +1660,33 @@ function renderInspector() {
             <span class="px-2 py-0.5 rounded-full text-xs font-mono font-semibold" style="background:${isPre1 ? 'color-mix(in srgb, var(--chart-1) 18%, transparent)' : 'color-mix(in srgb, var(--chart-2) 18%, transparent)'}; color:${isPre1 ? 'var(--chart-1)' : 'var(--chart-2)'}">${node.phase} · 下一步 ${nextBeats}</span>
             <span class="px-2 py-0.5 rounded-full text-xs border border-[var(--border)] text-[var(--muted-foreground)]">${node.rel.facing} / ${node.rel.distance}</span>
             <span class="px-2 py-0.5 rounded-full text-xs border border-[var(--border)] text-[var(--muted-foreground)]">重心 L:${node.feet.L_weight} F:${node.feet.F_weight}</span>
+            ${extraRelTags.map(t => `<span class="px-2 py-0.5 rounded-full text-xs bg-amber-500/15 text-amber-500 border border-amber-500/40 font-medium">⚡ ${t}</span>`).join('')}
           </div>
           <h2 class="text-base font-bold leading-snug">${node.name}</h2>
-          <div class="text-xs font-mono text-[var(--muted-foreground)]">${nid}</div>
+          <div class="text-xs font-mono text-[var(--muted-foreground)]">${nid}${state.activeVariantId ? ` · variant:${state.activeVariantId}` : ''}</div>
         </div>
       </div>
+
+      ${variantKeys.length ? `
+      <!-- Prep / Pose Variant Switcher -->
+      <div class="rounded-lg border border-amber-500/35 bg-[var(--background)] p-2.5 space-y-1.5">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-semibold text-amber-500">⚡ 姿態變體 / Prep 預覽（切換即時更新 3D）</span>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button data-select-variant="" class="px-2 py-1 rounded-md border text-xs transition ${!state.activeVariantId ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold' : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]'}">標準姿態</button>
+          ${variantKeys.map(vk => {
+            const on = state.activeVariantId === vk;
+            return `<button data-select-variant="${vk}" class="px-2 py-1 rounded-md border text-xs transition ${on ? 'bg-amber-500 text-slate-950 border-amber-500 font-semibold' : 'border-amber-500/40 bg-[var(--card)] text-amber-500 hover:bg-amber-500/10'}">⚡ ${vk}</button>`;
+          }).join('')}
+        </div>
+        ${state.activeVariantId ? `<div class="text-xs text-[var(--muted-foreground)]">${variants[state.activeVariantId].label}</div>` : `<div class="text-xs text-[var(--muted-foreground)]">點選上方變體可預覽舉手／微側身／側傾等 Prep 姿態差異</div>`}
+      </div>` : ''}
 
       <!-- 4-Hand Low-Level State -->
       <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-2">
         <div class="flex items-center justify-between text-xs">
-          <span class="font-semibold">四手低階姿態</span>
+          <span class="font-semibold">四手低階姿態${state.activeVariantId ? `（⚡ ${state.activeVariantId}）` : ''}</span>
           <span class="text-[var(--muted-foreground)]">交叉：${CROSS_ZH[node.hands.crossing] || node.hands.crossing}</span>
         </div>
         <div class="grid grid-cols-2 gap-1.5 text-xs">
@@ -1348,9 +1702,9 @@ function renderInspector() {
         ${(node.hands.holds || []).length ? `
           <div class="pt-1 border-t border-[var(--border)] space-y-1">
             ${node.hands.holds.map(h => `
-              <div class="flex flex-wrap items-center justify-between gap-1 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-1 text-xs ${h._overridden ? 'text-amber-500' : ''}">
                 <span class="font-mono font-semibold text-amber-500">🤝 ${h.pair.join(' ↔ ')}</span>
-                <span>位置：<strong>${ANCHOR_ZH[h.place] || h.place}</strong> · 握法：${GRIP_ZH[h.grip] || h.grip}</span>
+                <span>位置：<strong>${ANCHOR_ZH[h.place] || h.place}</strong>${h._overridden ? ' ⚡' : ''} · 握法：${GRIP_ZH[h.grip] || h.grip}</span>
               </div>
             `).join('')}
           </div>` : ''}
@@ -1364,10 +1718,12 @@ function renderInspector() {
         ${outEdges.length === 0 ? `<div class="text-xs text-[var(--muted-foreground)] p-2 rounded border border-dashed border-[var(--border)]">目前還沒有從這個節點出發的招式，匯入更多 Combo 後就會長出來！</div>` :
           outEdges.map(([eid, e]) => {
             const cold = isColdEdge(eid);
-            return `<div class="rounded-lg border ${cold ? 'border-amber-500/50' : 'border-[var(--border)]'} bg-[var(--background)] p-2.5 space-y-1.5">
+            const matchesVar = e.from_variant && e.from_variant === state.activeVariantId;
+            return `<div class="rounded-lg border ${matchesVar ? 'border-[var(--primary)]' : (cold ? 'border-amber-500/50' : 'border-[var(--border)]')} bg-[var(--background)] p-2.5 space-y-1.5">
               <div class="flex flex-wrap items-center justify-between gap-1.5">
-                <div class="flex items-center gap-1.5 min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5 min-w-0">
                   <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono text-xs">${e.beats}</span>
+                  ${e.from_variant ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/40 text-xs font-mono">⚡ Prep:${e.from_variant}</span>` : ''}
                   ${cold ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 text-xs font-medium">❄ 冷門</span>` : ''}
                   <span class="font-semibold text-xs truncate">${e.name}</span>
                 </div>
@@ -1378,7 +1734,7 @@ function renderInspector() {
                 ${famButtonsHTML(eid)}
                 <div class="flex items-center gap-1.5">
                   <button data-preview-edge="${eid}" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90">▶ 3D 試跳</button>
-                  <button data-goto-node="${e.to}" class="px-2 py-1 rounded border border-[var(--border)] text-xs hover:bg-[var(--card)]">前往終點 →</button>
+                  <button data-goto-node="${e.to}" data-goto-variant="${e.to_variant || ''}" class="px-2 py-1 rounded border border-[var(--border)] text-xs hover:bg-[var(--card)]">前往終點${e.to_variant ? ` (⚡${e.to_variant})` : ''} →</button>
                 </div>
               </div>
             </div>`;
@@ -1391,7 +1747,7 @@ function renderInspector() {
         <div class="mt-1.5 space-y-1">
           ${inEdges.map(([eid, e]) => `
             <button data-preview-edge="${eid}" class="w-full text-left px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] flex items-center justify-between gap-2">
-              <span class="truncate">[${e.beats}] ${e.name}</span>
+              <span class="truncate">[${e.beats}] ${e.name}${e.to_variant ? ` → ⚡${e.to_variant}` : ''}</span>
               <span class="font-mono text-[var(--muted-foreground)] shrink-0">← ${e.from}</span>
             </button>
           `).join('')}
@@ -1403,6 +1759,7 @@ function renderInspector() {
     const e = GRAPH_DATA.edges[eid];
     const cold = isColdEdge(eid);
     const fw = e.footwork ? GRAPH_DATA.primitives.footwork_presets[e.footwork] : null;
+    const lookahead = getActiveLookahead(e);
     const rules = getEdgeSynthesisSummary(e);
 
     // Find combo occurrences
@@ -1419,17 +1776,24 @@ function renderInspector() {
           <div class="flex flex-wrap items-center gap-1.5">
             <span class="px-2 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-mono text-xs font-semibold">拍點 ${e.beats}</span>
             <span class="px-2 py-0.5 rounded-full border border-[var(--border)] text-xs">${e.pattern_type}</span>
+            ${e.from_variant ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/40 text-xs font-mono">⚡ Prep:${e.from_variant}</span>` : ''}
+            ${e.to_variant ? `<span class="px-2 py-0.5 rounded-full bg-[var(--background)] text-[var(--primary)] border border-[var(--primary)] text-xs font-mono">落點:${e.to_variant}</span>` : ''}
             ${cold ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 text-xs font-medium">❄ 冷門邊 (${e.usage_count || 0}x)</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 text-xs">常用 (${e.usage_count || 0}x)</span>`}
           </div>
           ${famButtonsHTML(eid)}
         </div>
         <h2 class="text-base font-bold leading-snug">${e.name}</h2>
         <div class="flex flex-wrap items-center gap-1.5 text-xs">
-          <button data-goto-node="${e.from}" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-mono">${e.from}</button>
+          <button data-goto-node="${e.from}" data-goto-variant="${e.from_variant || ''}" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-mono">${e.from}${e.from_variant ? ` [⚡${e.from_variant}]` : ''}</button>
           <span>→</span>
-          <button data-goto-node="${e.to}" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-mono">${e.to}</button>
+          <button data-goto-node="${e.to}" data-goto-variant="${e.to_variant || (lookahead ? lookahead.variantId : '')}" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-mono">${e.to}${e.to_variant ? ` [⚡${e.to_variant}]` : ''}</button>
         </div>
       </div>
+
+      ${lookahead ? `
+      <div class="rounded-lg border border-[var(--primary)] bg-[var(--background)] px-2.5 py-2 text-xs text-[var(--foreground)]">
+        🔮 <strong class="text-[var(--primary)]">1-Step Lookahead 啟用中</strong>：偵測到下一步為「${lookahead.nextEdgeName}」，3D 尾拍自動平滑銜接至 <span class="font-mono font-semibold text-[var(--primary)]">${e.to} [⚡${lookahead.variantId}]</span> 預備姿態！
+      </div>` : ''}
 
       <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs leading-relaxed">
         <div class="font-semibold mb-1">動作過程敘述</div>
@@ -1470,7 +1834,7 @@ function renderInspector() {
         <div class="font-semibold">出現在哪些影片</div>
         ${occurrences.map(o => `
           <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
-            <span>${o.combo.source_file} · Bar ${o.step.bar} (${o.step.beats}) · <span class="font-mono">${o.step.t[0]}s–${o.step.t[1]}s</span></span>
+            <span>${o.combo.source_file} · Bar ${o.step.bar} (${o.step.beats})${o.step.partial ? ' <span class="text-[var(--muted-foreground)]">(片段)</span>' : ''} · <span class="font-mono">${o.step.t[0]}s–${o.step.t[1]}s</span></span>
             ${o.combo.drive_file_id ? `<a href="https://drive.google.com/file/d/${o.combo.drive_file_id}/view" target="_blank" rel="noopener" class="text-[var(--link)] underline shrink-0">開 Drive 影片 ↗</a>` : ''}
           </div>
         `).join('')}
@@ -1479,8 +1843,15 @@ function renderInspector() {
   }
 
   // Bind inspector interactive buttons
+  box.querySelectorAll('[data-select-variant]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.activeVariantId = btn.dataset.selectVariant || null;
+      renderInspector();
+      render3D();
+    });
+  });
   box.querySelectorAll('[data-goto-node]').forEach(btn => {
-    btn.addEventListener('click', () => selectNode(btn.dataset.gotoNode));
+    btn.addEventListener('click', () => selectNode(btn.dataset.gotoNode, btn.dataset.gotoVariant || null));
   });
   box.querySelectorAll('[data-preview-edge]').forEach(btn => {
     btn.addEventListener('click', () => selectEdge(btn.dataset.previewEdge, true));
@@ -1498,11 +1869,13 @@ function renderInspector() {
 // ============================================================
 // 6. SELECTION, COMBO REPLAY & CONTROLS
 // ============================================================
-function selectNode(nid) {
+function selectNode(nid, variantId = null) {
   state.selectedType = 'node';
   state.selectedId = nid;
+  state.activeVariantId = variantId;
   state.mode3d = 'node';
   state.edge3dId = null;
+  state.comboStepIdx = -1;
   state.playing3d = false;
   state.comboPlaying = false;
   state.u3d = 0;
@@ -1516,8 +1889,10 @@ function selectNode(nid) {
 function selectEdge(eid, autoplay = true) {
   state.selectedType = 'edge';
   state.selectedId = eid;
+  state.activeVariantId = null;
   state.mode3d = 'edge';
   state.edge3dId = eid;
+  state.comboStepIdx = -1;
   state.comboPlaying = false;
   state.slotFlipped = false;
   state.u3d = 0;
@@ -1536,6 +1911,7 @@ function loadComboStep(idx, keepPlaying = false) {
   state.comboStepIdx = idx;
   state.selectedType = 'edge';
   state.selectedId = st.edge;
+  state.activeVariantId = null;
   state.mode3d = 'combo';
   state.edge3dId = st.edge;
   state.u3d = 0;
@@ -1559,7 +1935,8 @@ function initUI() {
   const eCount = Object.keys(GRAPH_DATA.edges).length;
   const cCount = Object.keys(GRAPH_DATA.combos).length;
   const coldCount = Object.keys(GRAPH_DATA.edges).filter(isColdEdge).length;
-  document.getElementById('stats-line').textContent = `${nCount} 狀態節點 · ${eCount} 轉換招式（${coldCount} 條冷門） · ${cCount} 支 Combo`;
+  const vCount = Object.values(GRAPH_DATA.nodes).reduce((acc, n) => acc + Object.keys(n.variants || {}).length, 0);
+  document.getElementById('stats-line').textContent = `${nCount} 狀態節點（含 ${vCount} 變體）· ${eCount} 轉換招式（${coldCount} 條冷門）· ${cCount} 支 Combo`;
 
   // Populate combo selector
   const cSel = document.getElementById('combo-select');
@@ -1569,13 +1946,10 @@ function initUI() {
     opt.textContent = `${cid} · ${c.title || c.source_file}`;
     cSel.appendChild(opt);
   }
-  const firstCombo = Object.keys(GRAPH_DATA.combos)[0] || '';
-  cSel.value = firstCombo;
-  state.activeComboId = firstCombo;
-  if (firstCombo) {
-    document.getElementById('combo-stepper').classList.remove('hidden');
-    document.getElementById('combo-stepper').classList.add('flex');
-  }
+  // Default to "all paths" unselected or newest combo? Keep unselected "" so full 13-node graph shines at 100% opacity,
+  // while user can pick IMG_9259 or IMG_0023 from the dropdown!
+  cSel.value = '';
+  state.activeComboId = '';
 
   // Populate pattern filter
   const pSel = document.getElementById('pattern-filter');
@@ -1591,15 +1965,30 @@ function initUI() {
     state.activeComboId = cSel.value;
     state.comboStepIdx = -1;
     state.comboPlaying = false;
+    state.playing3d = false;
     const stepper = document.getElementById('combo-stepper');
     stepper.classList.toggle('hidden', !state.activeComboId);
     stepper.classList.toggle('flex', !!state.activeComboId);
+    if (state.activeComboId && GRAPH_DATA.combos[state.activeComboId]) {
+      loadComboStep(0, false);
+    } else {
+      syncPlayBtn();
+      renderGraph();
+    }
     syncPlayBtn();
-    renderGraph();
   });
 
   document.getElementById('btn-play-combo').addEventListener('click', () => {
-    if (!state.activeComboId) return;
+    if (!state.activeComboId) {
+      // Auto-select latest combo (IMG_0023) if user clicks Play Combo directly
+      const cids = Object.keys(GRAPH_DATA.combos);
+      if (!cids.length) return;
+      state.activeComboId = cids[cids.length - 1];
+      cSel.value = state.activeComboId;
+      const stepper = document.getElementById('combo-stepper');
+      stepper.classList.remove('hidden');
+      stepper.classList.add('flex');
+    }
     if (state.comboPlaying) {
       state.comboPlaying = false;
       state.playing3d = false;

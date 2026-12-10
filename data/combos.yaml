@@ -18,3 +18,23 @@ combos:
       - { bar: 3, beats: "567", t: [8.5, 9.9], edge: comb_L_head_to_closed }
       - { bar: 4, beats: "123", t: [10.0, 11.0], edge: cbl_closed_to_open_LR }
       - { bar: 4, beats: "567", t: [11.1, 12.4], edge: basic_567_open_LR }
+
+  IMG_0023:
+    title: "R-L Outside Turn → Behind-the-Back → Shoulder Slide → Sombrero"
+    source_file: "IMG_0023.MOV"
+    drive_file_id: "1qU1Sm58GojdF_fy86sDvQuvXOvRYz8T-"
+    recorded_at: "2026-05-23T18:12:51+08:00"
+    style: salsa_on2_et2
+    perspective: leader
+    bpm_approx: 155
+    steps:
+      - { bar: 1, beats: "567", t: [0.0, 1.0],  edge: basic_567_open_both }
+      - { bar: 2, beats: "123", t: [1.1, 2.7],  edge: outside_turn_RL_high }
+      - { bar: 2, beats: "567", t: [2.9, 4.4],  edge: leader_right_turn_behind_back_RL }
+      - { bar: 3, beats: "123", t: [4.6, 5.9],  edge: f_right_turn_RL_to_open_both }
+      - { bar: 3, beats: "567", t: [6.0, 7.8],  edge: r_haircomb_RL_to_closed }
+      - { bar: 4, beats: "123", t: [7.9, 9.2],  edge: inside_turn_closed_to_open_LR }
+      - { bar: 4, beats: "567", t: [9.3, 10.8], edge: l_head_comb_shoulder_slide_to_RR }
+      - { bar: 5, beats: "123", t: [10.9, 12.2], edge: f_right_turn_RR_to_crossed_L_over_R }
+      - { bar: 5, beats: "567", t: [12.3, 13.8], edge: sombrero_to_closed }
+      - { bar: 6, beats: "123", t: [13.9, 14.4], edge: cbl_closed_to_open_LR, partial: true }

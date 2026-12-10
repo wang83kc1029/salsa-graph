@@ -109,3 +109,110 @@ nodes:
       holds:
         - { pair: [L.L, F.L], place: between_low, grip: L_under_F }
       crossing: none
+
+  open_both_pre5:
+    name: "Open 雙手平行 (pre_5)"
+    phase: pre_5
+    rel: { facing: face_to_face, distance: medium, slot_offset: on_slot }
+    feet: { L_weight: L, F_weight: R }
+    hands:
+      slots:
+        L.L: F.R_hand
+        L.R: F.L_hand
+        F.L: L.R_hand
+        F.R: L.L_hand
+      holds:
+        - { pair: [L.L, F.R], place: between_mid, grip: L_under_F }
+        - { pair: [L.R, F.L], place: between_mid, grip: L_under_F }
+      crossing: none
+    variants:
+      R_high:
+        label: "右手高位（L.R-F.L 在上、L.L-F.R 在下，準備右手梳頭）"
+        overrides:
+          holds:
+            - { pair: [L.L, F.R], place: between_low }
+            - { pair: [L.R, F.L], place: between_high }
+
+  open_both_pre1:
+    name: "Open 雙手平行 (pre_1)"
+    phase: pre_1
+    rel: { facing: face_to_face, distance: medium, slot_offset: on_slot }
+    feet: { L_weight: R, F_weight: L }
+    hands:
+      slots:
+        L.L: F.R_hand
+        L.R: F.L_hand
+        F.L: L.R_hand
+        F.R: L.L_hand
+      holds:
+        - { pair: [L.L, F.R], place: between_mid, grip: L_under_F }
+        - { pair: [L.R, F.L], place: between_mid, grip: L_under_F }
+      crossing: none
+    variants:
+      cbl_R_high:
+        label: "右手舉高 CBL Prep（L 微側身 / F 微左側傾）"
+        overrides:
+          rel: { L_yaw_deg: -25, F_lean: left }
+          holds:
+            - { pair: [L.R, F.L], place: between_high }
+
+  open_RL_pre5:
+    name: "Open 單手右手接左手 L.R-F.L (pre_5)"
+    phase: pre_5
+    rel: { facing: face_to_face, distance: medium, slot_offset: on_slot }
+    feet: { L_weight: L, F_weight: R }
+    hands:
+      slots:
+        L.L: free_low
+        L.R: F.L_hand
+        F.L: L.R_hand
+        F.R: free_low
+      holds:
+        - { pair: [L.R, F.L], place: between_mid, grip: L_under_F }
+      crossing: none
+
+  open_RL_pre1:
+    name: "Open 單手右手接左手 L.R-F.L (pre_1)"
+    phase: pre_1
+    rel: { facing: face_to_face, distance: medium, slot_offset: on_slot }
+    feet: { L_weight: R, F_weight: L }
+    hands:
+      slots:
+        L.L: free_low
+        L.R: F.L_hand
+        F.L: L.R_hand
+        F.R: free_low
+      holds:
+        - { pair: [L.R, F.L], place: between_mid, grip: L_under_F }
+      crossing: none
+
+  open_RR_pre1:
+    name: "Open 單手右手接右手 R-R (pre_1)"
+    phase: pre_1
+    rel: { facing: face_to_face, distance: medium, slot_offset: on_slot }
+    feet: { L_weight: R, F_weight: L }
+    hands:
+      slots:
+        L.L: free_low
+        L.R: F.R_hand
+        F.L: free_low
+        F.R: L.R_hand
+      holds:
+        - { pair: [L.R, F.R], place: between_mid, grip: handshake }
+      crossing: none
+
+  open_crossed_L_over_R_pre5:
+    name: "Open 左上右下交叉手 L-L上 / R-R下 (pre_5)"
+    phase: pre_5
+    rel: { facing: face_to_face, distance: medium, slot_offset: on_slot }
+    feet: { L_weight: L, F_weight: R }
+    hands:
+      slots:
+        L.L: F.L_hand
+        L.R: F.R_hand
+        F.L: L.L_hand
+        F.R: L.R_hand
+      holds:
+        - { pair: [L.L, F.L], place: between_mid, grip: L_under_F }
+        - { pair: [L.R, F.R], place: between_low, grip: handshake }
+      crossing: L_L_over_L_R
