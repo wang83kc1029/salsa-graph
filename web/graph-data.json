@@ -597,11 +597,11 @@
       },
       "variants": {
         "cbl_R_high": {
-          "label": "右手舉高 CBL Prep（L 微側身 / F 微左側傾）",
+          "label": "右手舉高 Outside Turn Prep（L 左旋右肩前送 / F 左旋蓄力右轉）",
           "overrides": {
             "rel": {
               "L_yaw_deg": -25,
-              "F_lean": "left"
+              "F_yaw_deg": -25
             },
             "holds": [
               {
@@ -893,7 +893,7 @@
         "F_deg": 0
       },
       "footwork": "et2_basic_567",
-      "description": "標準 On2 Open 雙手平行基本步 5-6-7；第 7 拍尾可依下一招需求順勢做 Prep（例如舉高右手、L 微側身、F 微左側傾準備 CBL）。",
+      "description": "標準 On2 Open 雙手平行基本步 5-6-7；第 7 拍尾可依下一招需求順勢做 Prep（例如舉高右手、L 左旋送右肩往前、F 順勢左旋蓄力準備向右做 Outside Turn）。",
       "usage_count": 1,
       "combos": [
         "IMG_0023"
@@ -993,7 +993,7 @@
       ]
     },
     "l_head_comb_shoulder_slide_to_RR": {
-      "name": "L 左側傾左手梳自己頭 → 右肩滑落換單手 R-R",
+      "name": "L 靠近左旋梳自己頭 → 右肩滑落換單手 R-R",
       "pattern_type": "leader_head_comb_hand_slide",
       "beats": "567",
       "from": "open_LR_pre5",
@@ -1004,7 +1004,7 @@
         "F_deg": 0
       },
       "footwork": "et2_basic_567",
-      "description": "Leader 左側傾並以左手（L.L-F.R）過頭梳自己頭後鬆開，讓 F 右手順著 L 右肩滑落，由 L 右手順勢接住變成單手右手接右手（L.R-F.R 握手式）。",
+      "description": "Leader 略微靠近 F 並向左旋轉（CCW）讓右肩貼近 F，同時以左手（L.L-F.R）帶過頭頂梳自己頭後鬆開，讓 F 右手順著 L 靠前的右肩滑落，由 L 右手順勢接住變成單手右手接右手（L.R-F.R 握手式）。",
       "usage_count": 1,
       "combos": [
         "IMG_0023"

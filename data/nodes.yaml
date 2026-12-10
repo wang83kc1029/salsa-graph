@@ -150,9 +150,9 @@ nodes:
       crossing: none
     variants:
       cbl_R_high:
-        label: "右手舉高 CBL Prep（L 微側身 / F 微左側傾）"
+        label: "右手舉高 Outside Turn Prep（L 左旋右肩前送 / F 左旋蓄力右轉）"
         overrides:
-          rel: { L_yaw_deg: -25, F_lean: left }
+          rel: { L_yaw_deg: -25, F_yaw_deg: -25 }
           holds:
             - { pair: [L.R, F.L], place: between_high }
 
