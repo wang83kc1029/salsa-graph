@@ -522,8 +522,8 @@ function getEdgeSynthesisSummary(edge) {
     : (lookahead ? `${edge.to} [🔮Lookahead → ${lookahead.variantId}]` : edge.to);
   rules.push(`起終點邊界：${fromLbl} → ${toLbl}`);
   rules.push(edge.slot_swap
-    ? `換邊軌跡 (slot_swap=true)：(8)/(4) 拍後半微抬預備；第 1 拍踩下同時 L 往右側開軌道（逆時針轉 90°），第 2 拍 F 從前方沿 Slot 穿越，第 3 拍 L 踩下轉滿 ${edge.turn.L_deg}° 換端`
-    : `原地軌跡 (slot_swap=false)：(8)/(4) 拍後半微抬預備，於 1-2-3 / 5-6-7 落拍踩實並完成重心與距離轉換`);
+    ? `換邊軌跡 (slot_swap=true · L 錨定原點)：第 1 拍 L 由 (0,0) 往右側跨出讓道並轉 -90°；第 2 拍 L 穩住側身讓 F 沿 Slot 穿過中心；第 3 拍 F 抵達對側，L 跨回 (0,0) 轉滿 ${edge.turn.L_deg}°`
+    : `原地軌跡 (slot_swap=false · L 錨定原點)：L 守住 Slot 中心 (0,0) 搭配自然重心前後 Rock，F 於對側完成距離與旋轉轉換`);
   if (edge.turn.F_deg !== 0 || edge.turn.L_deg !== 0) {
     rules.push(`旋轉積分：L=${edge.turn.L_deg}°，F=${edge.turn.F_deg}°（隨 1-2-3 / 5-6-7 踩點平滑完成）`);
   }
@@ -571,9 +571,14 @@ function getEdgeSynthesisSummary(edge) {
 }
 
 function evaluateScene3D(u) {
-  const dirSign = state.slotFlipped ? -1 : 1; // +1: L at -X facing +X; -1: L at +X facing -X
+  // Leader-Anchored Linear Salsa Coordinate System:
+  //   - Leader's home anchor is ALWAYS the Slot Center (0, 0)
+  //   - Follower stands on Slot B (+X) when slotFlipped=false (dirSign=+1),
+  //     or Slot A (-X) when slotFlipped=true (dirSign=-1).
+  const dirSign = state.slotFlipped ? -1 : 1;
   const baseYawL = state.slotFlipped ? Math.PI : 0;
   const baseYawF = state.slotFlipped ? 0 : Math.PI;
+  const smoother = (t) => { const c = clamp(t, 0, 1); return c * c * c * (c * (c * 6 - 15) + 10); };
 
   // Static Node mode (supports activeVariantId!)
   if (state.mode3d === 'node' || !state.edge3dId) {
@@ -585,8 +590,8 @@ function evaluateScene3D(u) {
     const extraYawF = (resolved.rel.F_yaw_deg || 0) * DEG;
     const leanL = leanToMeters(resolved.rel.L_lean);
     const leanF = leanToMeters(resolved.rel.F_lean);
-    const L = dancerBasis([-dirSign * dist * 0.5, 0, 0], baseYawL + extraYawL);
-    const F = dancerBasis([ dirSign * dist * 0.5, 0, 0], baseYawF + extraYawF);
+    const L = dancerBasis([0, 0, 0], baseYawL + extraYawL);
+    const F = dancerBasis([dirSign * dist, 0, 0], baseYawF + extraYawF);
     const t = computeNodeTargets(nid, L, F, vid);
     const feetL = { L: localToWorld(L, 0, 0, -0.11), R: localToWorld(L, 0, 0, 0.11), pelvisDip: 0, weightSide: 0 };
     const feetF = { L: localToWorld(F, 0, 0, -0.11), R: localToWorld(F, 0, 0, 0.11), pelvisDip: 0, weightSide: 0 };
@@ -605,40 +610,66 @@ function evaluateScene3D(u) {
   const d0 = nodeDistance(edge.from, startVariant);
   const d1 = nodeDistance(edge.to,   endVariant);
   const m = clamp((u - 0.14) / 0.74, 0, 1);
-  const s = smoothstep(m);
+  const s = smoother(m);
 
   // Variant yaw & lean interpolation (guarantees C0 continuity across combo steps)
   const lYaw0 = (startNode.rel.L_yaw_deg || 0) * DEG;
   const lYaw1 = (endNode.rel.L_yaw_deg   || 0) * DEG;
   const fYaw0 = (startNode.rel.F_yaw_deg || 0) * DEG;
   const fYaw1 = (endNode.rel.F_yaw_deg   || 0) * DEG;
-  const prepBlend = lookahead ? smoothstep(clamp((m - 0.30) / 0.70, 0, 1)) : s;
+  const prepBlend = lookahead ? smoother(clamp((m - 0.30) / 0.70, 0, 1)) : s;
   let leanL = leanToMeters(startNode.rel.L_lean) + (leanToMeters(endNode.rel.L_lean) - leanToMeters(startNode.rel.L_lean)) * prepBlend;
   let leanF = leanToMeters(startNode.rel.F_lean) + (leanToMeters(endNode.rel.F_lean) - leanToMeters(startNode.rel.F_lean)) * prepBlend;
 
   // 1. Dancers' root position & yaw along Slot (all inside 1-2-3 / 5-6-7 -> m in [0, 1])
   let posL, posF, yawL, yawF;
-  if (edge.slot_swap) {
-    const offSlotZ = dirSign * 0.46 * Math.sin(Math.PI * smoothstep(m));
-    const lx = -dirSign * (d0 * 0.5) + dirSign * ((d0 + d1) * 0.5) * smoothstep(clamp((m - 0.15) / 0.85, 0, 1));
-    const fx =  dirSign * (d0 * 0.5) - dirSign * ((d0 + d1) * 0.5) * smoothstep(clamp((m - 0.12) / 0.82, 0, 1));
-    posL = [lx, 0, offSlotZ];
-    posF = [fx, 0, -dirSign * 0.06 * Math.sin(Math.PI * m)];
-    const lProg = smoothstep(m);
+  const travelMode = edge.travel_mode || 'cbl_anchor';
+  if (edge.slot_swap && travelMode === 'cbl_anchor') {
+    // True Linear Salsa CBL / Inside / Outside Turn:
+    //   Stage 1 (m=0):         L (0, 0), F (+d0, 0)
+    //   Stage 2 (m=0..0.30):   L opens CCW -90° & steps RIGHT off-slot to (0, +dirSign*0.46); F steps forward
+    //   Stage 3 (m=0.30..0.68):L holds off-slot (+subtle beat-2 back break to 0.52) while F glides straight past (0,0)
+    //   Stage 4 (m=0.68..1.00):F finishes turn to (-d1, 0); L steps back onto (0, 0) finishing -180°
+    const openIn   = smoother(clamp(m / 0.30, 0, 1));
+    const closeOut = 1 - smoother(clamp((m - 0.68) / 0.32, 0, 1));
+    const offPlateau = openIn * closeOut;
+    const beat2Breath = Math.sin(Math.PI * clamp((m - 0.28) / 0.44, 0, 1)) ** 2;
+    const offSlotZ = dirSign * (0.46 * offPlateau + 0.06 * beat2Breath);
+
+    const fTravel = smoother(clamp((m - 0.05) / 0.90, 0, 1));
+    const fx = dirSign * (d0 - (d0 + d1) * fTravel);
+
+    posL = [0, 0, offSlotZ];
+    posF = [fx, 0, 0];
+
+    // Natural 2-stage Leader pivot (-90° open, gentle gaze tracking across slot, -180° close)
+    const lStage1 = smoother(clamp(m / 0.32, 0, 1));
+    const lStage2 = smoother(clamp((m - 0.62) / 0.38, 0, 1));
+    const lProg = 0.82 * (0.5 * lStage1 + 0.5 * lStage2) + 0.18 * smoother(m);
     yawL = baseYawL + lYaw0 + ((edge.turn.L_deg * DEG) + (lYaw1 - lYaw0)) * lProg;
+
+    // Follower turn: CBL walks straight past center then pivots at far end; Inside/Outside spins smoothly through slot
     const fTurnProgress = (edge.pattern_type === 'inside_turn' || edge.pattern_type === 'outside_turn')
-      ? smoothstep(clamp((m - 0.16) / 0.82, 0, 1))
-      : smoothstep(clamp((m - 0.30) / 0.70, 0, 1));
+      ? smoother(clamp((m - 0.14) / 0.82, 0, 1))
+      : smoother(clamp((m - 0.46) / 0.52, 0, 1));
     yawF = baseYawF + fYaw0 + ((edge.turn.F_deg * DEG) + (fYaw1 - fYaw0)) * fTurnProgress;
+  } else if (edge.slot_swap) {
+    // Extensible fallback for future true endpoint-swap moves (travel_mode: 'swap')
+    const offSlotZ = dirSign * 0.44 * Math.sin(Math.PI * s);
+    posL = [dirSign * d1 * s, 0, offSlotZ];
+    posF = [dirSign * d0 * (1 - s), 0, -dirSign * 0.06 * Math.sin(Math.PI * m)];
+    yawL = baseYawL + lYaw0 + ((edge.turn.L_deg * DEG) + (lYaw1 - lYaw0)) * s;
+    yawF = baseYawF + fYaw0 + ((edge.turn.F_deg * DEG) + (fYaw1 - fYaw0)) * s;
   } else {
+    // In-place patterns (slot_swap=false): Leader stays anchored at (0,0) with subtle Salsa rock; Follower adjusts dist
     const dist = d0 + (d1 - d0) * s;
-    const rock = edge.beats === '567'
-      ? -0.06 * Math.sin(Math.PI * clamp((m - 0.15) / 0.70, 0, 1))
-      :  0.05 * Math.sin(Math.PI * clamp((m - 0.15) / 0.70, 0, 1));
-    posL = [-dirSign * (dist * 0.5 + rock), 0, 0];
-    posF = [ dirSign * (dist * 0.5 + rock * 0.5), 0, 0];
-    const lProg = edge.turn.L_deg !== 0 ? smoothstep(clamp((m - 0.08) / 0.84, 0, 1)) : prepBlend;
-    const fProg = edge.turn.F_deg !== 0 ? smoothstep(clamp((m - 0.14) / 0.82, 0, 1)) : prepBlend;
+    const rockWave = Math.sin(Math.PI * smoother(clamp((m - 0.14) / 0.72, 0, 1)));
+    const rockL = (edge.beats === '567' ?  0.055 : -0.055) * rockWave;
+    const rockF = (edge.beats === '567' ?  0.045 : -0.040) * rockWave;
+    posL = [dirSign * rockL, 0, 0];
+    posF = [dirSign * (dist + rockF), 0, 0];
+    const lProg = edge.turn.L_deg !== 0 ? smoother(clamp((m - 0.08) / 0.84, 0, 1)) : prepBlend;
+    const fProg = edge.turn.F_deg !== 0 ? smoother(clamp((m - 0.14) / 0.82, 0, 1)) : prepBlend;
     yawL = baseYawL + lYaw0 + ((edge.turn.L_deg * DEG) + (lYaw1 - lYaw0)) * lProg;
     yawF = baseYawF + fYaw0 + ((edge.turn.F_deg * DEG) + (fYaw1 - fYaw0)) * fProg;
   }
@@ -941,12 +972,12 @@ function evaluateScene3D(u) {
   } else if (pt === 'cbl') {
     const lrPt = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
     hands['L.L'] = lrPt; hands['F.R'] = lrPt;
-    if (m < 0.65) {
+    if (m < 0.55) {
       hands['L.R'] = localToWorld(F, -0.13, 1.30, -0.11);
       hands['F.L'] = localToWorld(L, -0.11, 1.37, 0.19);
       contacts = [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
     } else {
-      const rp = smoothstep((m - 0.65) / 0.35);
+      const rp = smoother(clamp((m - 0.55) / 0.40, 0, 1));
       hands['L.R'] = V.lerp(localToWorld(F, -0.13, 1.30, -0.11), tEnd.hands['L.R'], rp);
       hands['F.L'] = V.lerp(localToWorld(L, -0.11, 1.37, 0.19), tEnd.hands['F.L'], rp);
       contacts = [];
@@ -962,15 +993,15 @@ function evaluateScene3D(u) {
 // ============================================================
 // 3. CUSTOM 3D PERSPECTIVE RENDERER (ZERO EXTERNAL LIBS)
 // ============================================================
-const cam = { yaw: 0.72, pitch: 0.42, dist: 3.55, target: [0, 1.02, 0] };
+const cam = { yaw: 0.72, pitch: 0.42, dist: 3.85, target: [0, 1.02, 0] };
 const stageCanvas = document.getElementById('stage3d');
 const ctx = stageCanvas.getContext('2d');
 
 function setCamPreset(name) {
-  if (name === 'iso')    { cam.yaw = 0.72; cam.pitch = 0.42; cam.dist = 3.55; }
-  if (name === 'top')    { cam.yaw = 0.0;  cam.pitch = 1.42; cam.dist = 3.70; }
-  if (name === 'front')  { cam.yaw = 0.0;  cam.pitch = 0.16; cam.dist = 3.45; }
-  if (name === 'leader') { cam.yaw = -1.42; cam.pitch = 0.34; cam.dist = 3.20; }
+  if (name === 'iso')    { cam.yaw = 0.72; cam.pitch = 0.42; cam.dist = 3.85; }
+  if (name === 'top')    { cam.yaw = 0.0;  cam.pitch = 1.42; cam.dist = 4.05; }
+  if (name === 'front')  { cam.yaw = 0.0;  cam.pitch = 0.16; cam.dist = 3.75; }
+  if (name === 'leader') { cam.yaw = -1.42; cam.pitch = 0.34; cam.dist = 3.45; }
   render3D();
 }
 
@@ -1119,10 +1150,31 @@ function render3D() {
   }
   const slotA = project3D([-1.35, 0, 0], w, h);
   const slotB = project3D([ 1.35, 0, 0], w, h);
+  // Subtle Slot Center / Leader home anchor ring at (0, 0)
+  ctx.save();
+  ctx.strokeStyle = tc.isLight ? 'rgba(16,185,129,0.50)' : 'rgba(52,211,153,0.45)';
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  for (let k = 0; k <= 24; k++) {
+    const ang = (k / 24) * Math.PI * 2;
+    const rp = project3D([Math.cos(ang) * 0.24, 0.004, Math.sin(ang) * 0.24], w, h);
+    if (!rp) continue;
+    if (k === 0) ctx.moveTo(rp.x, rp.y);
+    else ctx.lineTo(rp.x, rp.y);
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  const originLbl = project3D([0, 0, -0.34], w, h);
   ctx.font = '11px ui-monospace, monospace';
   ctx.fillStyle = tc.muted;
   if (slotA) ctx.fillText('Slot A', slotA.x - 18, slotA.y + 14);
   if (slotB) ctx.fillText('Slot B', slotB.x - 18, slotB.y + 14);
+  if (originLbl) {
+    ctx.fillStyle = tc.isLight ? 'rgba(5,150,105,0.85)' : 'rgba(52,211,153,0.80)';
+    ctx.fillText('L (0,0)', originLbl.x - 22, originLbl.y + 4);
+  }
 
   // 2. Evaluate scene
   const sc = evaluateScene3D(state.u3d);
