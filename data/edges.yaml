@@ -1,0 +1,81 @@
+# Reusable half-bar (4-beat: 123 or 567) Pattern Edges between canonical Nodes.
+# Structured graph metadata + natural-language description for fast authoring
+# and future LLM/3D motion synthesis.
+
+edges:
+  cbl_closed_to_open_LR:
+    name: "CBL（Closed Position → Open 單手 L-R）"
+    pattern_type: cbl
+    beats: "123"
+    from: closed_pre1
+    to: open_LR_pre5
+    slot_swap: true
+    turn: { L_deg: -180, F_deg: -180 }
+    footwork: et2_cbl_123
+    description: "Closed Position 起手，第 1 拍 L 逆時針開 90° 讓出軌道，第 2 拍右手送 F 上背帶過身，第 3 拍 L 再逆時針轉 90° 換邊面向 F；右手與 F 左手順勢放開，留單手 L-R 回到 Open Position。"
+
+  hand_switch_open_LR_to_crossed_R_over_L:
+    name: "換手：右上左下交叉手（R-R 在上、L-L 在下）"
+    pattern_type: hand_switch
+    beats: "567"
+    from: open_LR_pre5
+    to: open_crossed_R_over_L_pre1
+    slot_swap: false
+    turn: { L_deg: 0, F_deg: 0 }
+    footwork: et2_basic_567
+    description: "維持基本步 5-6-7，第 5 拍 L 左手鬆開 F 右手改由 L 右手以握手式接 F 右手（R-R），第 6 拍 L 左手從下方接住 F 左手（L-L），形成右上左下交叉手；第 7 拍尾可微抬 R-R 預備下個八拍。"
+
+  f_right_turn_crossed_to_hammerlock_FL:
+    name: "Follower Right Turn（左手 Hammerlock，右手在上）"
+    pattern_type: follower_right_turn
+    beats: "123"
+    from: open_crossed_R_over_L_pre1
+    to: hammerlock_FL_RR_high_pre5
+    slot_swap: false
+    turn: { L_deg: 0, F_deg: 360 }
+    footwork: et2_f_right_turn_123
+    description: "第 1 拍抬高右手 R-R 預告右轉，第 2-3 拍右手過 F 頭頂順時針帶 F 完成 360° 右轉；左手 L-L 全程維持低位不放手，順著 F 轉身自然繞進 F 右腰後方形成 Hammerlock，結束時右手 R-R 留在上方。"
+
+  r_haircomb_F_to_hammerlock_FL_R_Lshoulder:
+    name: "右手梳 Follower 頭 → 右手搭 F 左肩"
+    pattern_type: follower_hair_comb
+    beats: "567"
+    from: hammerlock_FL_RR_high_pre5
+    to: hammerlock_FL_R_Lshoulder_pre1
+    slot_swap: false
+    turn: { L_deg: 0, F_deg: 0 }
+    footwork: et2_basic_567
+    description: "維持左手在 F 右腰後 Hammerlock 不動；第 5-6 拍 L 踏進縮短距離並把右手 R-R 帶過 F 頭頂後方順勢鬆手（梳 F 頭造型），第 7 拍 L 右手順勢落到 F 左肩前側建立近身框（F 右手自由）。"
+
+  inside_turn_from_hammerlock_FL:
+    name: "Inside Turn（從左手 Hammerlock 不放手解開維持 L-L）"
+    pattern_type: inside_turn
+    beats: "123"
+    from: hammerlock_FL_R_Lshoulder_pre1
+    to: open_LL_pre5
+    slot_swap: true
+    turn: { L_deg: -180, F_deg: -540 }
+    footwork: et2_cbl_inside_turn_123
+    description: "第 1 拍 L 開軌道，第 2 拍右手從 F 左肩送她沿 Slot 過身並鬆開，同時左手 L-L 在 F 右腰後全程不放手、引導 F 逆時針完成 Inside Turn；第 3 拍轉完換邊，L-L 自然從身後解開回低位單手牽手。"
+
+  comb_L_head_to_closed:
+    name: "左手梳 L 頭，右手搭 F 背（收進 Closed Position）"
+    pattern_type: leader_hair_comb
+    beats: "567"
+    from: open_LL_pre5
+    to: closed_pre1
+    slot_swap: false
+    turn: { L_deg: 0, F_deg: 0 }
+    footwork: et2_basic_567
+    description: "左手仍握著 F 左手（L-L），第 5-6 拍抬起過 L 自己頭頂後順勢鬆手梳頭，同時 L 右手搭上 F 上背建立框架；第 7 拍尾～下一拍 1 前，L 左手自然落下接回 F 右手、F 左手搭上 L 右肩，完成 Closed Position。"
+
+  basic_567_open_LR:
+    name: "基本步 5-6-7（Open 單手 L-R）"
+    pattern_type: basic
+    beats: "567"
+    from: open_LR_pre5
+    to: open_LR_pre1
+    slot_swap: false
+    turn: { L_deg: 0, F_deg: 0 }
+    footwork: et2_basic_567
+    description: "標準 On2 Open Position 單手 L-R 基本步 5-6-7（L 右腳前、左腳前 Break、右腳回重心），穩定收尾並回到 pre_1 狀態。"

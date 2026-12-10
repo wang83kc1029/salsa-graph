@@ -1,0 +1,20 @@
+# Combo traversal records linking source videos in Google Drive to Graph edges.
+
+combos:
+  IMG_9259:
+    title: "Hammerlock Hair-Comb → Inside Turn → Leader Head-Comb"
+    source_file: "IMG_9259.MOV"
+    drive_file_id: "1Mt1g3IDz-LddOAWN6SSK_BfbWSH_OE21"
+    recorded_at: "2026-03-07T18:08:28+08:00"
+    style: salsa_on2_et2
+    perspective: leader
+    bpm_approx: 150
+    steps:
+      - { bar: 1, beats: "123", t: [0.0, 1.2], edge: cbl_closed_to_open_LR }
+      - { bar: 1, beats: "567", t: [1.6, 2.7], edge: hand_switch_open_LR_to_crossed_R_over_L }
+      - { bar: 2, beats: "123", t: [3.1, 4.3], edge: f_right_turn_crossed_to_hammerlock_FL }
+      - { bar: 2, beats: "567", t: [4.8, 6.0], edge: r_haircomb_F_to_hammerlock_FL_R_Lshoulder }
+      - { bar: 3, beats: "123", t: [6.4, 8.3], edge: inside_turn_from_hammerlock_FL }
+      - { bar: 3, beats: "567", t: [8.5, 9.9], edge: comb_L_head_to_closed }
+      - { bar: 4, beats: "123", t: [10.0, 11.0], edge: cbl_closed_to_open_LR }
+      - { bar: 4, beats: "567", t: [11.1, 12.4], edge: basic_567_open_LR }

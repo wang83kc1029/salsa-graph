@@ -1,0 +1,159 @@
+# Low-level controlled vocabulary & reusable On2 (ET2) footwork presets.
+# Spatial normalization for all Nodes:
+#   - Slot axis runs front/back (+Y = toward partner from Leader's view).
+#   - Leader starts facing +Y (0 deg); Follower starts facing -Y (180 deg) when face_to_face.
+#   - Turn angles: positive (+) = Clockwise (Right Turn), negative (-) = Counter-Clockwise (Left/Inside Turn).
+
+phases:
+  pre_1:
+    next_beats: "123"
+    description: "剛跳完 5-6-7（第 8 拍停頓後），下一步踩 1-2-3；標準 On2 Leader 重心在右腳、Follower 在左腳"
+  pre_5:
+    next_beats: "567"
+    description: "剛跳完 1-2-3（第 4 拍停頓後），下一步踩 5-6-7；標準 On2 Leader 重心在左腳、Follower 在右腳"
+
+rel_enums:
+  facing:
+    - face_to_face   # 面對面
+    - shadow         # 同向（前後重疊）
+    - side_by_side   # 並肩同向
+    - back_to_back   # 背對背
+    - open_slot      # Leader 開 90 度讓出軌道
+  distance:
+    - close          # 近身框架（Closed / Hammerlock 近距離）
+    - medium         # 標準開位手臂距離
+    - far            # 拉開張力距離
+  slot_offset:
+    - on_slot        # 兩人在同一條 Slot 線上
+    - L_off_left     # Leader 讓到 Slot 左側
+    - L_off_right    # Leader 讓到 Slot 右側
+
+foot_weights: [L, R, both]
+
+# Unified Body Anchor Vocabulary ({L|F}.{side}_{part}[_{front|back}])
+# Used for both hand slot targets AND hand-hold spatial placement.
+anchors:
+  hands:
+    - L.L_hand
+    - L.R_hand
+    - F.L_hand
+    - F.R_hand
+  shoulders:
+    - L.L_shoulder_front
+    - L.L_shoulder_back
+    - L.R_shoulder_front
+    - L.R_shoulder_back
+    - F.L_shoulder_front
+    - F.L_shoulder_back
+    - F.R_shoulder_front
+    - F.R_shoulder_back
+  back:
+    - L.L_upper_back
+    - L.R_upper_back
+    - L.C_upper_back
+    - L.L_lower_back
+    - L.R_lower_back
+    - L.C_lower_back
+    - F.L_upper_back
+    - F.R_upper_back
+    - F.C_upper_back
+    - F.L_lower_back
+    - F.R_lower_back
+    - F.C_lower_back
+  waist:
+    - L.L_waist_front
+    - L.L_waist_back
+    - L.R_waist_front
+    - L.R_waist_back
+    - F.L_waist_front
+    - F.L_waist_back
+    - F.R_waist_front
+    - F.R_waist_back
+  head_neck:
+    - L.neck_back
+    - L.head_above
+    - F.neck_back
+    - F.head_above
+  free:
+    - free_low       # 自由手垂放／腰部高度
+    - free_mid       # 自由手胸口高度
+    - free_high      # 自由手頭側／高位造型
+
+# Extra spatial places for joined hand-holds floating between dancers
+between_places:
+  - between_low      # 兩人中間、腰部低位
+  - between_mid      # 兩人中間、胸口中位
+  - between_high     # 兩人中間、額頭／頭頂高位
+
+# Single hand-hold grip styles
+grips:
+  L_under_F: "L 掌心朝上在下、F 手掌在下壓在上（標準開位指鉤握）"
+  L_over_F: "L 手掌壓在 F 手背上方"
+  handshake: "握手式（手掌立起掌心相對，常見於 R-R / L-L）"
+  palm_to_palm: "掌心對掌心對推"
+  L_holds_F_wrist: "L 握住 F 手腕"
+  reverse_thumb: "反手握（大拇指朝下）"
+
+# Two-hand arm layering when both pairs are connected
+crossings:
+  none: "平行未交叉，或僅單手牽手"
+  L_R_over_L_L: "Leader 右臂在左臂上方（例：右上左下交叉手）"
+  L_L_over_L_R: "Leader 左臂在右臂上方（例：左上右下交叉手）"
+
+# Reusable 3-beat Salsa On2 (Eddie Torres / NY On2) footwork templates
+footwork_presets:
+  et2_basic_123:
+    beats: "123"
+    L: [L_in_place, R_break_back, L_recover_fwd]
+    F: [R_in_place, L_break_fwd, R_recover_back]
+    slot_swap: false
+    turn: { L_deg: 0, F_deg: 0 }
+
+  et2_basic_567:
+    beats: "567"
+    L: [R_step_fwd, L_break_fwd, R_recover_back]
+    F: [L_step_back, R_break_back, L_recover_fwd]
+    slot_swap: false
+    turn: { L_deg: 0, F_deg: 0 }
+
+  et2_cbl_123:
+    beats: "123"
+    L: [L_open_slot_ccw90, R_break_back, L_pivot_ccw90]
+    F: [R_step_fwd, L_cross_slot, R_turn_ccw180]
+    slot_swap: true
+    turn: { L_deg: -180, F_deg: -180 }
+
+  et2_f_right_turn_123:
+    beats: "123"
+    L: [L_in_place, R_break_back, L_recover_fwd]
+    F: [R_fwd_prep, L_break_fwd_cw180, R_finish_cw180]
+    slot_swap: false
+    turn: { L_deg: 0, F_deg: 360 }
+
+  et2_cbl_inside_turn_123:
+    beats: "123"
+    L: [L_open_slot_ccw90, R_break_back, L_pivot_ccw90]
+    F: [R_step_fwd, L_cross_spin_ccw360, R_finish_ccw180]
+    slot_swap: true
+    turn: { L_deg: -180, F_deg: -540 }
+
+  et2_cbl_outside_turn_123:
+    beats: "123"
+    L: [L_open_slot_ccw90, R_break_back, L_pivot_ccw90]
+    F: [R_step_fwd, L_cross_spin_cw180, R_finish_cw360]
+    slot_swap: true
+    turn: { L_deg: -180, F_deg: 540 }
+
+  et2_l_right_turn_567:
+    beats: "567"
+    L: [R_fwd_prep, L_pivot_cw180, R_finish_cw180]
+    F: [L_step_back, R_break_back, L_recover_fwd]
+    slot_swap: false
+    turn: { L_deg: 360, F_deg: 0 }
+
+  et2_l_left_turn_567:
+    beats: "567"
+    L: [R_fwd_prep, L_pivot_ccw180, R_finish_ccw180]
+    F: [L_step_back, R_break_back, L_recover_fwd]
+    slot_swap: false
+    turn: { L_deg: -360, F_deg: 0 }

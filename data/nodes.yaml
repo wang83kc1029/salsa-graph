@@ -1,0 +1,111 @@
+# Canonical Dance State Nodes (normalized in Slot-relative coordinates).
+# Each node explicitly defines all 4 hands (L.L, L.R, F.L, F.R), joined hand-holds,
+# arm crossing, relative pose, foot weight, and timing phase (pre_1 vs pre_5).
+
+nodes:
+  closed_pre1:
+    name: "Closed Position (pre_1)"
+    phase: pre_1
+    rel: { facing: face_to_face, distance: close, slot_offset: on_slot }
+    feet: { L_weight: R, F_weight: L }
+    hands:
+      slots:
+        L.L: F.R_hand
+        L.R: F.L_upper_back
+        F.L: L.R_shoulder_back
+        F.R: L.L_hand
+      holds:
+        - { pair: [L.L, F.R], place: between_mid, grip: L_under_F }
+      crossing: none
+
+  open_LR_pre5:
+    name: "Open 單手 L-R (pre_5)"
+    phase: pre_5
+    rel: { facing: face_to_face, distance: medium, slot_offset: on_slot }
+    feet: { L_weight: L, F_weight: R }
+    hands:
+      slots:
+        L.L: F.R_hand
+        L.R: free_low
+        F.L: free_low
+        F.R: L.L_hand
+      holds:
+        - { pair: [L.L, F.R], place: between_mid, grip: L_under_F }
+      crossing: none
+
+  open_LR_pre1:
+    name: "Open 單手 L-R (pre_1)"
+    phase: pre_1
+    rel: { facing: face_to_face, distance: medium, slot_offset: on_slot }
+    feet: { L_weight: R, F_weight: L }
+    hands:
+      slots:
+        L.L: F.R_hand
+        L.R: free_low
+        F.L: free_low
+        F.R: L.L_hand
+      holds:
+        - { pair: [L.L, F.R], place: between_mid, grip: L_under_F }
+      crossing: none
+
+  open_crossed_R_over_L_pre1:
+    name: "Open 右上左下交叉手 R-R上 / L-L下 (pre_1)"
+    phase: pre_1
+    rel: { facing: face_to_face, distance: medium, slot_offset: on_slot }
+    feet: { L_weight: R, F_weight: L }
+    hands:
+      slots:
+        L.L: F.L_hand
+        L.R: F.R_hand
+        F.L: L.L_hand
+        F.R: L.R_hand
+      holds:
+        - { pair: [L.R, F.R], place: between_mid, grip: handshake }
+        - { pair: [L.L, F.L], place: between_low, grip: L_under_F }
+      crossing: L_R_over_L_L
+
+  hammerlock_FL_RR_high_pre5:
+    name: "左手在 F 右腰 Hammerlock + 右手 R-R 在上 (pre_5)"
+    phase: pre_5
+    rel: { facing: face_to_face, distance: medium, slot_offset: on_slot }
+    feet: { L_weight: L, F_weight: R }
+    hands:
+      slots:
+        L.L: F.L_hand
+        L.R: F.R_hand
+        F.L: L.L_hand
+        F.R: L.R_hand
+      holds:
+        - { pair: [L.L, F.L], place: F.R_waist_back, grip: L_under_F }
+        - { pair: [L.R, F.R], place: between_high, grip: handshake }
+      crossing: none
+
+  hammerlock_FL_R_Lshoulder_pre1:
+    name: "左手在 F 右腰 Hammerlock + 右手在 F 左肩 (pre_1)"
+    phase: pre_1
+    rel: { facing: face_to_face, distance: close, slot_offset: on_slot }
+    feet: { L_weight: R, F_weight: L }
+    hands:
+      slots:
+        L.L: F.L_hand
+        L.R: F.L_shoulder_front
+        F.L: L.L_hand
+        F.R: free_mid
+      holds:
+        - { pair: [L.L, F.L], place: F.R_waist_back, grip: L_under_F }
+      crossing: none
+
+  open_LL_pre5:
+    name: "Open 單手 L-L (pre_5)"
+    phase: pre_5
+    rel: { facing: face_to_face, distance: medium, slot_offset: on_slot }
+    feet: { L_weight: L, F_weight: R }
+    hands:
+      slots:
+        L.L: F.L_hand
+        L.R: free_low
+        F.L: L.L_hand
+        F.R: free_low
+      holds:
+        - { pair: [L.L, F.L], place: between_low, grip: L_under_F }
+      crossing: none
