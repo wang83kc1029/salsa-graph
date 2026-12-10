@@ -386,43 +386,59 @@ function computeFeetForStep(basis, role, beats, u, isCBL) {
   const hipL = localToWorld(basis, 0, 0, -0.11);
   const hipR = localToWorld(basis, 0, 0,  0.11);
 
-  // Beat envelopes: beat A [0..0.28], beat B (break!) [0.28..0.58], beat C [0.58..0.86]
-  const pulse = (t, a, b) => {
+  // Strict 4-equal-beat half-bar clock matching On2 phrasing:
+  //   (8) / (4): [0.00, 0.25) -> PAUSE (no foot steps, both feet planted flat!)
+  //   Beat 1/5:  [0.25, 0.50) -> Step 1
+  //   Beat 2/6:  [0.50, 0.75) -> Step 2 (Break)
+  //   Beat 3/7:  [0.75, 1.00] -> Step 3 (Recover)
+  const liftPulse = (t, a, b) => {
     if (t < a || t > b) return 0;
     return Math.sin(((t - a) / (b - a)) * Math.PI);
   };
-  const b1 = pulse(u, 0.00, 0.28);
-  const b2 = pulse(u, 0.28, 0.58);
-  const b3 = pulse(u, 0.58, 0.86);
+  const stepCurve = (t, a, b, holdEnd) => {
+    if (t < a || t > holdEnd) return 0;
+    if (t <= b) return smoothstep((t - a) / (b - a));
+    return 1 - smoothstep((t - b) / Math.max(0.01, holdEnd - b));
+  };
+
+  // Zero foot lift during beat (8)/(4) [0.00..0.25); clear steps strictly on 1-2-3 / 5-6-7
+  const l1 = liftPulse(u, 0.25, 0.47);
+  const l2 = liftPulse(u, 0.50, 0.72);
+  const l3 = liftPulse(u, 0.75, 0.97);
+
+  // Horizontal foot stride curves peaking cleanly on beats 1/5, 2/6, 3/7
+  const s1 = stepCurve(u, 0.25, 0.40, 0.58);
+  const s2 = stepCurve(u, 0.50, 0.65, 0.84);
+  const s3 = stepCurve(u, 0.75, 0.88, 1.00);
 
   let fwdL = 0, liftL = 0, fwdR = 0, liftR = 0;
   if (role === 'L') {
     if (is123) {
-      // ET2 Leader 1-2-3: 1=L in place, 2=R break BACK, 3=L recover fwd
-      fwdL = -0.05 * b1 + 0.08 * b3;
-      liftL = 0.06 * b1 + 0.07 * b3;
-      fwdR = -0.22 * b2;
-      liftR = 0.08 * b2;
+      // ET2 Leader (8) 1-2-3: (8)=pause, 1=L back/open, 2=R break BACK, 3=L recover fwd
+      fwdL = -0.14 * s1 + 0.12 * s3;
+      liftL = 0.08 * l1 + 0.08 * l3;
+      fwdR = -0.24 * s2;
+      liftR = 0.09 * l2;
     } else {
-      // ET2 Leader 5-6-7: 5=R fwd, 6=L break FWD, 7=R recover back
-      fwdR = 0.12 * b1 - 0.10 * b3;
-      liftR = 0.06 * b1 + 0.07 * b3;
-      fwdL = 0.22 * b2;
-      liftL = 0.08 * b2;
+      // ET2 Leader (4) 5-6-7: (4)=pause, 5=R fwd, 6=L break FWD, 7=R recover back
+      fwdR = 0.16 * s1 - 0.12 * s3;
+      liftR = 0.08 * l1 + 0.08 * l3;
+      fwdL = 0.24 * s2;
+      liftL = 0.09 * l2;
     }
   } else {
     if (is123) {
-      // ET2 Follower 1-2-3: 1=R in place/fwd, 2=L break FWD, 3=R recover
-      fwdR = (isCBL ? 0.16 : 0.06) * b1 + (isCBL ? 0.12 : -0.06) * b3;
-      liftR = 0.06 * b1 + 0.07 * b3;
-      fwdL = 0.22 * b2;
-      liftL = 0.08 * b2;
+      // ET2 Follower (8) 1-2-3: (8)=pause, 1=R fwd, 2=L break FWD, 3=R recover
+      fwdR = (isCBL ? 0.18 : 0.14) * s1 + (isCBL ? 0.14 : -0.10) * s3;
+      liftR = 0.08 * l1 + 0.08 * l3;
+      fwdL = 0.24 * s2;
+      liftL = 0.09 * l2;
     } else {
-      // ET2 Follower 5-6-7: 5=L back, 6=R break BACK, 7=L recover fwd
-      fwdL = -0.10 * b1 + 0.08 * b3;
-      liftL = 0.06 * b1 + 0.07 * b3;
-      fwdR = -0.22 * b2;
-      liftR = 0.08 * b2;
+      // ET2 Follower (4) 5-6-7: (4)=pause, 5=L back, 6=R break BACK, 7=L recover fwd
+      fwdL = -0.15 * s1 + 0.12 * s3;
+      liftL = 0.08 * l1 + 0.08 * l3;
+      fwdR = -0.24 * s2;
+      liftR = 0.09 * l2;
     }
   }
   return {
@@ -438,16 +454,16 @@ function getEdgeSynthesisSummary(edge) {
   const rules = [];
   rules.push(`起終點邊界：${edge.from} → ${edge.to}`);
   rules.push(edge.slot_swap
-    ? `換邊軌跡 (slot_swap=true)：第 1 拍 L 往右側讓出軌道（逆時針轉 90° 面對 Slot），第 2 拍 F 從 L 前方沿 Slot 穿越，第 3 拍 L 轉滿 ${edge.turn.L_deg}° 換端`
-    : `原地軌跡 (slot_swap=false)：維持原 Slot 兩端，依距離 (${GRAPH_DATA.nodes[edge.from].rel.distance} → ${GRAPH_DATA.nodes[edge.to].rel.distance}) 平滑縮放`);
+    ? `換邊軌跡 (slot_swap=true)：(8)/(4) 拍停頓不踩步；第 1 拍 L 往右側讓出軌道（逆時針轉 90° 面對 Slot），第 2 拍 F 從 L 前方沿 Slot 穿越，第 3 拍 L 轉滿 ${edge.turn.L_deg}° 換端`
+    : `原地軌跡 (slot_swap=false)：(8)/(4) 拍停頓不踩步；於 1-2-3 / 5-6-7 完成重心與距離轉換`);
   if (edge.turn.F_deg !== 0 || edge.turn.L_deg !== 0) {
-    rules.push(`旋轉積分：L=${edge.turn.L_deg}°，F=${edge.turn.F_deg}°（套用平滑加減速曲線）`);
+    rules.push(`旋轉積分：L=${edge.turn.L_deg}°，F=${edge.turn.F_deg}°（於 1-2-3 / 5-6-7 三拍內平滑完成）`);
   }
   const pt = edge.pattern_type;
   if (pt === 'follower_right_turn') rules.push('語意弧線 [follower_right_turn]：R-R 舉過 F 頭頂順時針畫圈，L-L 保持低位繞進 F 右腰後 Hammerlock');
   else if (pt === 'follower_hair_comb') rules.push('語意弧線 [follower_hair_comb]：R-R 上舉過 F 頭頂後放手（F.R 梳後頸），L.R 落至 F 左肩');
   else if (pt === 'inside_turn') rules.push('語意弧線 [inside_turn]：L-L 全程保持連接不斷手，隨 F 逆時針旋轉由腰後解開回低位');
-  else if (pt === 'leader_hair_comb') rules.push('語意弧線 [leader_hair_comb]：L-L 抬起繞過 L 自己頭頂後鬆手梳頭，同時 L.R 搭上 F 上背收進 Closed');
+  else if (pt === 'leader_hair_comb') rules.push('語意弧線 [leader_hair_comb]：L-L 於 5-6 拍抬起繞過 L 自己頭頂、7 拍鬆手梳頭並搭 F 背，尾拍順勢接回 Closed');
   else if (pt === 'hand_switch') rules.push('語意弧線 [hand_switch]：第 5 拍 L.R 接 F.R（握手），第 6 拍 L.L 從下方接 F.L 成右上左下交叉');
   else if (pt === 'cbl') rules.push('語意弧線 [cbl]：右手送 F 上背過身後放開，保留單手 L-R');
   else rules.push('語意弧線 [default]：起終點四手錨點球面平滑插值 + 對應 On2 基本步');
@@ -471,36 +487,41 @@ function evaluateScene3D(u) {
     return { L, F, hands: t.hands, activeHolds: t.activeHolds, contacts: t.contacts, feetL, feetF, beats: null };
   }
 
-  // Edge / Combo Transition mode
+  // Edge / Combo Transition mode:
+  //   u in [0.00, 0.25) -> Beat (8)/(4) PAUSE (m = 0, still in from_node, zero foot steps!)
+  //   u in [0.25, 1.00] -> Beats 1-2-3 / 5-6-7 active motion (m = 0..1)
   const edge = GRAPH_DATA.edges[state.edge3dId];
   const d0 = nodeDistance(edge.from);
   const d1 = nodeDistance(edge.to);
-  const s = smoothstep(u);
+  const m = clamp((u - 0.25) / 0.75, 0, 1);
+  const s = smoothstep(m);
 
-  // 1. Dancers' root position & yaw along Slot
+  // 1. Dancers' root position & yaw along Slot (all inside 1-2-3 / 5-6-7 -> m in [0, 1])
   let posL, posF, yawL, yawF;
   if (edge.slot_swap) {
-    // Classic On2 CBL / Inside Turn spatial geometry:
-    // Leader turns -90° CCW (facing across slot) and steps back to his RIGHT (+Z when dirSign=+1),
-    // clearing the slot right in front of his chest so Follower walks straight past!
-    const offSlotZ = dirSign * 0.46 * Math.sin(Math.PI * smoothstep(u));
-    const lx = -dirSign * (d0 * 0.5) + dirSign * ((d0 + d1) * 0.5) * smoothstep(clamp((u - 0.18) / 0.72, 0, 1));
-    const fx =  dirSign * (d0 * 0.5) - dirSign * ((d0 + d1) * 0.5) * smoothstep(clamp((u - 0.15) / 0.70, 0, 1));
+    // (8) pause (m=0): still in from_node
+    // Beat 1 (m=0..0.33): L opens -90° CCW & steps RIGHT (+dirSign) off slot
+    // Beat 2 (m=0.33..0.67): F crosses slot straight in front of L
+    // Beat 3 (m=0.67..1.00): L returns to opposite end & finishes -180°, F finishes turn
+    const offSlotZ = dirSign * 0.46 * Math.sin(Math.PI * smoothstep(m));
+    const lx = -dirSign * (d0 * 0.5) + dirSign * ((d0 + d1) * 0.5) * smoothstep(clamp((m - 0.15) / 0.85, 0, 1));
+    const fx =  dirSign * (d0 * 0.5) - dirSign * ((d0 + d1) * 0.5) * smoothstep(clamp((m - 0.12) / 0.82, 0, 1));
     posL = [lx, 0, offSlotZ];
-    posF = [fx, 0, -dirSign * 0.06 * Math.sin(Math.PI * u)];
-    yawL = baseYawL + (edge.turn.L_deg * DEG) * smoothstep(clamp((u - 0.04) / 0.86, 0, 1));
+    posF = [fx, 0, -dirSign * 0.06 * Math.sin(Math.PI * m)];
+    yawL = baseYawL + (edge.turn.L_deg * DEG) * smoothstep(m);
     const fTurnProgress = edge.pattern_type === 'inside_turn'
-      ? smoothstep(clamp((u - 0.22) / 0.68, 0, 1))
-      : smoothstep(clamp((u - 0.35) / 0.55, 0, 1));
+      ? smoothstep(clamp((m - 0.18) / 0.82, 0, 1))
+      : smoothstep(clamp((m - 0.30) / 0.70, 0, 1));
     yawF = baseYawF + (edge.turn.F_deg * DEG) * fTurnProgress;
   } else {
     const dist = d0 + (d1 - d0) * s;
-    // Slight closing-in on beat 6 for hair-comb / basic rock
-    const rock = edge.beats === '567' ? -0.06 * Math.sin(Math.PI * clamp((u - 0.22) / 0.52, 0, 1)) : 0.05 * Math.sin(Math.PI * clamp((u - 0.25) / 0.45, 0, 1));
+    const rock = edge.beats === '567'
+      ? -0.06 * Math.sin(Math.PI * clamp((m - 0.15) / 0.70, 0, 1))
+      :  0.05 * Math.sin(Math.PI * clamp((m - 0.15) / 0.70, 0, 1));
     posL = [-dirSign * (dist * 0.5 + rock), 0, 0];
     posF = [ dirSign * (dist * 0.5 + rock * 0.5), 0, 0];
-    yawL = baseYawL + (edge.turn.L_deg * DEG) * smoothstep(clamp((u - 0.15) / 0.72, 0, 1));
-    yawF = baseYawF + (edge.turn.F_deg * DEG) * smoothstep(clamp((u - 0.18) / 0.68, 0, 1));
+    yawL = baseYawL + (edge.turn.L_deg * DEG) * smoothstep(clamp((m - 0.10) / 0.90, 0, 1));
+    yawF = baseYawF + (edge.turn.F_deg * DEG) * smoothstep(clamp((m - 0.14) / 0.86, 0, 1));
   }
 
   const L = dancerBasis(posL, yawL);
@@ -510,7 +531,7 @@ function evaluateScene3D(u) {
   const tStart = computeNodeTargets(edge.from, L, F);
   const tEnd   = computeNodeTargets(edge.to,   L, F);
 
-  // Default smooth hand interpolation
+  // Default smooth hand interpolation across beats 1-2-3 / 5-6-7
   const hands = {};
   for (const k of ['L.L', 'L.R', 'F.L', 'F.R']) {
     hands[k] = V.lerp(tStart.hands[k], tEnd.hands[k], s);
@@ -518,17 +539,15 @@ function evaluateScene3D(u) {
   let activeHolds = s < 0.5 ? tStart.activeHolds : tEnd.activeHolds;
   let contacts = s < 0.5 ? tStart.contacts : tEnd.contacts;
 
-  // 3. Semantic Mid-Motion Arcs (Pattern Compiler)
+  // 3. Semantic Mid-Motion Arcs (Pattern Compiler synced to active 3-beat m)
   const pt = edge.pattern_type;
   if (pt === 'follower_right_turn') {
-    // R-R arcs high overhead in CW halo; L-L stays waist-low and wraps to F.R_waist_back
-    const haloLift = Math.sin(Math.PI * smoothstep(clamp((u - 0.05) / 0.85, 0, 1)));
+    const haloLift = Math.sin(Math.PI * smoothstep(clamp((m - 0.04) / 0.92, 0, 1)));
     const fHead = localToWorld(F, 0.02, 1.88, 0);
     const rrBase = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s);
     const rrPos = V.lerp(rrBase, fHead, haloLift * 0.92);
     hands['L.R'] = rrPos; hands['F.R'] = rrPos;
-    // L-L continuously connected from low front -> behind F's right waist
-    const llPos = V.lerp(tStart.hands['L.L'], localToWorld(F, -0.14, 1.04, 0.15), smoothstep(clamp((u - 0.18) / 0.65, 0, 1)));
+    const llPos = V.lerp(tStart.hands['L.L'], localToWorld(F, -0.14, 1.04, 0.15), smoothstep(clamp((m - 0.15) / 0.78, 0, 1)));
     hands['L.L'] = llPos; hands['F.L'] = llPos;
     activeHolds = [
       { pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' },
@@ -536,12 +555,10 @@ function evaluateScene3D(u) {
     ];
     contacts = [];
   } else if (pt === 'follower_hair_comb') {
-    // L-L remains locked in Hammerlock throughout!
     const llPos = localToWorld(F, -0.14, 1.04, 0.15);
     hands['L.L'] = llPos; hands['F.L'] = llPos;
-    if (u < 0.58) {
-      // Lift R-R up & over F's head
-      const p = smoothstep(u / 0.58);
+    if (m < 0.58) {
+      const p = smoothstep(m / 0.58);
       const overHead = localToWorld(F, -0.02, 1.86, 0.08);
       const rrPos = V.lerp(tStart.hands['L.R'], overHead, p);
       hands['L.R'] = rrPos; hands['F.R'] = rrPos;
@@ -551,8 +568,7 @@ function evaluateScene3D(u) {
       ];
       contacts = [];
     } else {
-      // Release hair-comb! F.R brushes neck_back -> free_mid; L.R lands on F.L_shoulder_front
-      const p = smoothstep((u - 0.58) / 0.42);
+      const p = smoothstep((m - 0.58) / 0.42);
       const overHead = localToWorld(F, -0.02, 1.86, 0.08);
       const neck = localToWorld(F, -0.11, 1.49, 0.05);
       hands['F.R'] = p < 0.5 ? V.lerp(overHead, neck, p * 2) : V.lerp(neck, tEnd.hands['F.R'], (p - 0.5) * 2);
@@ -561,49 +577,45 @@ function evaluateScene3D(u) {
       contacts = p > 0.65 ? [{ hand: 'L.R', target: 'F.L_shoulder_front', pos: hands['L.R'] }] : [];
     }
   } else if (pt === 'inside_turn') {
-    // L-L stays CONTINUOUSLY connected from Hammerlock behind F's waist, unwinding to low front!
-    const unwrapP = smoothstep(clamp((u - 0.25) / 0.65, 0, 1));
+    const unwrapP = smoothstep(clamp((m - 0.22) / 0.76, 0, 1));
     const hammerPt = localToWorld(F, -0.14, 1.04, 0.15);
     const lowEnd = tEnd.hands['L.L'];
     const llPos = V.lerp(hammerPt, lowEnd, unwrapP);
     hands['L.L'] = llPos; hands['F.L'] = llPos;
-    // L.R leads F's shoulder until u=0.45 then releases smoothly
-    if (u < 0.48) {
+    if (m < 0.52) {
       hands['L.R'] = localToWorld(F, 0.11, 1.37, -0.19);
       contacts = [{ hand: 'L.R', target: 'F.L_shoulder_front', pos: hands['L.R'] }];
     } else {
-      const rp = smoothstep((u - 0.48) / 0.52);
+      const rp = smoothstep((m - 0.52) / 0.48);
       hands['L.R'] = V.lerp(localToWorld(F, 0.11, 1.37, -0.19), tEnd.hands['L.R'], rp);
       contacts = [];
     }
     hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], s);
     activeHolds = [{ pair: ['L.L', 'F.L'], pos: llPos, place: unwrapP < 0.5 ? 'F.R_waist_back' : 'between_low', grip: 'L_under_F' }];
   } else if (pt === 'leader_hair_comb') {
-    // L-L arcs up over Leader's OWN head (0..0.55) then releases while L.R places on F.L_upper_back
+    // (4) pause (m=0): open_LL; 5-6 (m=0..0.55): L-L over L head; 7 (m=0.55..1.0): comb & drop into Closed!
     const lHead = localToWorld(L, 0.02, 1.88, -0.05);
-    if (u < 0.55) {
-      const p = smoothstep(u / 0.55);
+    const lNeck = localToWorld(L, -0.10, 1.50, -0.16);
+    if (m < 0.55) {
+      const p = smoothstep(m / 0.55);
       const llPos = V.lerp(tStart.hands['L.L'], lHead, p);
       hands['L.L'] = llPos; hands['F.L'] = llPos;
-      hands['L.R'] = V.lerp(tStart.hands['L.R'], localToWorld(F, -0.13, 1.30, -0.11), smoothstep(clamp((u - 0.2) / 0.45, 0, 1)));
-      hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], p * 0.4);
+      hands['L.R'] = V.lerp(tStart.hands['L.R'], localToWorld(F, -0.13, 1.30, -0.11), smoothstep(clamp((m - 0.20) / 0.40, 0, 1)));
+      hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], p * 0.40);
       activeHolds = [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'L.head_above', grip: 'L_under_F' }];
-      contacts = u > 0.4 ? [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }] : [];
+      contacts = m > 0.40 ? [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }] : [];
     } else {
-      // Comb behind L head & drop into Closed Position (end_transition!)
-      const p = smoothstep((u - 0.55) / 0.45);
-      const lNeck = localToWorld(L, -0.10, 1.50, -0.16);
+      const p = smoothstep((m - 0.55) / 0.45);
       hands['L.L'] = p < 0.45 ? V.lerp(lHead, lNeck, p / 0.45) : V.lerp(lNeck, tEnd.hands['L.L'], (p - 0.45) / 0.55);
       hands['F.L'] = V.lerp(lHead, tEnd.hands['F.L'], p);
       hands['L.R'] = tEnd.hands['L.R'];
-      hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], 0.4 + 0.6 * p);
+      hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], 0.40 + 0.60 * p);
       activeHolds = p > 0.78 ? [{ pair: ['L.L', 'F.R'], pos: tEnd.hands['L.L'], place: 'between_mid', grip: 'L_under_F' }] : [];
       contacts = [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
     }
   } else if (pt === 'hand_switch') {
-    // Beat 5 (0..0.45): L.R catches F.R; Beat 6 (0.45..0.85): L.L catches F.L underneath
-    const p1 = smoothstep(clamp(u / 0.45, 0, 1));
-    const p2 = smoothstep(clamp((u - 0.35) / 0.50, 0, 1));
+    const p1 = smoothstep(clamp(m / 0.45, 0, 1));
+    const p2 = smoothstep(clamp((m - 0.35) / 0.50, 0, 1));
     hands['L.R'] = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], p1);
     hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], p1);
     hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], p2);
@@ -613,15 +625,14 @@ function evaluateScene3D(u) {
     if (p2 > 0.75) activeHolds.push({ pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'between_low', grip: 'L_under_F' });
     contacts = [];
   } else if (pt === 'cbl') {
-    // Keep L.L-F.R connected throughout; L.R leads F upper back until u=0.65 then opens
     const lrPt = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
     hands['L.L'] = lrPt; hands['F.R'] = lrPt;
-    if (u < 0.62) {
+    if (m < 0.65) {
       hands['L.R'] = localToWorld(F, -0.13, 1.30, -0.11);
       hands['F.L'] = localToWorld(L, -0.11, 1.37, 0.19);
       contacts = [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
     } else {
-      const rp = smoothstep((u - 0.62) / 0.38);
+      const rp = smoothstep((m - 0.65) / 0.35);
       hands['L.R'] = V.lerp(localToWorld(F, -0.13, 1.30, -0.11), tEnd.hands['L.R'], rp);
       hands['F.L'] = V.lerp(localToWorld(L, -0.11, 1.37, 0.19), tEnd.hands['F.L'], rp);
       contacts = [];
@@ -896,11 +907,17 @@ function updateBeatOverlay(beats) {
     cap.textContent = node ? node.name : '';
     return;
   }
-  const labels = beats === '123' ? ['1', '2', '3', '(4)'] : ['5', '6', '7', '(8)'];
-  const activeIdx = state.u3d < 0.28 ? 0 : (state.u3d < 0.58 ? 1 : (state.u3d < 0.86 ? 2 : 3));
+  const labels = beats === '123' ? ['(8)', '1', '2', '3'] : ['(4)', '5', '6', '7'];
+  const activeIdx = state.u3d < 0.25 ? 0 : (state.u3d < 0.50 ? 1 : (state.u3d < 0.75 ? 2 : 3));
   wrap.innerHTML = labels.map((lb, idx) => {
     const on = idx === activeIdx;
-    return `<span class="px-2 py-0.5 rounded font-mono text-xs border ${on ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold' : 'bg-[var(--card)]/90 text-[var(--muted-foreground)] border-[var(--border)]'}">${lb}</span>`;
+    const isPause = idx === 0;
+    const cls = on
+      ? (isPause
+          ? 'bg-[var(--card)] text-[var(--warning)] border-[var(--warning)] font-bold'
+          : 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold')
+      : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)]';
+    return `<span class="px-2 py-0.5 rounded font-mono text-xs border ${cls}">${lb}</span>`;
   }).join('');
   const edge = GRAPH_DATA.edges[state.edge3dId];
   cap.textContent = edge ? edge.name : '';
