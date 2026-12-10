@@ -456,7 +456,7 @@ function getEdgeSynthesisSummary(edge) {
   const rules = [];
   rules.push(`起終點邊界：${edge.from} → ${edge.to}`);
   rules.push(edge.slot_swap
-    ? `換邊軌跡 (slot_swap=true)：第 1 拍 L 側讓開 90°，第 2 拍 F 沿 Slot 穿越，第 3 拍 L 轉滿 ${edge.turn.L_deg}° 換端`
+    ? `換邊軌跡 (slot_swap=true)：第 1 拍 L 往右側讓出軌道（逆時針轉 90° 面對 Slot），第 2 拍 F 從 L 前方沿 Slot 穿越，第 3 拍 L 轉滿 ${edge.turn.L_deg}° 換端`
     : `原地軌跡 (slot_swap=false)：維持原 Slot 兩端，依距離 (${GRAPH_DATA.nodes[edge.from].rel.distance} → ${GRAPH_DATA.nodes[edge.to].rel.distance}) 平滑縮放`);
   if (edge.turn.F_deg !== 0 || edge.turn.L_deg !== 0) {
     rules.push(`旋轉積分：L=${edge.turn.L_deg}°，F=${edge.turn.F_deg}°（套用平滑加減速曲線）`);
@@ -499,15 +499,16 @@ function evaluateScene3D(u) {
   let posL, posF, yawL, yawF;
   if (edge.slot_swap) {
     // Classic On2 CBL / Inside Turn spatial geometry:
-    // Leader steps off-slot to his Left (-Z when dirSign=+1) on beat 1, returns opposite end on beat 3
-    const offSlotZ = -dirSign * 0.44 * Math.sin(Math.PI * smoothstep(u));
+    // Leader turns -90° CCW (facing across slot) and steps back to his RIGHT (+Z when dirSign=+1),
+    // clearing the slot right in front of his chest so Follower walks straight past!
+    const offSlotZ = dirSign * 0.46 * Math.sin(Math.PI * smoothstep(u));
     const lx = -dirSign * (d0 * 0.5) + dirSign * ((d0 + d1) * 0.5) * smoothstep(clamp((u - 0.18) / 0.72, 0, 1));
     const fx =  dirSign * (d0 * 0.5) - dirSign * ((d0 + d1) * 0.5) * smoothstep(clamp((u - 0.15) / 0.70, 0, 1));
     posL = [lx, 0, offSlotZ];
-    posF = [fx, 0, dirSign * 0.04 * Math.sin(Math.PI * u)];
+    posF = [fx, 0, -dirSign * 0.06 * Math.sin(Math.PI * u)];
     yawL = baseYawL + (edge.turn.L_deg * DEG) * smoothstep(clamp((u - 0.04) / 0.86, 0, 1));
     const fTurnProgress = edge.pattern_type === 'inside_turn'
-      ? smoothstep(clamp((u - 0.18) / 0.72, 0, 1))
+      ? smoothstep(clamp((u - 0.22) / 0.68, 0, 1))
       : smoothstep(clamp((u - 0.35) / 0.55, 0, 1));
     yawF = baseYawF + (edge.turn.F_deg * DEG) * fTurnProgress;
   } else {
