@@ -1,0 +1,1701 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Salsa On2 Dance Graph Explorer + 3D Pose Simulator</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 0; }
+    .edge-cold { stroke-dasharray: 7 5; animation: dashflow 1.4s linear infinite; }
+    @keyframes dashflow { to { stroke-dashoffset: -24; } }
+    .node-group { cursor: grab; user-select: none; }
+    .node-group:active { cursor: grabbing; }
+    .edge-hit { cursor: pointer; }
+    canvas#stage3d { touch-action: none; cursor: grab; }
+    canvas#stage3d:active { cursor: grabbing; }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 9999px; }
+  </style>
+  <style>
+    :root {
+      --background: #0b1120; --card: #111827; --border: #273244;
+      --foreground: #f1f5f9; --muted-foreground: #94a3b8;
+      --primary: #3b82f6; --primary-foreground: #ffffff;
+      --warning: #f59e0b; --success: #10b981; --link: #60a5fa;
+      --chart-1: #10b981; --chart-2: #818cf8;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --background: #f8fafc; --card: #ffffff; --border: #cbd5e1;
+        --foreground: #0f172a; --muted-foreground: #64748b;
+        --primary: #2563eb; --primary-foreground: #ffffff;
+        --warning: #d97706; --success: #059669; --link: #2563eb;
+        --chart-1: #059669; --chart-2: #4f46e5;
+      }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen flex flex-col">
+
+  <!-- Top Control Bar -->
+  <header class="bg-[var(--card)] border-b border-[var(--border)] px-3 py-2.5">
+    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-sm shrink-0">S2</div>
+        <div class="min-w-0">
+          <div class="font-semibold text-sm leading-tight truncate">Salsa On2 節點舞蹈圖譜 &amp; 3D 模擬器</div>
+          <div id="stats-line" class="text-xs text-[var(--muted-foreground)] truncate">Loading...</div>
+        </div>
+      </div>
+
+      <!-- Primary Controls -->
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <select id="combo-select" class="bg-[var(--background)] border border-[var(--border)] rounded-md px-2 py-1.5 text-xs text-[var(--foreground)]">
+          <option value="">選擇 Combo 路徑...</option>
+        </select>
+        <button id="btn-play-combo" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 transition">
+          ▶ 播放整支 Combo
+        </button>
+        <div id="combo-stepper" class="hidden items-center gap-1 bg-[var(--background)] border border-[var(--border)] rounded-md px-1.5 py-1">
+          <button id="btn-prev-step" class="px-1.5 py-0.5 rounded hover:bg-[var(--card)]" title="上一步">◀</button>
+          <span id="combo-step-label" class="font-mono px-1 text-xs">1/8</span>
+          <button id="btn-next-step" class="px-1.5 py-0.5 rounded hover:bg-[var(--card)]" title="下一步">▶</button>
+        </div>
+
+        <button id="btn-cold-mode" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--warning)] transition">
+          ❄ 聚焦冷門邊
+        </button>
+        <button id="btn-random-cold" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] transition">
+          🎲 隨機抽冷門招
+        </button>
+        <select id="pattern-filter" class="bg-[var(--background)] border border-[var(--border)] rounded-md px-2 py-1.5 text-xs text-[var(--foreground)]">
+          <option value="">全部招式類型</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-0">
+
+    <!-- Left: Interactive Graph Canvas -->
+    <section class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-xl flex flex-col overflow-hidden min-h-[420px] lg:min-h-[680px]">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] text-xs">
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="font-medium">狀態轉換圖（可拖曳節點 / 滾輪縮放）</span>
+          <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
+            <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: var(--chart-1)"></span> pre_1 (接 123)
+          </span>
+          <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
+            <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: var(--chart-2)"></span> pre_5 (接 567)
+          </span>
+          <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
+            <span class="w-4 border-t-2 border-dashed inline-block" style="border-color: var(--warning)"></span> 冷門 / 生疏邊
+          </span>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="btn-zoom-in" class="px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]">＋</button>
+          <button id="btn-zoom-out" class="px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]">－</button>
+          <button id="btn-reset-view" class="px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]">重設視角</button>
+        </div>
+      </div>
+      <div id="graph-wrap" class="relative flex-1 bg-[var(--background)] overflow-hidden select-none">
+        <svg id="graph-svg" class="w-full h-full block"></svg>
+        <div id="graph-toast" class="pointer-events-none absolute bottom-3 left-3 px-2.5 py-1 rounded-md bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--muted-foreground)] shadow-sm">
+          點選節點查看四手姿態與可接招式；點選連線直接播放 3D 過渡動畫
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: 3D Stage + Detailed Inspector -->
+    <section class="lg:col-span-5 flex flex-col gap-3 min-w-0">
+
+      <!-- 3D Humanoid Stage Card -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] text-xs">
+          <div class="flex items-center gap-2">
+            <span class="font-medium">3D 姿態與過渡模擬</span>
+            <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
+              <span class="w-2 h-2 rounded-full inline-block" style="background:#10b981"></span>L (Leader)
+            </span>
+            <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
+              <span class="w-2 h-2 rounded-full inline-block" style="background:#f43f5e"></span>F (Follower)
+            </span>
+          </div>
+          <div class="flex items-center gap-1">
+            <button data-cam="iso" class="cam-btn px-1.5 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]">斜角</button>
+            <button data-cam="top" class="cam-btn px-1.5 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]">俯視</button>
+            <button data-cam="front" class="cam-btn px-1.5 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]">正面</button>
+            <button data-cam="leader" class="cam-btn px-1.5 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]">L視角</button>
+          </div>
+        </div>
+
+        <div class="relative w-full h-[290px] sm:h-[320px] bg-[var(--background)]">
+          <canvas id="stage3d" class="w-full h-full block"></canvas>
+          <!-- Live Beat Indicator Overlay -->
+          <div class="pointer-events-none absolute top-2.5 left-2.5 flex items-center gap-1" id="beat-pills"></div>
+          <div id="stage-caption" class="pointer-events-none absolute top-2.5 right-2.5 max-w-[58%] text-right px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] text-xs truncate"></div>
+          <div class="pointer-events-none absolute bottom-2 left-2.5 text-xs text-[var(--muted-foreground)]">拖曳旋轉 360° · 滾輪縮放</div>
+        </div>
+
+        <!-- 3D Playback Bar -->
+        <div class="px-3 py-2 border-t border-[var(--border)] flex flex-wrap items-center gap-2 text-xs">
+          <button id="btn-3d-play" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium min-w-[64px]">▶ 播放</button>
+          <input id="scrub-3d" type="range" min="0" max="100" value="0" class="flex-1 min-w-[100px] accent-[var(--primary)]" />
+          <select id="speed-3d" class="bg-[var(--background)] border border-[var(--border)] rounded px-1.5 py-1 text-xs text-[var(--foreground)]">
+            <option value="0.45">0.45x 慢動作</option>
+            <option value="0.75" selected>0.75x 練習速</option>
+            <option value="1.0">1.0x 原速</option>
+          </select>
+          <label class="inline-flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer">
+            <input id="chk-loop" type="checkbox" checked class="accent-[var(--primary)]" />
+            循環
+          </label>
+        </div>
+      </div>
+
+      <!-- Inspector Panel -->
+      <div id="inspector" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-3 overflow-y-auto scrollbar-thin max-h-[540px]">
+        <!-- Dynamic Content -->
+      </div>
+    </section>
+  </main>
+
+<script>
+const GRAPH_DATA = {"primitives": {"phases": {"pre_1": {"next_beats": "123", "description": "剛跳完 5-6-7（第 8 拍停頓後），下一步踩 1-2-3；標準 On2 Leader 重心在右腳、Follower 在左腳"}, "pre_5": {"next_beats": "567", "description": "剛跳完 1-2-3（第 4 拍停頓後），下一步踩 5-6-7；標準 On2 Leader 重心在左腳、Follower 在右腳"}}, "rel_enums": {"facing": ["face_to_face", "shadow", "side_by_side", "back_to_back", "open_slot"], "distance": ["close", "medium", "far"], "slot_offset": ["on_slot", "L_off_left", "L_off_right"]}, "foot_weights": ["L", "R", "both"], "anchors": {"hands": ["L.L_hand", "L.R_hand", "F.L_hand", "F.R_hand"], "shoulders": ["L.L_shoulder_front", "L.L_shoulder_back", "L.R_shoulder_front", "L.R_shoulder_back", "F.L_shoulder_front", "F.L_shoulder_back", "F.R_shoulder_front", "F.R_shoulder_back"], "back": ["L.L_upper_back", "L.R_upper_back", "L.C_upper_back", "L.L_lower_back", "L.R_lower_back", "L.C_lower_back", "F.L_upper_back", "F.R_upper_back", "F.C_upper_back", "F.L_lower_back", "F.R_lower_back", "F.C_lower_back"], "waist": ["L.L_waist_front", "L.L_waist_back", "L.R_waist_front", "L.R_waist_back", "F.L_waist_front", "F.L_waist_back", "F.R_waist_front", "F.R_waist_back"], "head_neck": ["L.neck_back", "L.head_above", "F.neck_back", "F.head_above"], "free": ["free_low", "free_mid", "free_high"]}, "between_places": ["between_low", "between_mid", "between_high"], "grips": {"L_under_F": "L 掌心朝上在下、F 手掌在下壓在上（標準開位指鉤握）", "L_over_F": "L 手掌壓在 F 手背上方", "handshake": "握手式（手掌立起掌心相對，常見於 R-R / L-L）", "palm_to_palm": "掌心對掌心對推", "L_holds_F_wrist": "L 握住 F 手腕", "reverse_thumb": "反手握（大拇指朝下）"}, "crossings": {"none": "平行未交叉，或僅單手牽手", "L_R_over_L_L": "Leader 右臂在左臂上方（例：右上左下交叉手）", "L_L_over_L_R": "Leader 左臂在右臂上方（例：左上右下交叉手）"}, "footwork_presets": {"et2_basic_123": {"beats": "123", "L": ["L_in_place", "R_break_back", "L_recover_fwd"], "F": ["R_in_place", "L_break_fwd", "R_recover_back"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}}, "et2_basic_567": {"beats": "567", "L": ["R_step_fwd", "L_break_fwd", "R_recover_back"], "F": ["L_step_back", "R_break_back", "L_recover_fwd"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}}, "et2_cbl_123": {"beats": "123", "L": ["L_open_slot_ccw90", "R_break_back", "L_pivot_ccw90"], "F": ["R_step_fwd", "L_cross_slot", "R_turn_ccw180"], "slot_swap": true, "turn": {"L_deg": -180, "F_deg": -180}}, "et2_f_right_turn_123": {"beats": "123", "L": ["L_in_place", "R_break_back", "L_recover_fwd"], "F": ["R_fwd_prep", "L_break_fwd_cw180", "R_finish_cw180"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 360}}, "et2_cbl_inside_turn_123": {"beats": "123", "L": ["L_open_slot_ccw90", "R_break_back", "L_pivot_ccw90"], "F": ["R_step_fwd", "L_cross_spin_ccw360", "R_finish_ccw180"], "slot_swap": true, "turn": {"L_deg": -180, "F_deg": -540}}, "et2_cbl_outside_turn_123": {"beats": "123", "L": ["L_open_slot_ccw90", "R_break_back", "L_pivot_ccw90"], "F": ["R_step_fwd", "L_cross_spin_cw180", "R_finish_cw360"], "slot_swap": true, "turn": {"L_deg": -180, "F_deg": 540}}, "et2_l_right_turn_567": {"beats": "567", "L": ["R_fwd_prep", "L_pivot_cw180", "R_finish_cw180"], "F": ["L_step_back", "R_break_back", "L_recover_fwd"], "slot_swap": false, "turn": {"L_deg": 360, "F_deg": 0}}, "et2_l_left_turn_567": {"beats": "567", "L": ["R_fwd_prep", "L_pivot_ccw180", "R_finish_ccw180"], "F": ["L_step_back", "R_break_back", "L_recover_fwd"], "slot_swap": false, "turn": {"L_deg": -360, "F_deg": 0}}}}, "nodes": {"closed_pre1": {"name": "Closed Position (pre_1)", "phase": "pre_1", "rel": {"facing": "face_to_face", "distance": "close", "slot_offset": "on_slot"}, "feet": {"L_weight": "R", "F_weight": "L"}, "hands": {"slots": {"L.L": "F.R_hand", "L.R": "F.L_upper_back", "F.L": "L.R_shoulder_back", "F.R": "L.L_hand"}, "holds": [{"pair": ["L.L", "F.R"], "place": "between_mid", "grip": "L_under_F"}], "crossing": "none"}}, "open_LR_pre5": {"name": "Open 單手 L-R (pre_5)", "phase": "pre_5", "rel": {"facing": "face_to_face", "distance": "medium", "slot_offset": "on_slot"}, "feet": {"L_weight": "L", "F_weight": "R"}, "hands": {"slots": {"L.L": "F.R_hand", "L.R": "free_low", "F.L": "free_low", "F.R": "L.L_hand"}, "holds": [{"pair": ["L.L", "F.R"], "place": "between_mid", "grip": "L_under_F"}], "crossing": "none"}}, "open_LR_pre1": {"name": "Open 單手 L-R (pre_1)", "phase": "pre_1", "rel": {"facing": "face_to_face", "distance": "medium", "slot_offset": "on_slot"}, "feet": {"L_weight": "R", "F_weight": "L"}, "hands": {"slots": {"L.L": "F.R_hand", "L.R": "free_low", "F.L": "free_low", "F.R": "L.L_hand"}, "holds": [{"pair": ["L.L", "F.R"], "place": "between_mid", "grip": "L_under_F"}], "crossing": "none"}}, "open_crossed_R_over_L_pre1": {"name": "Open 右上左下交叉手 R-R上 / L-L下 (pre_1)", "phase": "pre_1", "rel": {"facing": "face_to_face", "distance": "medium", "slot_offset": "on_slot"}, "feet": {"L_weight": "R", "F_weight": "L"}, "hands": {"slots": {"L.L": "F.L_hand", "L.R": "F.R_hand", "F.L": "L.L_hand", "F.R": "L.R_hand"}, "holds": [{"pair": ["L.R", "F.R"], "place": "between_mid", "grip": "handshake"}, {"pair": ["L.L", "F.L"], "place": "between_low", "grip": "L_under_F"}], "crossing": "L_R_over_L_L"}}, "hammerlock_FL_RR_high_pre5": {"name": "左手在 F 右腰 Hammerlock + 右手 R-R 在上 (pre_5)", "phase": "pre_5", "rel": {"facing": "face_to_face", "distance": "medium", "slot_offset": "on_slot"}, "feet": {"L_weight": "L", "F_weight": "R"}, "hands": {"slots": {"L.L": "F.L_hand", "L.R": "F.R_hand", "F.L": "L.L_hand", "F.R": "L.R_hand"}, "holds": [{"pair": ["L.L", "F.L"], "place": "F.R_waist_back", "grip": "L_under_F"}, {"pair": ["L.R", "F.R"], "place": "between_high", "grip": "handshake"}], "crossing": "none"}}, "hammerlock_FL_R_Lshoulder_pre1": {"name": "左手在 F 右腰 Hammerlock + 右手在 F 左肩 (pre_1)", "phase": "pre_1", "rel": {"facing": "face_to_face", "distance": "close", "slot_offset": "on_slot"}, "feet": {"L_weight": "R", "F_weight": "L"}, "hands": {"slots": {"L.L": "F.L_hand", "L.R": "F.L_shoulder_front", "F.L": "L.L_hand", "F.R": "free_mid"}, "holds": [{"pair": ["L.L", "F.L"], "place": "F.R_waist_back", "grip": "L_under_F"}], "crossing": "none"}}, "open_LL_pre5": {"name": "Open 單手 L-L (pre_5)", "phase": "pre_5", "rel": {"facing": "face_to_face", "distance": "medium", "slot_offset": "on_slot"}, "feet": {"L_weight": "L", "F_weight": "R"}, "hands": {"slots": {"L.L": "F.L_hand", "L.R": "free_low", "F.L": "L.L_hand", "F.R": "free_low"}, "holds": [{"pair": ["L.L", "F.L"], "place": "between_low", "grip": "L_under_F"}], "crossing": "none"}}}, "edges": {"cbl_closed_to_open_LR": {"name": "CBL（Closed Position → Open 單手 L-R）", "pattern_type": "cbl", "beats": "123", "from": "closed_pre1", "to": "open_LR_pre5", "slot_swap": true, "turn": {"L_deg": -180, "F_deg": -180}, "footwork": "et2_cbl_123", "description": "Closed Position 起手，第 1 拍 L 逆時針開 90° 讓出軌道，第 2 拍右手送 F 上背帶過身，第 3 拍 L 再逆時針轉 90° 換邊面向 F；右手與 F 左手順勢放開，留單手 L-R 回到 Open Position。", "usage_count": 2, "combos": ["IMG_9259"]}, "hand_switch_open_LR_to_crossed_R_over_L": {"name": "換手：右上左下交叉手（R-R 在上、L-L 在下）", "pattern_type": "hand_switch", "beats": "567", "from": "open_LR_pre5", "to": "open_crossed_R_over_L_pre1", "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}, "footwork": "et2_basic_567", "description": "維持基本步 5-6-7，第 5 拍 L 左手鬆開 F 右手改由 L 右手以握手式接 F 右手（R-R），第 6 拍 L 左手從下方接住 F 左手（L-L），形成右上左下交叉手；第 7 拍尾可微抬 R-R 預備下個八拍。", "usage_count": 1, "combos": ["IMG_9259"]}, "f_right_turn_crossed_to_hammerlock_FL": {"name": "Follower Right Turn（左手 Hammerlock，右手在上）", "pattern_type": "follower_right_turn", "beats": "123", "from": "open_crossed_R_over_L_pre1", "to": "hammerlock_FL_RR_high_pre5", "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 360}, "footwork": "et2_f_right_turn_123", "description": "第 1 拍抬高右手 R-R 預告右轉，第 2-3 拍右手過 F 頭頂順時針帶 F 完成 360° 右轉；左手 L-L 全程維持低位不放手，順著 F 轉身自然繞進 F 右腰後方形成 Hammerlock，結束時右手 R-R 留在上方。", "usage_count": 1, "combos": ["IMG_9259"]}, "r_haircomb_F_to_hammerlock_FL_R_Lshoulder": {"name": "右手梳 Follower 頭 → 右手搭 F 左肩", "pattern_type": "follower_hair_comb", "beats": "567", "from": "hammerlock_FL_RR_high_pre5", "to": "hammerlock_FL_R_Lshoulder_pre1", "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}, "footwork": "et2_basic_567", "description": "維持左手在 F 右腰後 Hammerlock 不動；第 5-6 拍 L 踏進縮短距離並把右手 R-R 帶過 F 頭頂後方順勢鬆手（梳 F 頭造型），第 7 拍 L 右手順勢落到 F 左肩前側建立近身框（F 右手自由）。", "usage_count": 1, "combos": ["IMG_9259"]}, "inside_turn_from_hammerlock_FL": {"name": "Inside Turn（從左手 Hammerlock 不放手解開維持 L-L）", "pattern_type": "inside_turn", "beats": "123", "from": "hammerlock_FL_R_Lshoulder_pre1", "to": "open_LL_pre5", "slot_swap": true, "turn": {"L_deg": -180, "F_deg": -540}, "footwork": "et2_cbl_inside_turn_123", "description": "第 1 拍 L 開軌道，第 2 拍右手從 F 左肩送她沿 Slot 過身並鬆開，同時左手 L-L 在 F 右腰後全程不放手、引導 F 逆時針完成 Inside Turn；第 3 拍轉完換邊，L-L 自然從身後解開回低位單手牽手。", "usage_count": 1, "combos": ["IMG_9259"]}, "comb_L_head_to_closed": {"name": "左手梳 L 頭，右手搭 F 背（收進 Closed Position）", "pattern_type": "leader_hair_comb", "beats": "567", "from": "open_LL_pre5", "to": "closed_pre1", "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}, "footwork": "et2_basic_567", "description": "左手仍握著 F 左手（L-L），第 5-6 拍抬起過 L 自己頭頂後順勢鬆手梳頭，同時 L 右手搭上 F 上背建立框架；第 7 拍尾～下一拍 1 前，L 左手自然落下接回 F 右手、F 左手搭上 L 右肩，完成 Closed Position。", "usage_count": 1, "combos": ["IMG_9259"]}, "basic_567_open_LR": {"name": "基本步 5-6-7（Open 單手 L-R）", "pattern_type": "basic", "beats": "567", "from": "open_LR_pre5", "to": "open_LR_pre1", "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}, "footwork": "et2_basic_567", "description": "標準 On2 Open Position 單手 L-R 基本步 5-6-7（L 右腳前、左腳前 Break、右腳回重心），穩定收尾並回到 pre_1 狀態。", "usage_count": 1, "combos": ["IMG_9259"]}}, "combos": {"IMG_9259": {"title": "Hammerlock Hair-Comb → Inside Turn → Leader Head-Comb", "source_file": "IMG_9259.MOV", "drive_file_id": "1Mt1g3IDz-LddOAWN6SSK_BfbWSH_OE21", "recorded_at": "2026-03-07T18:08:28+08:00", "style": "salsa_on2_et2", "perspective": "leader", "bpm_approx": 150, "steps": [{"bar": 1, "beats": "123", "t": [0.0, 1.2], "edge": "cbl_closed_to_open_LR"}, {"bar": 1, "beats": "567", "t": [1.6, 2.7], "edge": "hand_switch_open_LR_to_crossed_R_over_L"}, {"bar": 2, "beats": "123", "t": [3.1, 4.3], "edge": "f_right_turn_crossed_to_hammerlock_FL"}, {"bar": 2, "beats": "567", "t": [4.8, 6.0], "edge": "r_haircomb_F_to_hammerlock_FL_R_Lshoulder"}, {"bar": 3, "beats": "123", "t": [6.4, 8.3], "edge": "inside_turn_from_hammerlock_FL"}, {"bar": 3, "beats": "567", "t": [8.5, 9.9], "edge": "comb_L_head_to_closed"}, {"bar": 4, "beats": "123", "t": [10.0, 11.0], "edge": "cbl_closed_to_open_LR"}, {"bar": 4, "beats": "567", "t": [11.1, 12.4], "edge": "basic_567_open_LR"}]}}};
+
+// ============================================================
+// 1. STATE & FAMILIARITY STORAGE
+// ============================================================
+const FAM_KEY = 'salsa_graph_familiarity_v1';
+const FAM_LEVELS = ['unfamiliar', 'normal', 'familiar'];
+const FAM_META = {
+  unfamiliar: { label: '生疏', cls: 'border-amber-500/60 text-amber-500 bg-amber-500/10' },
+  normal:     { label: '普通', cls: 'border-[var(--border)] text-[var(--muted-foreground)] bg-[var(--background)]' },
+  familiar:   { label: '熟練', cls: 'border-emerald-500/60 text-emerald-500 bg-emerald-500/10' },
+};
+
+const ANCHOR_ZH = {
+  'L.L_hand': 'L 左手', 'L.R_hand': 'L 右手', 'F.L_hand': 'F 左手', 'F.R_hand': 'F 右手',
+  'L.L_shoulder_front': 'L 左肩前', 'L.L_shoulder_back': 'L 左肩後',
+  'L.R_shoulder_front': 'L 右肩前', 'L.R_shoulder_back': 'L 右肩後',
+  'F.L_shoulder_front': 'F 左肩前', 'F.L_shoulder_back': 'F 左肩後',
+  'F.R_shoulder_front': 'F 右肩前', 'F.R_shoulder_back': 'F 右肩後',
+  'L.L_upper_back': 'L 左上背', 'L.R_upper_back': 'L 右上背', 'L.C_upper_back': 'L 中上背',
+  'F.L_upper_back': 'F 左上背', 'F.R_upper_back': 'F 右上背', 'F.C_upper_back': 'F 中上背',
+  'F.L_lower_back': 'F 左下背', 'F.R_lower_back': 'F 右下背', 'F.C_lower_back': 'F 中下背',
+  'F.L_waist_front': 'F 左腰前', 'F.L_waist_back': 'F 左腰後',
+  'F.R_waist_front': 'F 右腰前', 'F.R_waist_back': 'F 右腰後（Hammerlock）',
+  'L.L_waist_front': 'L 左腰前', 'L.L_waist_back': 'L 左腰後',
+  'L.R_waist_front': 'L 右腰前', 'L.R_waist_back': 'L 右腰後',
+  'L.neck_back': 'L 後頸', 'L.head_above': 'L 頭頂上方',
+  'F.neck_back': 'F 後頸', 'F.head_above': 'F 頭頂上方',
+  'free_low': '自由（低位）', 'free_mid': '自由（胸高）', 'free_high': '自由（高位）',
+  'between_low': '兩人中間（低）', 'between_mid': '兩人中間（中）', 'between_high': '兩人中間（高）',
+};
+const GRIP_ZH = {
+  L_under_F: 'L 在下 / F 在上（標準握）',
+  L_over_F: 'L 壓在 F 上方',
+  handshake: '握手式',
+  palm_to_palm: '掌心對推',
+  L_holds_F_wrist: 'L 握 F 手腕',
+  reverse_thumb: '反手握',
+};
+const CROSS_ZH = {
+  none: '無交叉',
+  L_R_over_L_L: '右上左下交叉（L 右臂在上）',
+  L_L_over_L_R: '左上右下交叉（L 左臂在上）',
+};
+
+function loadFamiliarity() {
+  try { return JSON.parse(localStorage.getItem(FAM_KEY) || '{}'); } catch { return {}; }
+}
+function saveFamiliarity(map) {
+  try { localStorage.setItem(FAM_KEY, JSON.stringify(map)); } catch {}
+}
+
+const state = {
+  selectedType: 'node',     // 'node' | 'edge'
+  selectedId: null,
+  activeComboId: '',
+  comboStepIdx: -1,
+  comboPlaying: false,
+  coldMode: false,
+  patternFilter: '',
+  familiarity: loadFamiliarity(),
+  // 3D playback
+  mode3d: 'node',           // 'node' | 'edge' | 'combo'
+  edge3dId: null,
+  u3d: 0,                   // 0..1 progress inside current edge
+  playing3d: false,
+  speed3d: 0.75,
+  loop3d: true,
+  slotFlipped: false,
+  // Graph viewport
+  view: { x: 0, y: 0, scale: 1 },
+  nodePos: {},
+};
+
+function getFam(edgeId) {
+  return state.familiarity[edgeId] || 'normal';
+}
+function isColdEdge(edgeId) {
+  const e = GRAPH_DATA.edges[edgeId];
+  const fam = getFam(edgeId);
+  if (fam === 'unfamiliar') return true;
+  if (fam === 'familiar') return false;
+  return (e.usage_count || 0) <= 1;
+}
+function coldScore(edgeId) {
+  const e = GRAPH_DATA.edges[edgeId];
+  const fam = getFam(edgeId);
+  const famBonus = fam === 'unfamiliar' ? 100 : (fam === 'normal' ? 20 : 0);
+  return famBonus + (10 / ((e.usage_count || 0) + 1));
+}
+
+// ============================================================
+// 2. 3D VECTOR MATH, ANALYTICAL 2-BONE IK & POSE SYNTHESIZER
+// ============================================================
+const V = {
+  add: (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]],
+  sub: (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]],
+  mul: (a, s) => [a[0]*s, a[1]*s, a[2]*s],
+  dot: (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2],
+  cross: (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]],
+  len: (a) => Math.hypot(a[0], a[1], a[2]),
+  norm: (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1e-6; return [a[0]/l, a[1]/l, a[2]/l]; },
+  lerp: (a, b, t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t],
+};
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+const smoothstep = (t) => { const c = clamp(t, 0, 1); return c * c * (3 - 2 * c); };
+const DEG = Math.PI / 180;
+
+// Dancer local basis: yaw=0 faces +X, +yaw rotates Clockwise (Right Turn) from above (+Y)
+function dancerBasis(pos, yaw) {
+  const fwd = [Math.cos(yaw), 0, Math.sin(yaw)];
+  const right = [-Math.sin(yaw), 0, Math.cos(yaw)];
+  const up = [0, 1, 0];
+  return { pos, yaw, fwd, right, up };
+}
+function localToWorld(b, f, u, r) {
+  return [
+    b.pos[0] + b.fwd[0]*f + b.right[0]*r,
+    b.pos[1] + u,
+    b.pos[2] + b.fwd[2]*f + b.right[2]*r,
+  ];
+}
+
+// Map our canonical Body Anchor Vocabulary -> exact 3D world point
+const LOCAL_ANCHORS = {
+  L_shoulder_front: [ 0.11, 1.37, -0.19], L_shoulder_back: [-0.11, 1.37, -0.19],
+  R_shoulder_front: [ 0.11, 1.37,  0.19], R_shoulder_back: [-0.11, 1.37,  0.19],
+  L_upper_back:     [-0.13, 1.30, -0.11], R_upper_back:    [-0.13, 1.30,  0.11], C_upper_back: [-0.14, 1.30, 0.00],
+  L_lower_back:     [-0.13, 1.03, -0.10], R_lower_back:    [-0.13, 1.03,  0.10], C_lower_back: [-0.14, 1.03, 0.00],
+  L_waist_front:    [ 0.11, 1.04, -0.16], L_waist_back:    [-0.14, 1.04, -0.15],
+  R_waist_front:    [ 0.11, 1.04,  0.16], R_waist_back:    [-0.14, 1.04,  0.15],
+  neck_back:        [-0.11, 1.49,  0.00], head_above:      [ 0.03, 1.88,  0.00],
+};
+
+function anchorWorld(anchor, L, F, ownerRole, sideSign) {
+  if (anchor === 'free_low')  return localToWorld(ownerRole==='L'?L:F, 0.12, 0.90, sideSign*0.26);
+  if (anchor === 'free_mid')  return localToWorld(ownerRole==='L'?L:F, 0.22, 1.15, sideSign*0.24);
+  if (anchor === 'free_high') return localToWorld(ownerRole==='L'?L:F, 0.14, 1.54, sideSign*0.25);
+  if (anchor.startsWith('between_')) {
+    const mid = V.lerp(L.pos, F.pos, 0.5);
+    const y = anchor === 'between_low' ? 0.96 : (anchor === 'between_high' ? 1.54 : 1.18);
+    return [mid[0], y, mid[2]];
+  }
+  const dotIdx = anchor.indexOf('.');
+  if (dotIdx > 0) {
+    const who = anchor.slice(0, dotIdx);
+    const part = anchor.slice(dotIdx + 1);
+    const basis = who === 'L' ? L : F;
+    const loc = LOCAL_ANCHORS[part];
+    if (loc) return localToWorld(basis, loc[0], loc[1], loc[2]);
+  }
+  return localToWorld(ownerRole==='L'?L:F, 0.2, 1.1, sideSign*0.2);
+}
+
+// 2-bone analytical IK solver (root -> mid -> target) with natural pole direction
+function solve2BoneIK(root, target, l1, l2, poleDir) {
+  const toT = V.sub(target, root);
+  let d = V.len(toT);
+  const maxReach = (l1 + l2) * 0.992;
+  const minReach = Math.abs(l1 - l2) + 0.04;
+  const dir = V.norm(toT);
+  const clampedD = clamp(d, minReach, maxReach);
+  const effTarget = d > maxReach ? V.add(root, V.mul(dir, maxReach)) : target;
+
+  // Law of cosines for angle at root
+  const cosA = clamp((l1*l1 + clampedD*clampedD - l2*l2) / (2 * l1 * clampedD), -1, 1);
+  const sinA = Math.sqrt(Math.max(0, 1 - cosA*cosA));
+
+  // Orthonormal bend direction from poleDir
+  let bend = V.sub(poleDir, V.mul(dir, V.dot(poleDir, dir)));
+  if (V.len(bend) < 1e-4) bend = V.cross(dir, [0, 1, 0]);
+  bend = V.norm(bend);
+
+  const mid = V.add(root, V.add(V.mul(dir, l1 * cosA), V.mul(bend, l1 * sinA)));
+  return { mid, end: effTarget };
+}
+
+// Compute canonical static 3D pose from a Node (at current slotFlipped orientation)
+function computeNodeTargets(nodeId, L, F) {
+  const node = GRAPH_DATA.nodes[nodeId];
+  const slots = node.hands.slots;
+  const holds = node.hands.holds || [];
+  const crossing = node.hands.crossing || 'none';
+  const hands = {};
+  const activeHolds = [];
+  const contacts = [];
+
+  // 1. Place joined hand-holds
+  const pairSet = new Set();
+  for (const h of holds) {
+    const [a, b] = h.pair;
+    pairSet.add(a); pairSet.add(b);
+    let pt = anchorWorld(h.place, L, F, 'L', 0);
+    // Subtle lateral / crossing separation for clarity when floating between dancers
+    if (h.place.startsWith('between_')) {
+      const hasLR = (a === 'L.R' || b === 'L.R');
+      const hasLL = (a === 'L.L' || b === 'L.L');
+      let lateral = 0;
+      if (a === 'L.L' && b === 'F.R') lateral = -0.14;
+      else if (a === 'L.R' && b === 'F.L') lateral = 0.14;
+      else if (hasLR && !hasLL) lateral = 0.04;
+      else if (hasLL && !hasLR) lateral = -0.04;
+      pt = V.add(pt, V.mul(L.right, lateral));
+      if (crossing === 'L_R_over_L_L') {
+        pt[1] += hasLR ? 0.08 : -0.06;
+      } else if (crossing === 'L_L_over_L_R') {
+        pt[1] += hasLL ? 0.08 : -0.06;
+      }
+    }
+    hands[a] = pt;
+    hands[b] = pt;
+    activeHolds.push({ pair: h.pair, pos: pt, place: h.place, grip: h.grip });
+  }
+
+  // 2. Place non-paired hands (body contacts & free hands)
+  for (const key of ['L.L', 'L.R', 'F.L', 'F.R']) {
+    if (pairSet.has(key)) continue;
+    const target = slots[key];
+    const owner = key[0];
+    const sideSign = key[2] === 'R' ? 1 : -1;
+    const pt = anchorWorld(target, L, F, owner, sideSign);
+    hands[key] = pt;
+    if (!target.startsWith('free_')) {
+      contacts.push({ hand: key, target, pos: pt });
+    }
+  }
+  return { hands, activeHolds, contacts };
+}
+
+function nodeDistance(nodeId) {
+  const d = GRAPH_DATA.nodes[nodeId]?.rel?.distance || 'medium';
+  return d === 'close' ? 0.48 : (d === 'far' ? 0.86 : 0.66);
+}
+
+// Compute foot step offsets along On2 beats 1-2-3-(4) or 5-6-7-(8)
+function computeFeetForStep(basis, role, beats, u, isCBL) {
+  const is123 = beats === '123';
+  const hipL = localToWorld(basis, 0, 0, -0.11);
+  const hipR = localToWorld(basis, 0, 0,  0.11);
+
+  // Beat envelopes: beat A [0..0.28], beat B (break!) [0.28..0.58], beat C [0.58..0.86]
+  const pulse = (t, a, b) => {
+    if (t < a || t > b) return 0;
+    return Math.sin(((t - a) / (b - a)) * Math.PI);
+  };
+  const b1 = pulse(u, 0.00, 0.28);
+  const b2 = pulse(u, 0.28, 0.58);
+  const b3 = pulse(u, 0.58, 0.86);
+
+  let fwdL = 0, liftL = 0, fwdR = 0, liftR = 0;
+  if (role === 'L') {
+    if (is123) {
+      // ET2 Leader 1-2-3: 1=L in place, 2=R break BACK, 3=L recover fwd
+      fwdL = -0.05 * b1 + 0.08 * b3;
+      liftL = 0.06 * b1 + 0.07 * b3;
+      fwdR = -0.22 * b2;
+      liftR = 0.08 * b2;
+    } else {
+      // ET2 Leader 5-6-7: 5=R fwd, 6=L break FWD, 7=R recover back
+      fwdR = 0.12 * b1 - 0.10 * b3;
+      liftR = 0.06 * b1 + 0.07 * b3;
+      fwdL = 0.22 * b2;
+      liftL = 0.08 * b2;
+    }
+  } else {
+    if (is123) {
+      // ET2 Follower 1-2-3: 1=R in place/fwd, 2=L break FWD, 3=R recover
+      fwdR = (isCBL ? 0.16 : 0.06) * b1 + (isCBL ? 0.12 : -0.06) * b3;
+      liftR = 0.06 * b1 + 0.07 * b3;
+      fwdL = 0.22 * b2;
+      liftL = 0.08 * b2;
+    } else {
+      // ET2 Follower 5-6-7: 5=L back, 6=R break BACK, 7=L recover fwd
+      fwdL = -0.10 * b1 + 0.08 * b3;
+      liftL = 0.06 * b1 + 0.07 * b3;
+      fwdR = -0.22 * b2;
+      liftR = 0.08 * b2;
+    }
+  }
+  return {
+    L: V.add(hipL, [basis.fwd[0]*fwdL, liftL, basis.fwd[2]*fwdL]),
+    R: V.add(hipR, [basis.fwd[0]*fwdR, liftR, basis.fwd[2]*fwdR]),
+  };
+}
+
+// ============================================================
+// LAYER 2 MOTION COMPILER: (from_node, to_node, metadata, description) -> Live 3D Pose(u)
+// ============================================================
+function getEdgeSynthesisSummary(edge) {
+  const rules = [];
+  rules.push(`起終點邊界：${edge.from} → ${edge.to}`);
+  rules.push(edge.slot_swap
+    ? `換邊軌跡 (slot_swap=true)：第 1 拍 L 側讓開 90°，第 2 拍 F 沿 Slot 穿越，第 3 拍 L 轉滿 ${edge.turn.L_deg}° 換端`
+    : `原地軌跡 (slot_swap=false)：維持原 Slot 兩端，依距離 (${GRAPH_DATA.nodes[edge.from].rel.distance} → ${GRAPH_DATA.nodes[edge.to].rel.distance}) 平滑縮放`);
+  if (edge.turn.F_deg !== 0 || edge.turn.L_deg !== 0) {
+    rules.push(`旋轉積分：L=${edge.turn.L_deg}°，F=${edge.turn.F_deg}°（套用平滑加減速曲線）`);
+  }
+  const pt = edge.pattern_type;
+  if (pt === 'follower_right_turn') rules.push('語意弧線 [follower_right_turn]：R-R 舉過 F 頭頂順時針畫圈，L-L 保持低位繞進 F 右腰後 Hammerlock');
+  else if (pt === 'follower_hair_comb') rules.push('語意弧線 [follower_hair_comb]：R-R 上舉過 F 頭頂後放手（F.R 梳後頸），L.R 落至 F 左肩');
+  else if (pt === 'inside_turn') rules.push('語意弧線 [inside_turn]：L-L 全程保持連接不斷手，隨 F 逆時針旋轉由腰後解開回低位');
+  else if (pt === 'leader_hair_comb') rules.push('語意弧線 [leader_hair_comb]：L-L 抬起繞過 L 自己頭頂後鬆手梳頭，同時 L.R 搭上 F 上背收進 Closed');
+  else if (pt === 'hand_switch') rules.push('語意弧線 [hand_switch]：第 5 拍 L.R 接 F.R（握手），第 6 拍 L.L 從下方接 F.L 成右上左下交叉');
+  else if (pt === 'cbl') rules.push('語意弧線 [cbl]：右手送 F 上背過身後放開，保留單手 L-R');
+  else rules.push('語意弧線 [default]：起終點四手錨點球面平滑插值 + 對應 On2 基本步');
+  return rules;
+}
+
+function evaluateScene3D(u) {
+  const dirSign = state.slotFlipped ? -1 : 1; // +1: L at -X facing +X; -1: L at +X facing -X
+  const baseYawL = state.slotFlipped ? Math.PI : 0;
+  const baseYawF = state.slotFlipped ? 0 : Math.PI;
+
+  // Static Node mode
+  if (state.mode3d === 'node' || !state.edge3dId) {
+    const nid = state.selectedType === 'node' && state.selectedId ? state.selectedId : Object.keys(GRAPH_DATA.nodes)[0];
+    const dist = nodeDistance(nid);
+    const L = dancerBasis([-dirSign * dist * 0.5, 0, 0], baseYawL);
+    const F = dancerBasis([ dirSign * dist * 0.5, 0, 0], baseYawF);
+    const t = computeNodeTargets(nid, L, F);
+    const feetL = { L: localToWorld(L, 0, 0, -0.11), R: localToWorld(L, 0, 0, 0.11) };
+    const feetF = { L: localToWorld(F, 0, 0, -0.11), R: localToWorld(F, 0, 0, 0.11) };
+    return { L, F, hands: t.hands, activeHolds: t.activeHolds, contacts: t.contacts, feetL, feetF, beats: null };
+  }
+
+  // Edge / Combo Transition mode
+  const edge = GRAPH_DATA.edges[state.edge3dId];
+  const d0 = nodeDistance(edge.from);
+  const d1 = nodeDistance(edge.to);
+  const s = smoothstep(u);
+
+  // 1. Dancers' root position & yaw along Slot
+  let posL, posF, yawL, yawF;
+  if (edge.slot_swap) {
+    // Classic On2 CBL / Inside Turn spatial geometry:
+    // Leader steps off-slot to his Left (-Z when dirSign=+1) on beat 1, returns opposite end on beat 3
+    const offSlotZ = -dirSign * 0.44 * Math.sin(Math.PI * smoothstep(u));
+    const lx = -dirSign * (d0 * 0.5) + dirSign * ((d0 + d1) * 0.5) * smoothstep(clamp((u - 0.18) / 0.72, 0, 1));
+    const fx =  dirSign * (d0 * 0.5) - dirSign * ((d0 + d1) * 0.5) * smoothstep(clamp((u - 0.15) / 0.70, 0, 1));
+    posL = [lx, 0, offSlotZ];
+    posF = [fx, 0, dirSign * 0.04 * Math.sin(Math.PI * u)];
+    yawL = baseYawL + (edge.turn.L_deg * DEG) * smoothstep(clamp((u - 0.04) / 0.86, 0, 1));
+    const fTurnProgress = edge.pattern_type === 'inside_turn'
+      ? smoothstep(clamp((u - 0.18) / 0.72, 0, 1))
+      : smoothstep(clamp((u - 0.35) / 0.55, 0, 1));
+    yawF = baseYawF + (edge.turn.F_deg * DEG) * fTurnProgress;
+  } else {
+    const dist = d0 + (d1 - d0) * s;
+    // Slight closing-in on beat 6 for hair-comb / basic rock
+    const rock = edge.beats === '567' ? -0.06 * Math.sin(Math.PI * clamp((u - 0.22) / 0.52, 0, 1)) : 0.05 * Math.sin(Math.PI * clamp((u - 0.25) / 0.45, 0, 1));
+    posL = [-dirSign * (dist * 0.5 + rock), 0, 0];
+    posF = [ dirSign * (dist * 0.5 + rock * 0.5), 0, 0];
+    yawL = baseYawL + (edge.turn.L_deg * DEG) * smoothstep(clamp((u - 0.15) / 0.72, 0, 1));
+    yawF = baseYawF + (edge.turn.F_deg * DEG) * smoothstep(clamp((u - 0.18) / 0.68, 0, 1));
+  }
+
+  const L = dancerBasis(posL, yawL);
+  const F = dancerBasis(posF, yawF);
+
+  // 2. Compute start-pose and end-pose hand targets in CURRENT dancer frames
+  const tStart = computeNodeTargets(edge.from, L, F);
+  const tEnd   = computeNodeTargets(edge.to,   L, F);
+
+  // Default smooth hand interpolation
+  const hands = {};
+  for (const k of ['L.L', 'L.R', 'F.L', 'F.R']) {
+    hands[k] = V.lerp(tStart.hands[k], tEnd.hands[k], s);
+  }
+  let activeHolds = s < 0.5 ? tStart.activeHolds : tEnd.activeHolds;
+  let contacts = s < 0.5 ? tStart.contacts : tEnd.contacts;
+
+  // 3. Semantic Mid-Motion Arcs (Pattern Compiler)
+  const pt = edge.pattern_type;
+  if (pt === 'follower_right_turn') {
+    // R-R arcs high overhead in CW halo; L-L stays waist-low and wraps to F.R_waist_back
+    const haloLift = Math.sin(Math.PI * smoothstep(clamp((u - 0.05) / 0.85, 0, 1)));
+    const fHead = localToWorld(F, 0.02, 1.88, 0);
+    const rrBase = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s);
+    const rrPos = V.lerp(rrBase, fHead, haloLift * 0.92);
+    hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+    // L-L continuously connected from low front -> behind F's right waist
+    const llPos = V.lerp(tStart.hands['L.L'], localToWorld(F, -0.14, 1.04, 0.15), smoothstep(clamp((u - 0.18) / 0.65, 0, 1)));
+    hands['L.L'] = llPos; hands['F.L'] = llPos;
+    activeHolds = [
+      { pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' },
+      { pair: ['L.L', 'F.L'], pos: llPos, place: 'F.R_waist_back', grip: 'L_under_F' },
+    ];
+    contacts = [];
+  } else if (pt === 'follower_hair_comb') {
+    // L-L remains locked in Hammerlock throughout!
+    const llPos = localToWorld(F, -0.14, 1.04, 0.15);
+    hands['L.L'] = llPos; hands['F.L'] = llPos;
+    if (u < 0.58) {
+      // Lift R-R up & over F's head
+      const p = smoothstep(u / 0.58);
+      const overHead = localToWorld(F, -0.02, 1.86, 0.08);
+      const rrPos = V.lerp(tStart.hands['L.R'], overHead, p);
+      hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+      activeHolds = [
+        { pair: ['L.L', 'F.L'], pos: llPos, place: 'F.R_waist_back', grip: 'L_under_F' },
+        { pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' },
+      ];
+      contacts = [];
+    } else {
+      // Release hair-comb! F.R brushes neck_back -> free_mid; L.R lands on F.L_shoulder_front
+      const p = smoothstep((u - 0.58) / 0.42);
+      const overHead = localToWorld(F, -0.02, 1.86, 0.08);
+      const neck = localToWorld(F, -0.11, 1.49, 0.05);
+      hands['F.R'] = p < 0.5 ? V.lerp(overHead, neck, p * 2) : V.lerp(neck, tEnd.hands['F.R'], (p - 0.5) * 2);
+      hands['L.R'] = V.lerp(overHead, tEnd.hands['L.R'], p);
+      activeHolds = [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'F.R_waist_back', grip: 'L_under_F' }];
+      contacts = p > 0.65 ? [{ hand: 'L.R', target: 'F.L_shoulder_front', pos: hands['L.R'] }] : [];
+    }
+  } else if (pt === 'inside_turn') {
+    // L-L stays CONTINUOUSLY connected from Hammerlock behind F's waist, unwinding to low front!
+    const unwrapP = smoothstep(clamp((u - 0.25) / 0.65, 0, 1));
+    const hammerPt = localToWorld(F, -0.14, 1.04, 0.15);
+    const lowEnd = tEnd.hands['L.L'];
+    const llPos = V.lerp(hammerPt, lowEnd, unwrapP);
+    hands['L.L'] = llPos; hands['F.L'] = llPos;
+    // L.R leads F's shoulder until u=0.45 then releases smoothly
+    if (u < 0.48) {
+      hands['L.R'] = localToWorld(F, 0.11, 1.37, -0.19);
+      contacts = [{ hand: 'L.R', target: 'F.L_shoulder_front', pos: hands['L.R'] }];
+    } else {
+      const rp = smoothstep((u - 0.48) / 0.52);
+      hands['L.R'] = V.lerp(localToWorld(F, 0.11, 1.37, -0.19), tEnd.hands['L.R'], rp);
+      contacts = [];
+    }
+    hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], s);
+    activeHolds = [{ pair: ['L.L', 'F.L'], pos: llPos, place: unwrapP < 0.5 ? 'F.R_waist_back' : 'between_low', grip: 'L_under_F' }];
+  } else if (pt === 'leader_hair_comb') {
+    // L-L arcs up over Leader's OWN head (0..0.55) then releases while L.R places on F.L_upper_back
+    const lHead = localToWorld(L, 0.02, 1.88, -0.05);
+    if (u < 0.55) {
+      const p = smoothstep(u / 0.55);
+      const llPos = V.lerp(tStart.hands['L.L'], lHead, p);
+      hands['L.L'] = llPos; hands['F.L'] = llPos;
+      hands['L.R'] = V.lerp(tStart.hands['L.R'], localToWorld(F, -0.13, 1.30, -0.11), smoothstep(clamp((u - 0.2) / 0.45, 0, 1)));
+      hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], p * 0.4);
+      activeHolds = [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'L.head_above', grip: 'L_under_F' }];
+      contacts = u > 0.4 ? [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }] : [];
+    } else {
+      // Comb behind L head & drop into Closed Position (end_transition!)
+      const p = smoothstep((u - 0.55) / 0.45);
+      const lNeck = localToWorld(L, -0.10, 1.50, -0.16);
+      hands['L.L'] = p < 0.45 ? V.lerp(lHead, lNeck, p / 0.45) : V.lerp(lNeck, tEnd.hands['L.L'], (p - 0.45) / 0.55);
+      hands['F.L'] = V.lerp(lHead, tEnd.hands['F.L'], p);
+      hands['L.R'] = tEnd.hands['L.R'];
+      hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], 0.4 + 0.6 * p);
+      activeHolds = p > 0.78 ? [{ pair: ['L.L', 'F.R'], pos: tEnd.hands['L.L'], place: 'between_mid', grip: 'L_under_F' }] : [];
+      contacts = [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
+    }
+  } else if (pt === 'hand_switch') {
+    // Beat 5 (0..0.45): L.R catches F.R; Beat 6 (0.45..0.85): L.L catches F.L underneath
+    const p1 = smoothstep(clamp(u / 0.45, 0, 1));
+    const p2 = smoothstep(clamp((u - 0.35) / 0.50, 0, 1));
+    hands['L.R'] = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], p1);
+    hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], p1);
+    hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], p2);
+    hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], p2);
+    activeHolds = [];
+    if (p1 > 0.75) activeHolds.push({ pair: ['L.R', 'F.R'], pos: hands['L.R'], place: 'between_mid', grip: 'handshake' });
+    if (p2 > 0.75) activeHolds.push({ pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'between_low', grip: 'L_under_F' });
+    contacts = [];
+  } else if (pt === 'cbl') {
+    // Keep L.L-F.R connected throughout; L.R leads F upper back until u=0.65 then opens
+    const lrPt = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
+    hands['L.L'] = lrPt; hands['F.R'] = lrPt;
+    if (u < 0.62) {
+      hands['L.R'] = localToWorld(F, -0.13, 1.30, -0.11);
+      hands['F.L'] = localToWorld(L, -0.11, 1.37, 0.19);
+      contacts = [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
+    } else {
+      const rp = smoothstep((u - 0.62) / 0.38);
+      hands['L.R'] = V.lerp(localToWorld(F, -0.13, 1.30, -0.11), tEnd.hands['L.R'], rp);
+      hands['F.L'] = V.lerp(localToWorld(L, -0.11, 1.37, 0.19), tEnd.hands['F.L'], rp);
+      contacts = [];
+    }
+    activeHolds = [{ pair: ['L.L', 'F.R'], pos: lrPt, place: 'between_mid', grip: 'L_under_F' }];
+  }
+
+  const feetL = computeFeetForStep(L, 'L', edge.beats, u, edge.slot_swap);
+  const feetF = computeFeetForStep(F, 'F', edge.beats, u, edge.slot_swap);
+  return { L, F, hands, activeHolds, contacts, feetL, feetF, beats: edge.beats };
+}
+
+// ============================================================
+// 3. CUSTOM 3D PERSPECTIVE RENDERER (ZERO EXTERNAL LIBS)
+// ============================================================
+const cam = { yaw: 0.72, pitch: 0.42, dist: 3.55, target: [0, 1.02, 0] };
+const stageCanvas = document.getElementById('stage3d');
+const ctx = stageCanvas.getContext('2d');
+
+function setCamPreset(name) {
+  if (name === 'iso')    { cam.yaw = 0.72; cam.pitch = 0.42; cam.dist = 3.55; }
+  if (name === 'top')    { cam.yaw = 0.0;  cam.pitch = 1.42; cam.dist = 3.70; }
+  if (name === 'front')  { cam.yaw = 0.0;  cam.pitch = 0.16; cam.dist = 3.45; }
+  if (name === 'leader') { cam.yaw = -1.42; cam.pitch = 0.34; cam.dist = 3.20; }
+  render3D();
+}
+
+function project3D(p, w, h) {
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const eye = [
+    cam.target[0] + cam.dist * cp * sy,
+    cam.target[1] + cam.dist * sp,
+    cam.target[2] + cam.dist * cp * cy,
+  ];
+  const fwd = V.norm(V.sub(cam.target, eye));
+  const right = V.norm(V.cross(fwd, [0, 1, 0]));
+  const up = V.cross(right, fwd);
+  const rel = V.sub(p, eye);
+  const z = V.dot(rel, fwd);
+  if (z < 0.1) return null;
+  const f = Math.min(w, h) * 1.18;
+  return {
+    x: w * 0.5 + (V.dot(rel, right) / z) * f,
+    y: h * 0.52 - (V.dot(rel, up) / z) * f,
+    z,
+    scale: f / z,
+  };
+}
+
+function buildDancerGeometry(basis, role, hands, feet, colorMain, colorDark, colorShoeL, colorShoeR) {
+  const pelvis = localToWorld(basis, 0, 0.94, 0);
+  const chest  = localToWorld(basis, 0, 1.36, 0);
+  const neck   = localToWorld(basis, 0, 1.47, 0);
+  const head   = localToWorld(basis, 0, 1.62, 0);
+  const nose   = localToWorld(basis, 0.12, 1.62, 0);
+  const shL    = localToWorld(basis, 0, 1.37, -0.19);
+  const shR    = localToWorld(basis, 0, 1.37,  0.19);
+  const hipL   = localToWorld(basis, 0, 0.92, -0.11);
+  const hipR   = localToWorld(basis, 0, 0.92,  0.11);
+
+  // Arms IK with smart behind-back pole detection (critical for Hammerlock!)
+  const wL = hands[role + '.L'];
+  const wR = hands[role + '.R'];
+  const relL = V.dot(V.sub(wL, chest), basis.fwd);
+  const relR = V.dot(V.sub(wR, chest), basis.fwd);
+
+  const poleArmL = relL < -0.02
+    ? V.add(V.mul(basis.fwd, -0.9), V.add([0, -0.4, 0], V.mul(basis.right, -0.35)))
+    : V.add(V.mul(basis.fwd, -0.25), V.add([0, -0.75, 0], V.mul(basis.right, -0.6)));
+  const poleArmR = relR < -0.02
+    ? V.add(V.mul(basis.fwd, -0.9), V.add([0, -0.4, 0], V.mul(basis.right,  0.35)))
+    : V.add(V.mul(basis.fwd, -0.25), V.add([0, -0.75, 0], V.mul(basis.right,  0.6)));
+
+  const armL = solve2BoneIK(shL, wL, 0.30, 0.29, poleArmL);
+  const armR = solve2BoneIK(shR, wR, 0.30, 0.29, poleArmR);
+
+  // Legs IK
+  const poleKnee = V.add(basis.fwd, [0, 0.15, 0]);
+  const legL = solve2BoneIK(hipL, feet.L, 0.47, 0.47, poleKnee);
+  const legR = solve2BoneIK(hipR, feet.R, 0.47, 0.47, poleKnee);
+
+  const prims = [];
+  const seg = (a, b, r, col) => prims.push({ type: 'seg', a, b, r, col, z: 0 });
+  const sph = (p, r, col, label) => prims.push({ type: 'sph', p, r, col, label, z: 0 });
+
+  // Torso & shoulders & hips
+  seg(pelvis, chest, 0.105, colorMain);
+  seg(shL, shR, 0.055, colorMain);
+  seg(hipL, hipR, 0.055, colorDark);
+  seg(chest, neck, 0.042, colorMain);
+  sph(head, 0.115, colorMain, role);
+  sph(nose, 0.032, '#f8fafc');
+
+  // Arms
+  seg(shL, armL.mid, 0.036, colorMain);
+  seg(armL.mid, armL.end, 0.031, colorMain);
+  sph(armL.mid, 0.036, colorDark);
+  sph(armL.end, 0.038, colorMain);
+
+  seg(shR, armR.mid, 0.036, colorMain);
+  seg(armR.mid, armR.end, 0.031, colorMain);
+  sph(armR.mid, 0.036, colorDark);
+  sph(armR.end, 0.038, colorMain);
+
+  // Legs
+  seg(hipL, legL.mid, 0.046, colorDark);
+  seg(legL.mid, legL.end, 0.038, colorDark);
+  sph(legL.mid, 0.044, colorDark);
+  seg(legL.end, V.add(legL.end, V.mul(basis.fwd, 0.11)), 0.036, colorShoeL);
+
+  seg(hipR, legR.mid, 0.046, colorDark);
+  seg(legR.mid, legR.end, 0.038, colorDark);
+  sph(legR.mid, 0.044, colorDark);
+  seg(legR.end, V.add(legR.end, V.mul(basis.fwd, 0.11)), 0.036, colorShoeR);
+
+  return prims;
+}
+
+function getThemeColors() {
+  const cs = getComputedStyle(document.documentElement);
+  const isLight = document.documentElement.classList.contains('light');
+  return {
+    isLight,
+    bg: cs.getPropertyValue('--background').trim() || (isLight ? '#f8fafc' : '#0f172a'),
+    card: cs.getPropertyValue('--card').trim() || (isLight ? '#ffffff' : '#1e293b'),
+    border: cs.getPropertyValue('--border').trim() || (isLight ? '#cbd5e1' : '#334155'),
+    fg: cs.getPropertyValue('--foreground').trim() || (isLight ? '#0f172a' : '#f1f5f9'),
+    muted: cs.getPropertyValue('--muted-foreground').trim() || '#94a3b8',
+    primary: cs.getPropertyValue('--primary').trim() || '#3b82f6',
+    warning: cs.getPropertyValue('--warning').trim() || '#f59e0b',
+    chart1: cs.getPropertyValue('--chart-1').trim() || '#10b981',
+    chart2: cs.getPropertyValue('--chart-2').trim() || '#6366f1',
+  };
+}
+
+function render3D() {
+  const rect = stageCanvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(100, rect.width);
+  const h = Math.max(100, rect.height);
+  if (stageCanvas.width !== Math.round(w * dpr) || stageCanvas.height !== Math.round(h * dpr)) {
+    stageCanvas.width = Math.round(w * dpr);
+    stageCanvas.height = Math.round(h * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const tc = getThemeColors();
+  ctx.fillStyle = tc.bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // 1. Draw floor grid + Slot Axis
+  ctx.lineWidth = 1;
+  for (let i = -3; i <= 3; i++) {
+    const a1 = project3D([i * 0.5, 0, -1.5], w, h);
+    const b1 = project3D([i * 0.5, 0,  1.5], w, h);
+    if (a1 && b1) {
+      ctx.strokeStyle = tc.isLight ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.08)';
+      ctx.beginPath(); ctx.moveTo(a1.x, a1.y); ctx.lineTo(b1.x, b1.y); ctx.stroke();
+    }
+    const a2 = project3D([-1.5, 0, i * 0.5], w, h);
+    const b2 = project3D([ 1.5, 0, i * 0.5], w, h);
+    if (a2 && b2) {
+      ctx.strokeStyle = i === 0 ? (tc.isLight ? 'rgba(59,130,246,0.45)' : 'rgba(96,165,250,0.45)')
+                                : (tc.isLight ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.08)');
+      ctx.lineWidth = i === 0 ? 2 : 1;
+      ctx.beginPath(); ctx.moveTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y); ctx.stroke();
+    }
+  }
+  const slotA = project3D([-1.35, 0, 0], w, h);
+  const slotB = project3D([ 1.35, 0, 0], w, h);
+  ctx.font = '11px ui-monospace, monospace';
+  ctx.fillStyle = tc.muted;
+  if (slotA) ctx.fillText('Slot A', slotA.x - 18, slotA.y + 14);
+  if (slotB) ctx.fillText('Slot B', slotB.x - 18, slotB.y + 14);
+
+  // 2. Evaluate scene
+  const sc = evaluateScene3D(state.u3d);
+
+  // Soft shadows under dancers
+  for (const d of [sc.L, sc.F]) {
+    const sh = project3D([d.pos[0], 0.005, d.pos[2]], w, h);
+    if (sh) {
+      ctx.save();
+      ctx.fillStyle = tc.isLight ? 'rgba(15,23,42,0.14)' : 'rgba(0,0,0,0.38)';
+      ctx.beginPath();
+      ctx.ellipse(sh.x, sh.y, 0.24 * sh.scale, 0.11 * sh.scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // 3. Collect depth-sorted primitives
+  const prims = [
+    ...buildDancerGeometry(sc.L, 'L', sc.hands, sc.feetL, '#10b981', '#047857', '#34d399', '#065f46'),
+    ...buildDancerGeometry(sc.F, 'F', sc.hands, sc.feetF, '#f43f5e', '#be123c', '#fda4af', '#9f1239'),
+  ];
+
+  // Glowing hold points & body contacts
+  for (const h of sc.activeHolds) {
+    prims.push({ type: 'hold', p: h.pos, r: 0.058, col: '#f59e0b', tag: h.pair.join('↔'), z: 0 });
+  }
+  for (const c of sc.contacts) {
+    prims.push({ type: 'contact', p: c.pos, r: 0.048, col: '#38bdf8', z: 0 });
+  }
+
+  // Project and depth-sort (painter's algorithm: far -> near)
+  const drawList = [];
+  for (const pr of prims) {
+    if (pr.type === 'seg') {
+      const pa = project3D(pr.a, w, h);
+      const pb = project3D(pr.b, w, h);
+      if (!pa || !pb) continue;
+      drawList.push({ ...pr, pa, pb, z: (pa.z + pb.z) * 0.5 });
+    } else {
+      const pp = project3D(pr.p, w, h);
+      if (!pp) continue;
+      drawList.push({ ...pr, pp, z: pp.z - (pr.type === 'hold' ? 0.05 : 0) });
+    }
+  }
+  drawList.sort((a, b) => b.z - a.z);
+
+  for (const item of drawList) {
+    if (item.type === 'seg') {
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = item.col;
+      ctx.lineWidth = Math.max(2, item.r * 2 * ((item.pa.scale + item.pb.scale) * 0.5));
+      ctx.beginPath();
+      ctx.moveTo(item.pa.x, item.pa.y);
+      ctx.lineTo(item.pb.x, item.pb.y);
+      ctx.stroke();
+    } else if (item.type === 'sph') {
+      const rad = Math.max(2, item.r * item.pp.scale);
+      ctx.fillStyle = item.col;
+      ctx.beginPath();
+      ctx.arc(item.pp.x, item.pp.y, rad, 0, Math.PI * 2);
+      ctx.fill();
+      if (item.label) {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold ${Math.max(10, Math.round(rad * 1.15))}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(item.label, item.pp.x, item.pp.y + 0.5);
+      }
+    } else if (item.type === 'hold') {
+      const rad = Math.max(4, item.r * item.pp.scale);
+      ctx.save();
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.28)';
+      ctx.beginPath(); ctx.arc(item.pp.x, item.pp.y, rad * 1.75, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath(); ctx.arc(item.pp.x, item.pp.y, rad * 0.85, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    } else if (item.type === 'contact') {
+      const rad = Math.max(3, item.r * item.pp.scale);
+      ctx.save();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(item.pp.x, item.pp.y, rad * 1.35, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  updateBeatOverlay(sc.beats);
+}
+
+function updateBeatOverlay(beats) {
+  const wrap = document.getElementById('beat-pills');
+  const cap = document.getElementById('stage-caption');
+  if (!beats) {
+    const nid = state.selectedType === 'node' ? state.selectedId : null;
+    const node = nid ? GRAPH_DATA.nodes[nid] : null;
+    wrap.innerHTML = `<span class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-xs font-mono">靜態節點姿態</span>`;
+    cap.textContent = node ? node.name : '';
+    return;
+  }
+  const labels = beats === '123' ? ['1', '2', '3', '(4)'] : ['5', '6', '7', '(8)'];
+  const activeIdx = state.u3d < 0.28 ? 0 : (state.u3d < 0.58 ? 1 : (state.u3d < 0.86 ? 2 : 3));
+  wrap.innerHTML = labels.map((lb, idx) => {
+    const on = idx === activeIdx;
+    return `<span class="px-2 py-0.5 rounded font-mono text-xs border ${on ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold' : 'bg-[var(--card)]/90 text-[var(--muted-foreground)] border-[var(--border)]'}">${lb}</span>`;
+  }).join('');
+  const edge = GRAPH_DATA.edges[state.edge3dId];
+  cap.textContent = edge ? edge.name : '';
+}
+
+// Orbit drag & zoom on 3D stage
+let drag3d = null;
+stageCanvas.addEventListener('pointerdown', (e) => {
+  stageCanvas.setPointerCapture(e.pointerId);
+  drag3d = { x: e.clientX, y: e.clientY, yaw: cam.yaw, pitch: cam.pitch };
+});
+stageCanvas.addEventListener('pointermove', (e) => {
+  if (!drag3d) return;
+  cam.yaw = drag3d.yaw - (e.clientX - drag3d.x) * 0.008;
+  cam.pitch = clamp(drag3d.pitch + (e.clientY - drag3d.y) * 0.007, 0.08, 1.48);
+  render3D();
+});
+stageCanvas.addEventListener('pointerup', () => { drag3d = null; });
+stageCanvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  cam.dist = clamp(cam.dist + e.deltaY * 0.0025, 2.0, 6.2);
+  render3D();
+}, { passive: false });
+
+// Animation loop
+let lastTs = 0;
+function animLoop(ts) {
+  if (!lastTs) lastTs = ts;
+  const dt = Math.min(0.05, (ts - lastTs) / 1000);
+  lastTs = ts;
+
+  if (state.playing3d && state.edge3dId) {
+    // 1 half-bar (4 beats at ~150 BPM) ≈ 1.6s at 1.0x
+    state.u3d += (dt * state.speed3d) / 1.65;
+    if (state.u3d >= 1.0) {
+      if (state.comboPlaying && state.activeComboId) {
+        const steps = GRAPH_DATA.combos[state.activeComboId].steps;
+        const curEdge = GRAPH_DATA.edges[state.edge3dId];
+        if (curEdge.slot_swap) state.slotFlipped = !state.slotFlipped;
+        if (state.comboStepIdx + 1 < steps.length) {
+          state.comboStepIdx += 1;
+          state.u3d = 0;
+          loadComboStep(state.comboStepIdx, true);
+        } else if (state.loop3d) {
+          state.comboStepIdx = 0;
+          state.slotFlipped = false;
+          state.u3d = 0;
+          loadComboStep(0, true);
+        } else {
+          state.u3d = 1;
+          state.playing3d = false;
+          state.comboPlaying = false;
+          syncPlayBtn();
+        }
+      } else if (state.loop3d) {
+        state.u3d = 0;
+      } else {
+        state.u3d = 1;
+        state.playing3d = false;
+        syncPlayBtn();
+      }
+    }
+    document.getElementById('scrub-3d').value = String(Math.round(state.u3d * 100));
+    render3D();
+  }
+  requestAnimationFrame(animLoop);
+}
+
+function syncPlayBtn() {
+  document.getElementById('btn-3d-play').textContent = state.playing3d ? '⏸ 暫停' : '▶ 播放';
+  document.getElementById('btn-play-combo').textContent = state.comboPlaying ? '⏹ 停止 Combo' : '▶ 播放整支 Combo';
+}
+
+// ============================================================
+// 4. INTERACTIVE SVG STATE GRAPH
+// ============================================================
+const svg = document.getElementById('graph-svg');
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs = {}, text = null) {
+  const n = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+  if (text !== null) n.textContent = text;
+  return n;
+}
+
+function textWidthPx(str) {
+  let w = 0;
+  for (const ch of str) w += ch.charCodeAt(0) > 127 ? 12.2 : 7.0;
+  return w;
+}
+
+function rectEdgePoint(cx, cy, dx, dy, hw, hh) {
+  const ax = Math.abs(dx) || 1e-6, ay = Math.abs(dy) || 1e-6;
+  const t = Math.min(hw / ax, hh / ay);
+  return { x: cx + dx * t, y: cy + dy * t };
+}
+
+function initGraphLayout() {
+  const ids = Object.keys(GRAPH_DATA.nodes);
+  const presets = {
+    closed_pre1:                   { x: 120, y: 120 },
+    open_LR_pre5:                  { x: 480, y: 120 },
+    open_LR_pre1:                  { x: 840, y: 120 },
+    open_crossed_R_over_L_pre1:    { x: 750, y: 330 },
+    hammerlock_FL_RR_high_pre5:    { x: 640, y: 540 },
+    hammerlock_FL_R_Lshoulder_pre1:{ x: 240, y: 540 },
+    open_LL_pre5:                  { x: 110, y: 330 },
+  };
+  let extraIdx = 0;
+  for (const nid of ids) {
+    if (presets[nid]) {
+      state.nodePos[nid] = { ...presets[nid] };
+    } else {
+      const ang = (extraIdx++ / Math.max(1, ids.length)) * Math.PI * 2;
+      state.nodePos[nid] = { x: 480 + Math.cos(ang) * 340, y: 330 + Math.sin(ang) * 240 };
+    }
+  }
+  fitGraphView();
+}
+
+function fitGraphView() {
+  const rect = document.getElementById('graph-wrap').getBoundingClientRect();
+  const xs = Object.values(state.nodePos).map(p => p.x);
+  const ys = Object.values(state.nodePos).map(p => p.y);
+  const minX = Math.min(...xs) - 130, maxX = Math.max(...xs) + 130;
+  const minY = Math.min(...ys) - 90,  maxY = Math.max(...ys) + 90;
+  const gw = Math.max(200, maxX - minX);
+  const gh = Math.max(200, maxY - minY);
+  const scale = Math.min((rect.width || 760) / gw, (rect.height || 560) / gh, 1.15);
+  state.view.scale = clamp(scale, 0.42, 1.45);
+  state.view.x = ((rect.width || 760) - gw * state.view.scale) * 0.5 - minX * state.view.scale;
+  state.view.y = ((rect.height || 560) - gh * state.view.scale) * 0.5 - minY * state.view.scale;
+}
+
+function renderGraph() {
+  const tc = getThemeColors();
+  svg.innerHTML = '';
+
+  const defs = el('defs');
+  const makeMarker = (id, color) => {
+    const m = el('marker', { id, viewBox: '0 0 10 10', refX: 8.5, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' });
+    m.appendChild(el('path', { d: 'M 0 1 L 10 5 L 0 9 z', fill: color }));
+    return m;
+  };
+  defs.appendChild(makeMarker('arr-norm', tc.muted));
+  defs.appendChild(makeMarker('arr-cold', tc.warning));
+  defs.appendChild(makeMarker('arr-active', tc.primary));
+  svg.appendChild(defs);
+
+  const root = el('g', { id: 'graph-root', transform: `translate(${state.view.x},${state.view.y}) scale(${state.view.scale})` });
+  const edgePathsLayer = el('g');
+  const nodesLayer = el('g');
+  const edgeLabelsLayer = el('g');
+  root.appendChild(edgePathsLayer);
+  root.appendChild(nodesLayer);
+  root.appendChild(edgeLabelsLayer);
+  svg.appendChild(root);
+
+  const comboEdgeSet = new Set();
+  let activeComboEdge = null;
+  if (state.activeComboId && GRAPH_DATA.combos[state.activeComboId]) {
+    const steps = GRAPH_DATA.combos[state.activeComboId].steps;
+    steps.forEach(st => comboEdgeSet.add(st.edge));
+    if (state.comboStepIdx >= 0 && steps[state.comboStepIdx]) {
+      activeComboEdge = steps[state.comboStepIdx].edge;
+    }
+  }
+
+  const pairGroups = {};
+  for (const [eid, e] of Object.entries(GRAPH_DATA.edges)) {
+    const key = [e.from, e.to].sort().join('|');
+    (pairGroups[key] ||= []).push(eid);
+  }
+
+  const outCount = {};
+  for (const e of Object.values(GRAPH_DATA.edges)) {
+    outCount[e.from] = (outCount[e.from] || 0) + 1;
+  }
+
+  const NODE_HW = 92, NODE_HH = 32;
+
+  // 1. Draw Edges (paths underneath, pill labels on top layer)
+  for (const [eid, e] of Object.entries(GRAPH_DATA.edges)) {
+    const p1 = state.nodePos[e.from];
+    const p2 = state.nodePos[e.to];
+    if (!p1 || !p2) continue;
+
+    const dx = p2.x - p1.x, dy = p2.y - p1.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const nx = -dy / dist, ny = dx / dist;
+
+    const group = pairGroups[[e.from, e.to].sort().join('|')];
+    const gIdx = group.indexOf(eid);
+    const curveBase = group.length > 1 ? (gIdx - (group.length - 1) / 2) * 64 : 26;
+
+    const startPt = rectEdgePoint(p1.x, p1.y, dx, dy, NODE_HW + 2, NODE_HH + 2);
+    const endPt   = rectEdgePoint(p2.x, p2.y, -dx, -dy, NODE_HW + 6, NODE_HH + 6);
+    const cx = (startPt.x + endPt.x) * 0.5 + nx * curveBase;
+    const cy = (startPt.y + endPt.y) * 0.5 + ny * curveBase;
+    const pathD = `M ${startPt.x} ${startPt.y} Q ${cx} ${cy} ${endPt.x} ${endPt.y}`;
+
+    const cold = isColdEdge(eid);
+    const isSelected = (state.selectedType === 'edge' && state.selectedId === eid) || activeComboEdge === eid;
+    const isFromSelectedNode = state.selectedType === 'node' && e.from === state.selectedId;
+    const matchesPattern = !state.patternFilter || e.pattern_type === state.patternFilter;
+
+    let opacity = 0.90;
+    if (!matchesPattern) opacity = 0.14;
+    else if (state.coldMode && !cold && !isSelected) opacity = 0.18;
+    else if (state.activeComboId && !comboEdgeSet.has(eid) && !isSelected) opacity = 0.22;
+
+    const stroke = isSelected ? tc.primary : (cold ? tc.warning : tc.muted);
+    const marker = isSelected ? 'url(#arr-active)' : (cold ? 'url(#arr-cold)' : 'url(#arr-norm)');
+    const strokeWidth = isSelected ? 3.5 : (isFromSelectedNode ? 2.8 : (cold ? 2.4 : Math.min(4, 1.8 + (e.usage_count || 1) * 0.6)));
+
+    const eg = el('g', { class: 'edge-hit', opacity });
+    eg.appendChild(el('path', { d: pathD, fill: 'none', stroke: 'transparent', 'stroke-width': 18 }));
+    eg.appendChild(el('path', {
+      d: pathD, fill: 'none', stroke, 'stroke-width': strokeWidth,
+      'marker-end': marker,
+      class: (cold && !isSelected) ? 'edge-cold' : '',
+    }));
+    eg.addEventListener('click', (ev) => { ev.stopPropagation(); selectEdge(eid, true); });
+    edgePathsLayer.appendChild(eg);
+
+    // Midpoint pill label on top layer
+    const mx = 0.25 * startPt.x + 0.5 * cx + 0.25 * endPt.x;
+    const my = 0.25 * startPt.y + 0.5 * cy + 0.25 * endPt.y;
+    const shortName = e.name.split('（')[0].replace(/→.*/, '').trim();
+    const badgeTxt = `${e.beats} · ${shortName} (${e.usage_count || 0}x)`;
+    const bw = Math.max(84, textWidthPx(badgeTxt) + 20);
+
+    const lg = el('g', { class: 'edge-hit', opacity });
+    lg.appendChild(el('rect', {
+      x: mx - bw / 2, y: my - 12, width: bw, height: 24, rx: 12,
+      fill: tc.card, stroke: isSelected ? tc.primary : (cold ? tc.warning : tc.border),
+      'stroke-width': isSelected ? 1.8 : 1.1,
+    }));
+    lg.appendChild(el('text', {
+      x: mx, y: my + 4, 'text-anchor': 'middle', 'font-size': 12,
+      fill: isSelected ? tc.primary : (cold ? tc.warning : tc.fg),
+      'font-weight': isSelected ? '700' : '500',
+    }, badgeTxt));
+    lg.addEventListener('click', (ev) => { ev.stopPropagation(); selectEdge(eid, true); });
+    edgeLabelsLayer.appendChild(lg);
+  }
+
+  // 2. Draw Nodes
+  for (const [nid, node] of Object.entries(GRAPH_DATA.nodes)) {
+    const p = state.nodePos[nid];
+    const isPre1 = node.phase === 'pre_1';
+    const isSel = state.selectedType === 'node' && state.selectedId === nid;
+    const isEdgeEnd = state.selectedType === 'edge' && state.selectedId &&
+      (GRAPH_DATA.edges[state.selectedId].from === nid || GRAPH_DATA.edges[state.selectedId].to === nid);
+    const branches = outCount[nid] || 0;
+    const accent = isPre1 ? tc.chart1 : tc.chart2;
+
+    const ng = el('g', { class: 'node-group', transform: `translate(${p.x},${p.y})` });
+
+    if (branches >= 2 || isSel) {
+      ng.appendChild(el('rect', {
+        x: -(NODE_HW + 6), y: -(NODE_HH + 6), width: (NODE_HW + 6) * 2, height: (NODE_HH + 6) * 2, rx: 16,
+        fill: 'none', stroke: isSel ? tc.primary : accent,
+        'stroke-width': isSel ? 2.5 : 1.5, 'stroke-dasharray': isSel ? '' : '4 3', opacity: isSel ? 0.95 : 0.65,
+      }));
+    }
+
+    ng.appendChild(el('rect', {
+      x: -NODE_HW, y: -NODE_HH, width: NODE_HW * 2, height: NODE_HH * 2, rx: 12,
+      fill: tc.card,
+      stroke: isSel ? tc.primary : (isEdgeEnd ? tc.primary : accent),
+      'stroke-width': isSel ? 2.6 : 1.8,
+    }));
+
+    ng.appendChild(el('rect', { x: -NODE_HW, y: -NODE_HH, width: 7, height: NODE_HH * 2, rx: 3, fill: accent }));
+
+    // Smart 2-line title so compound Hammerlock states are instantly distinct
+    const cleanTitle = node.name.replace(/\s*\(pre_[15]\)/, '').trim();
+    let line1 = cleanTitle, line2 = '';
+    if (cleanTitle.includes('+')) {
+      const parts = cleanTitle.split('+').map(s => s.trim());
+      line1 = parts[0].replace('左手在 F 右腰 ', 'L右腰 ');
+      line2 = '+ ' + parts[1];
+    } else if (textWidthPx(cleanTitle) > 158) {
+      let cut = 0, acc = 0;
+      for (const ch of cleanTitle) {
+        const cw = ch.charCodeAt(0) > 127 ? 12.2 : 7.0;
+        if (acc + cw > 152) break;
+        acc += cw; cut++;
+      }
+      line1 = cleanTitle.slice(0, cut).trim();
+      line2 = cleanTitle.slice(cut).trim();
+    }
+
+    if (line2) {
+      ng.appendChild(el('text', { x: -NODE_HW + 15, y: -11, 'font-size': 12, 'font-weight': '600', fill: tc.fg }, line1));
+      ng.appendChild(el('text', { x: -NODE_HW + 15, y: 5, 'font-size': 11.5, 'font-weight': '600', fill: tc.fg }, line2));
+    } else {
+      ng.appendChild(el('text', { x: -NODE_HW + 15, y: -5, 'font-size': 12.5, 'font-weight': '600', fill: tc.fg }, line1));
+    }
+
+    const holdCount = (node.hands.holds || []).length;
+    const sub = `${node.phase} · ${holdCount}組牽手${branches >= 2 ? ` · ${branches}出路` : ''}`;
+    ng.appendChild(el('text', {
+      x: -NODE_HW + 15, y: 22, 'font-size': 11, fill: tc.muted,
+    }, sub));
+
+    // Drag & Click handling
+    let moved = false;
+    ng.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      moved = false;
+      const startX = ev.clientX, startY = ev.clientY;
+      const origX = p.x, origY = p.y;
+      const onMove = (me) => {
+        const ddx = me.clientX - startX, ddy = me.clientY - startY;
+        if (Math.hypot(ddx, ddy) > 4) moved = true;
+        if (moved) {
+          p.x = origX + ddx / state.view.scale;
+          p.y = origY + ddy / state.view.scale;
+          renderGraph();
+        }
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        if (!moved) selectNode(nid);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+
+    nodesLayer.appendChild(ng);
+  }
+}
+
+// Pan & Zoom SVG background
+let panBg = null;
+svg.addEventListener('pointerdown', (e) => {
+  if (e.target !== svg) return;
+  panBg = { x: e.clientX, y: e.clientY, vx: state.view.x, vy: state.view.y };
+});
+window.addEventListener('pointermove', (e) => {
+  if (!panBg) return;
+  state.view.x = panBg.vx + (e.clientX - panBg.x);
+  state.view.y = panBg.vy + (e.clientY - panBg.y);
+  renderGraph();
+});
+window.addEventListener('pointerup', () => { panBg = null; });
+svg.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const rect = svg.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  const factor = e.deltaY < 0 ? 1.12 : 0.89;
+  const nextScale = clamp(state.view.scale * factor, 0.35, 2.2);
+  const ratio = nextScale / state.view.scale;
+  state.view.x = mx - (mx - state.view.x) * ratio;
+  state.view.y = my - (my - state.view.y) * ratio;
+  state.view.scale = nextScale;
+  renderGraph();
+}, { passive: false });
+
+// ============================================================
+// 5. INSPECTOR PANEL RENDERING
+// ============================================================
+function famButtonsHTML(edgeId) {
+  const cur = getFam(edgeId);
+  return `<div class="inline-flex items-center gap-1">` + FAM_LEVELS.map(lv => {
+    const active = cur === lv;
+    const m = FAM_META[lv];
+    return `<button data-fam-edge="${edgeId}" data-fam-lv="${lv}" class="fam-btn px-1.5 py-0.5 rounded border text-xs transition ${active ? m.cls + ' font-semibold' : 'border-[var(--border)] text-[var(--muted-foreground)] opacity-60 hover:opacity-100'}">${m.label}</button>`;
+  }).join('') + `</div>`;
+}
+
+function renderInspector() {
+  const box = document.getElementById('inspector');
+  if (state.selectedType === 'node' && state.selectedId) {
+    const nid = state.selectedId;
+    const node = GRAPH_DATA.nodes[nid];
+    const isPre1 = node.phase === 'pre_1';
+    const nextBeats = GRAPH_DATA.primitives.phases[node.phase].next_beats;
+    const outEdges = Object.entries(GRAPH_DATA.edges)
+      .filter(([, e]) => e.from === nid)
+      .sort((a, b) => coldScore(b[0]) - coldScore(a[0]));
+    const inEdges = Object.entries(GRAPH_DATA.edges).filter(([, e]) => e.to === nid);
+
+    box.innerHTML = `
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="flex flex-wrap items-center gap-1.5 mb-1">
+            <span class="px-2 py-0.5 rounded-full text-xs font-mono font-semibold" style="background:${isPre1 ? 'color-mix(in srgb, var(--chart-1) 18%, transparent)' : 'color-mix(in srgb, var(--chart-2) 18%, transparent)'}; color:${isPre1 ? 'var(--chart-1)' : 'var(--chart-2)'}">${node.phase} · 下一步 ${nextBeats}</span>
+            <span class="px-2 py-0.5 rounded-full text-xs border border-[var(--border)] text-[var(--muted-foreground)]">${node.rel.facing} / ${node.rel.distance}</span>
+            <span class="px-2 py-0.5 rounded-full text-xs border border-[var(--border)] text-[var(--muted-foreground)]">重心 L:${node.feet.L_weight} F:${node.feet.F_weight}</span>
+          </div>
+          <h2 class="text-base font-bold leading-snug">${node.name}</h2>
+          <div class="text-xs font-mono text-[var(--muted-foreground)]">${nid}</div>
+        </div>
+      </div>
+
+      <!-- 4-Hand Low-Level State -->
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-semibold">四手低階姿態</span>
+          <span class="text-[var(--muted-foreground)]">交叉：${CROSS_ZH[node.hands.crossing] || node.hands.crossing}</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5 text-xs">
+          ${['L.L','L.R','F.L','F.R'].map(k => {
+            const v = node.hands.slots[k];
+            const isL = k.startsWith('L.');
+            return `<div class="rounded border border-[var(--border)] bg-[var(--card)] px-2 py-1.5 flex items-center justify-between gap-1">
+              <span class="font-mono font-semibold" style="color:${isL ? '#10b981' : '#f43f5e'}">${k}</span>
+              <span class="text-right truncate" title="${v}">${ANCHOR_ZH[v] || v}</span>
+            </div>`;
+          }).join('')}
+        </div>
+        ${(node.hands.holds || []).length ? `
+          <div class="pt-1 border-t border-[var(--border)] space-y-1">
+            ${node.hands.holds.map(h => `
+              <div class="flex flex-wrap items-center justify-between gap-1 text-xs">
+                <span class="font-mono font-semibold text-amber-500">🤝 ${h.pair.join(' ↔ ')}</span>
+                <span>位置：<strong>${ANCHOR_ZH[h.place] || h.place}</strong> · 握法：${GRIP_ZH[h.grip] || h.grip}</span>
+              </div>
+            `).join('')}
+          </div>` : ''}
+      </div>
+
+      <!-- Outgoing Patterns (Cold / Unfamiliar First) -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-semibold">可接的 Pattern（${outEdges.length} 條 · 冷門／生疏優先）</span>
+        </div>
+        ${outEdges.length === 0 ? `<div class="text-xs text-[var(--muted-foreground)] p-2 rounded border border-dashed border-[var(--border)]">目前還沒有從這個節點出發的招式，匯入更多 Combo 後就會長出來！</div>` :
+          outEdges.map(([eid, e]) => {
+            const cold = isColdEdge(eid);
+            return `<div class="rounded-lg border ${cold ? 'border-amber-500/50' : 'border-[var(--border)]'} bg-[var(--background)] p-2.5 space-y-1.5">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-mono text-xs">${e.beats}</span>
+                  ${cold ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 text-xs font-medium">❄ 冷門</span>` : ''}
+                  <span class="font-semibold text-xs truncate">${e.name}</span>
+                </div>
+                <span class="text-xs font-mono text-[var(--muted-foreground)]">${e.usage_count || 0}x</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${e.description}</p>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                ${famButtonsHTML(eid)}
+                <div class="flex items-center gap-1.5">
+                  <button data-preview-edge="${eid}" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90">▶ 3D 試跳</button>
+                  <button data-goto-node="${e.to}" class="px-2 py-1 rounded border border-[var(--border)] text-xs hover:bg-[var(--card)]">前往終點 →</button>
+                </div>
+              </div>
+            </div>`;
+          }).join('')}
+      </div>
+
+      <!-- Incoming Patterns -->
+      <details class="text-xs">
+        <summary class="cursor-pointer text-[var(--muted-foreground)] font-medium py-1">可以走到這裡的招式（Incoming: ${inEdges.length}）</summary>
+        <div class="mt-1.5 space-y-1">
+          ${inEdges.map(([eid, e]) => `
+            <button data-preview-edge="${eid}" class="w-full text-left px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] flex items-center justify-between gap-2">
+              <span class="truncate">[${e.beats}] ${e.name}</span>
+              <span class="font-mono text-[var(--muted-foreground)] shrink-0">← ${e.from}</span>
+            </button>
+          `).join('')}
+        </div>
+      </details>
+    `;
+  } else if (state.selectedType === 'edge' && state.selectedId) {
+    const eid = state.selectedId;
+    const e = GRAPH_DATA.edges[eid];
+    const cold = isColdEdge(eid);
+    const fw = e.footwork ? GRAPH_DATA.primitives.footwork_presets[e.footwork] : null;
+    const rules = getEdgeSynthesisSummary(e);
+
+    // Find combo occurrences
+    const occurrences = [];
+    for (const [cid, c] of Object.entries(GRAPH_DATA.combos)) {
+      for (const st of c.steps) {
+        if (st.edge === eid) occurrences.push({ cid, combo: c, step: st });
+      }
+    }
+
+    box.innerHTML = `
+      <div class="space-y-1.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="px-2 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-mono text-xs font-semibold">拍點 ${e.beats}</span>
+            <span class="px-2 py-0.5 rounded-full border border-[var(--border)] text-xs">${e.pattern_type}</span>
+            ${cold ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 text-xs font-medium">❄ 冷門邊 (${e.usage_count || 0}x)</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 text-xs">常用 (${e.usage_count || 0}x)</span>`}
+          </div>
+          ${famButtonsHTML(eid)}
+        </div>
+        <h2 class="text-base font-bold leading-snug">${e.name}</h2>
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <button data-goto-node="${e.from}" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-mono">${e.from}</button>
+          <span>→</span>
+          <button data-goto-node="${e.to}" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-mono">${e.to}</button>
+        </div>
+      </div>
+
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs leading-relaxed">
+        <div class="font-semibold mb-1">動作過程敘述</div>
+        <p>${e.description}</p>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 text-xs">
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 text-center">
+          <div class="text-[var(--muted-foreground)]">換邊 (Slot)</div>
+          <div class="font-semibold mt-0.5">${e.slot_swap ? '是 (互換兩端)' : '否 (原地)'}</div>
+        </div>
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 text-center">
+          <div class="text-[var(--muted-foreground)]">Leader 旋轉</div>
+          <div class="font-mono font-semibold mt-0.5">${e.turn.L_deg}°</div>
+        </div>
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 text-center">
+          <div class="text-[var(--muted-foreground)]">Follower 旋轉</div>
+          <div class="font-mono font-semibold mt-0.5">${e.turn.F_deg > 0 ? '+' : ''}${e.turn.F_deg}°</div>
+        </div>
+      </div>
+
+      ${fw ? `
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs space-y-1">
+        <div class="font-semibold">腳步模板：<span class="font-mono">${e.footwork}</span></div>
+        <div class="font-mono text-[var(--muted-foreground)]">L: ${fw.L.join(' → ')}</div>
+        <div class="font-mono text-[var(--muted-foreground)]">F: ${fw.F.join(' → ')}</div>
+      </div>` : ''}
+
+      <details class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs" open>
+        <summary class="cursor-pointer font-semibold">⚙ 文字→3D 動作合成邏輯（本條 Edge 如何生成動畫）</summary>
+        <ul class="mt-1.5 space-y-1 list-disc pl-4 text-[var(--muted-foreground)]">
+          ${rules.map(r => `<li>${r}</li>`).join('')}
+        </ul>
+      </details>
+
+      ${occurrences.length ? `
+      <div class="space-y-1 text-xs">
+        <div class="font-semibold">出現在哪些影片</div>
+        ${occurrences.map(o => `
+          <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
+            <span>${o.combo.source_file} · Bar ${o.step.bar} (${o.step.beats}) · <span class="font-mono">${o.step.t[0]}s–${o.step.t[1]}s</span></span>
+            ${o.combo.drive_file_id ? `<a href="https://drive.google.com/file/d/${o.combo.drive_file_id}/view" target="_blank" rel="noopener" class="text-[var(--link)] underline shrink-0">開 Drive 影片 ↗</a>` : ''}
+          </div>
+        `).join('')}
+      </div>` : ''}
+    `;
+  }
+
+  // Bind inspector interactive buttons
+  box.querySelectorAll('[data-goto-node]').forEach(btn => {
+    btn.addEventListener('click', () => selectNode(btn.dataset.gotoNode));
+  });
+  box.querySelectorAll('[data-preview-edge]').forEach(btn => {
+    btn.addEventListener('click', () => selectEdge(btn.dataset.previewEdge, true));
+  });
+  box.querySelectorAll('.fam-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.familiarity[btn.dataset.famEdge] = btn.dataset.famLv;
+      saveFamiliarity(state.familiarity);
+      renderGraph();
+      renderInspector();
+    });
+  });
+}
+
+// ============================================================
+// 6. SELECTION, COMBO REPLAY & CONTROLS
+// ============================================================
+function selectNode(nid) {
+  state.selectedType = 'node';
+  state.selectedId = nid;
+  state.mode3d = 'node';
+  state.edge3dId = null;
+  state.playing3d = false;
+  state.comboPlaying = false;
+  state.u3d = 0;
+  document.getElementById('scrub-3d').value = '0';
+  syncPlayBtn();
+  renderGraph();
+  renderInspector();
+  render3D();
+}
+
+function selectEdge(eid, autoplay = true) {
+  state.selectedType = 'edge';
+  state.selectedId = eid;
+  state.mode3d = 'edge';
+  state.edge3dId = eid;
+  state.comboPlaying = false;
+  state.slotFlipped = false;
+  state.u3d = 0;
+  state.playing3d = autoplay;
+  document.getElementById('scrub-3d').value = '0';
+  syncPlayBtn();
+  renderGraph();
+  renderInspector();
+  render3D();
+}
+
+function loadComboStep(idx, keepPlaying = false) {
+  const combo = GRAPH_DATA.combos[state.activeComboId];
+  if (!combo) return;
+  const st = combo.steps[idx];
+  state.comboStepIdx = idx;
+  state.selectedType = 'edge';
+  state.selectedId = st.edge;
+  state.mode3d = 'combo';
+  state.edge3dId = st.edge;
+  state.u3d = 0;
+  if (!keepPlaying) {
+    // Recompute cumulative slotFlipped up to idx
+    let flip = false;
+    for (let i = 0; i < idx; i++) {
+      if (GRAPH_DATA.edges[combo.steps[i].edge].slot_swap) flip = !flip;
+    }
+    state.slotFlipped = flip;
+  }
+  document.getElementById('combo-step-label').textContent = `Bar ${st.bar} (${st.beats}) · ${idx + 1}/${combo.steps.length}`;
+  document.getElementById('scrub-3d').value = '0';
+  renderGraph();
+  renderInspector();
+  render3D();
+}
+
+function initUI() {
+  const nCount = Object.keys(GRAPH_DATA.nodes).length;
+  const eCount = Object.keys(GRAPH_DATA.edges).length;
+  const cCount = Object.keys(GRAPH_DATA.combos).length;
+  const coldCount = Object.keys(GRAPH_DATA.edges).filter(isColdEdge).length;
+  document.getElementById('stats-line').textContent = `${nCount} 狀態節點 · ${eCount} 轉換招式（${coldCount} 條冷門） · ${cCount} 支 Combo`;
+
+  // Populate combo selector
+  const cSel = document.getElementById('combo-select');
+  for (const [cid, c] of Object.entries(GRAPH_DATA.combos)) {
+    const opt = document.createElement('option');
+    opt.value = cid;
+    opt.textContent = `${cid} · ${c.title || c.source_file}`;
+    cSel.appendChild(opt);
+  }
+  const firstCombo = Object.keys(GRAPH_DATA.combos)[0] || '';
+  cSel.value = firstCombo;
+  state.activeComboId = firstCombo;
+  if (firstCombo) {
+    document.getElementById('combo-stepper').classList.remove('hidden');
+    document.getElementById('combo-stepper').classList.add('flex');
+  }
+
+  // Populate pattern filter
+  const pSel = document.getElementById('pattern-filter');
+  const types = [...new Set(Object.values(GRAPH_DATA.edges).map(e => e.pattern_type))].sort();
+  for (const pt of types) {
+    const opt = document.createElement('option');
+    opt.value = pt;
+    opt.textContent = pt;
+    pSel.appendChild(opt);
+  }
+
+  cSel.addEventListener('change', () => {
+    state.activeComboId = cSel.value;
+    state.comboStepIdx = -1;
+    state.comboPlaying = false;
+    const stepper = document.getElementById('combo-stepper');
+    stepper.classList.toggle('hidden', !state.activeComboId);
+    stepper.classList.toggle('flex', !!state.activeComboId);
+    syncPlayBtn();
+    renderGraph();
+  });
+
+  document.getElementById('btn-play-combo').addEventListener('click', () => {
+    if (!state.activeComboId) return;
+    if (state.comboPlaying) {
+      state.comboPlaying = false;
+      state.playing3d = false;
+      syncPlayBtn();
+      return;
+    }
+    state.comboPlaying = true;
+    state.playing3d = true;
+    state.slotFlipped = false;
+    loadComboStep(0, true);
+    syncPlayBtn();
+  });
+
+  document.getElementById('btn-prev-step').addEventListener('click', () => {
+    if (!state.activeComboId) return;
+    const len = GRAPH_DATA.combos[state.activeComboId].steps.length;
+    const next = state.comboStepIdx <= 0 ? len - 1 : state.comboStepIdx - 1;
+    state.comboPlaying = false;
+    state.playing3d = true;
+    loadComboStep(next, false);
+    syncPlayBtn();
+  });
+  document.getElementById('btn-next-step').addEventListener('click', () => {
+    if (!state.activeComboId) return;
+    const len = GRAPH_DATA.combos[state.activeComboId].steps.length;
+    const next = (state.comboStepIdx + 1) % len;
+    state.comboPlaying = false;
+    state.playing3d = true;
+    loadComboStep(next, false);
+    syncPlayBtn();
+  });
+
+  document.getElementById('btn-cold-mode').addEventListener('click', (ev) => {
+    state.coldMode = !state.coldMode;
+    ev.currentTarget.classList.toggle('border-amber-500', state.coldMode);
+    ev.currentTarget.classList.toggle('text-amber-500', state.coldMode);
+    renderGraph();
+  });
+
+  document.getElementById('btn-random-cold').addEventListener('click', () => {
+    const curNode = state.selectedType === 'node' ? state.selectedId : (state.selectedId ? GRAPH_DATA.edges[state.selectedId].to : null);
+    let pool = Object.keys(GRAPH_DATA.edges).filter(eid => !curNode || GRAPH_DATA.edges[eid].from === curNode);
+    if (!pool.length) pool = Object.keys(GRAPH_DATA.edges);
+    // Weighted random favoring cold/unfamiliar edges
+    const weights = pool.map(coldScore);
+    const total = weights.reduce((a, b) => a + b, 0);
+    let r = Math.random() * total;
+    let pick = pool[0];
+    for (let i = 0; i < pool.length; i++) {
+      r -= weights[i];
+      if (r <= 0) { pick = pool[i]; break; }
+    }
+    selectEdge(pick, true);
+  });
+
+  pSel.addEventListener('change', () => {
+    state.patternFilter = pSel.value;
+    renderGraph();
+  });
+
+  document.getElementById('btn-zoom-in').addEventListener('click', () => { state.view.scale = clamp(state.view.scale * 1.18, 0.35, 2.2); renderGraph(); });
+  document.getElementById('btn-zoom-out').addEventListener('click', () => { state.view.scale = clamp(state.view.scale * 0.84, 0.35, 2.2); renderGraph(); });
+  document.getElementById('btn-reset-view').addEventListener('click', () => { fitGraphView(); renderGraph(); });
+
+  document.querySelectorAll('.cam-btn').forEach(btn => {
+    btn.addEventListener('click', () => setCamPreset(btn.dataset.cam));
+  });
+
+  document.getElementById('btn-3d-play').addEventListener('click', () => {
+    if (!state.edge3dId) {
+      // If currently viewing a node, pick its coldest outgoing edge to demo!
+      const outs = Object.keys(GRAPH_DATA.edges)
+        .filter(eid => GRAPH_DATA.edges[eid].from === state.selectedId)
+        .sort((a, b) => coldScore(b) - coldScore(a));
+      if (outs.length) selectEdge(outs[0], true);
+      return;
+    }
+    state.playing3d = !state.playing3d;
+    if (state.playing3d && state.u3d >= 0.99) state.u3d = 0;
+    syncPlayBtn();
+  });
+
+  document.getElementById('scrub-3d').addEventListener('input', (e) => {
+    state.playing3d = false;
+    state.comboPlaying = false;
+    state.u3d = Number(e.target.value) / 100;
+    syncPlayBtn();
+    render3D();
+  });
+
+  document.getElementById('speed-3d').addEventListener('change', (e) => {
+    state.speed3d = Number(e.target.value);
+  });
+  document.getElementById('chk-loop').addEventListener('change', (e) => {
+    state.loop3d = e.target.checked;
+  });
+
+  window.addEventListener('themechange', () => { renderGraph(); render3D(); });
+  new ResizeObserver(() => { render3D(); }).observe(stageCanvas.parentElement);
+
+  initGraphLayout();
+  // Start selected on our first branching hub node (open_LR_pre5) or first node!
+  const startNode = GRAPH_DATA.nodes.open_LR_pre5 ? 'open_LR_pre5' : Object.keys(GRAPH_DATA.nodes)[0];
+  selectNode(startNode);
+  requestAnimationFrame(animLoop);
+}
+
+initUI();
+</script>
+</body>
+</html>

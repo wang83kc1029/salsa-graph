@@ -26,4 +26,9 @@ python3 scripts/query.py --pattern cbl
 
 # Export compiled JSON bundle (for web graph viewer or future 3D visualization)
 python3 scripts/query.py --export-json build/graph.json
+
+# Build self-contained interactive Graph Explorer + 3D Pose Simulator (web/index.html)
+python3 scripts/build_web.py
 ```
+
+Open `web/index.html` directly in any browser (zero external CDN dependencies except Tailwind CSS) to inspect 4-hand node poses in 3D, highlight rare/unfamiliar patterns, and play full combos step-by-step.
