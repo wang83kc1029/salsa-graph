@@ -1797,25 +1797,16 @@ function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
     });
   });
 
-  // Bind Go button: plays the configured move ONCE, then automatically transitions to the next Node with chosen end pose!
+  // Bind Go button: immediately transition to the next Node with chosen end pose (preserving slot swap)!
   const goBtn = panel.querySelector('#btn-cmd-go');
   if (goBtn) {
     goBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      if (!state.previewEdgeId || !state.previewOutVar || state.pendingGoTransition) return;
+      if (!state.previewEdgeId || !state.previewOutVar) return;
       const e = GRAPH_DATA.edges[state.previewEdgeId];
-      state.pendingGoTransition = {
-        edgeId: state.previewEdgeId,
-        fromVar: activeVid,
-        toNode: e.to,
-        toVar: state.previewOutVar,
-        slotSwap: Boolean(e.slot_swap),
-      };
-      state.u3d = 0;
-      state.playing3d = true;
-      document.getElementById('scrub-3d').value = '0';
-      syncPlayBtn();
-      render3D();
+      const chosenEndVar = state.previewOutVar;
+      if (e.slot_swap) state.slotFlipped = !state.slotFlipped;
+      selectNode(e.to, chosenEndVar, { preserveSlotFlip: true });
     });
   }
 
