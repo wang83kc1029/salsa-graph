@@ -148,7 +148,7 @@
           <!-- Floating RPG Command Panel (Pick next move / Pick end pose / Select this move) -->
           <div id="stage-cmd-panel" class="pointer-events-auto absolute left-5 top-11 bottom-8 z-10 flex flex-col"></div>
           <div class="pointer-events-none absolute bottom-2 left-2.5 text-[11px] text-[var(--muted-foreground)]">拖曳旋轉 360° · 滾輪縮放</div>
-          <div id="stage-caption" class="pointer-events-none absolute bottom-2 right-2.5 max-w-[54%] text-right px-2 py-0.5 rounded bg-[var(--card)]/95 border border-[var(--border)] text-[var(--foreground)] text-[11px] truncate"></div>
+          <div id="stage-caption" class="hidden pointer-events-none absolute bottom-2 right-2.5 max-w-[54%] text-right px-2 py-0.5 rounded bg-[var(--card)]/95 border border-[var(--border)] text-[var(--muted-foreground)] text-[11px] truncate"></div>
         </div>
 
         <!-- 3D Playback Bar -->
@@ -1365,22 +1365,32 @@ const _comboStepperEl = document.getElementById('combo-stepper');
   node.addEventListener('wheel', (e) => e.stopPropagation());
 });
 
+const _beatOverlayEl = document.getElementById('beat-overlay');
+
+function syncCmdPanelTop() {
+  const h = _beatOverlayEl.offsetHeight || 28;
+  _stageCmdPanel.style.top = `${h + 14}px`;
+}
+
 function updateBeatOverlay(sc) {
   const wrap = document.getElementById('beat-pills');
   const varWrap = _stageVarWrap;
   const cap = document.getElementById('stage-caption');
 
   if (state.mode3d === 'node') {
+    _beatOverlayEl.style.paddingRight = '';
     const nid = state.selectedType === 'node' && state.selectedId
       ? state.selectedId
       : (state.selectedType === 'corridor' && state.selectedId ? state.selectedId.split('->')[0] : Object.keys(GRAPH_DATA.nodes)[0]);
     const node = nid ? GRAPH_DATA.nodes[nid] : null;
     const activeVid = sc.activeVariant ? sc.activeVariant.id : (resolveNodeWithVariant(nid, state.activeVariantId).resolvedVariantId || '');
 
-    const bKey = 'static';
+    const bKey = `node-title|${nid}`;
     if (bKey !== _lastBeatKey) {
       _lastBeatKey = bKey;
-      wrap.innerHTML = `<span class="px-2 py-0.5 rounded bg-[var(--card)]/95 border border-[var(--border)] text-[11px] font-mono">靜態節點姿態</span>`;
+      const isPre1 = node?.phase === 'pre_1';
+      const dotCol = isPre1 ? 'var(--warning)' : 'var(--primary)';
+      wrap.innerHTML = `<span title="${node?.name || nid}" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[var(--card)]/95 border border-[var(--border)] text-xs font-bold text-[var(--foreground)] max-w-[200px] truncate"><span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol}"></span><span class="truncate">${node ? node.name : nid}</span></span>`;
     }
 
     const vKey = `node|${nid}|${activeVid}|${state.activeVariantId || ''}`;
@@ -1421,21 +1431,34 @@ function updateBeatOverlay(sc) {
 
     if (sc.isNodePreview && sc.previewEdgeId && GRAPH_DATA.edges[sc.previewEdgeId]) {
       cap.textContent = `預覽：${GRAPH_DATA.edges[sc.previewEdgeId].name}`;
+      cap.classList.remove('hidden');
     } else {
-      cap.textContent = node ? (activeVid ? `${node.name} · ${activeVid}` : node.name) : '';
+      cap.textContent = '';
+      cap.classList.add('hidden');
     }
     renderStageCommandPanel(sc, nid, activeVid);
+    syncCmdPanelTop();
     return;
   }
 
-  // Edge or Combo mode: top-left shows beat counter + START pose variant buttons only (clean, no 起/終 text)
+  // Edge or Combo mode: Move name FIRST on the left, followed by beat counter, then START pose variant buttons
+  const edge = GRAPH_DATA.edges[state.edge3dId];
+  const isCombo = state.mode3d === 'combo';
+  _beatOverlayEl.style.paddingRight = isCombo ? '168px' : '';
+
   const beats = sc.beats || '123';
   const labels = beats === '123' ? ['(8)', '1', '2', '3'] : ['(4)', '5', '6', '7'];
   const activeIdx = state.u3d < 0.25 ? 0 : (state.u3d < 0.50 ? 1 : (state.u3d < 0.75 ? 2 : 3));
-  const bKey = `${beats}|${activeIdx}`;
+  const bKey = `${state.edge3dId || ''}|${beats}|${activeIdx}`;
   if (bKey !== _lastBeatKey) {
     _lastBeatKey = bKey;
-    wrap.innerHTML = labels.map((lb, idx) => {
+    const is123 = beats === '123';
+    const dotCol = is123 ? 'var(--warning)' : 'var(--primary)';
+    const shortMove = edge ? edge.name.split('（')[0].trim() : '';
+    const moveBadge = edge
+      ? `<span title="${edge.name}" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[var(--card)]/95 border border-[var(--border)] text-xs font-bold text-[var(--foreground)] max-w-[195px] truncate"><span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol}"></span><span class="truncate">${shortMove}</span></span>`
+      : '';
+    const beatSpans = labels.map((lb, idx) => {
       const on = idx === activeIdx;
       const isPause = idx === 0;
       const cls = on
@@ -1445,10 +1468,9 @@ function updateBeatOverlay(sc) {
         : 'bg-[var(--card)]/95 text-[var(--muted-foreground)] border-[var(--border)]';
       return `<span class="px-1.5 py-0.5 rounded font-mono text-[11px] border ${cls}">${lb}</span>`;
     }).join('');
+    wrap.innerHTML = moveBadge + beatSpans;
   }
 
-  const edge = GRAPH_DATA.edges[state.edge3dId];
-  const isCombo = state.mode3d === 'combo';
   const vKey = `edge|${state.edge3dId}|${sc.inVar || ''}|${sc.outVar || ''}|${isCombo ? '1' : '0'}`;
   if (vKey !== _lastStageVarKey && edge) {
     _lastStageVarKey = vKey;
@@ -1476,8 +1498,10 @@ function updateBeatOverlay(sc) {
     }
   }
 
-  cap.textContent = edge ? edge.name : '';
+  cap.textContent = '';
+  cap.classList.add('hidden');
   renderStageCommandPanel(sc, null, null);
+  syncCmdPanelTop();
 }
 
 function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
