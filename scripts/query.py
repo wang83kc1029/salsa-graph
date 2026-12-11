@@ -76,32 +76,46 @@ def main() -> None:
         print(f"Rel:   {node['rel']}")
         print(f"Feet:  {node['feet']}")
         print(f"Hands: slots={node['hands']['slots']}, holds={node['hands']['holds']}, crossing={node['hands']['crossing']}")
+        variants = node.get("variants") or {}
+        if variants:
+            print(f"Default Variant: {node.get('default_variant')}")
+            print("Variants:")
+            for vid, vdef in variants.items():
+                print(f"  - {vid}: {vdef.get('label', vid)}")
+        def _edge_vtag(e: dict[str, Any]) -> str:
+            req = e.get("require_in", ["any"])
+            out_mode = f"allow_out={e['allow_out']}" if "allow_out" in e else f"prohibit_out={e.get('prohibit_out', [])}"
+            return f"in={req}, default_out={e.get('default_out')}, {out_mode}"
+
         print("\nOutgoing Patterns:")
         for eid, e in edges.items():
             if e["from"] == args.node:
-                print(f"  -> [{e['beats']}] {eid}: {e['name']} -> {e['to']} (used {counts[eid]}x in {edge_combos[eid]})")
+                print(f"  -> [{e['beats']}] {eid}: {e['name']} -> {e['to']} ({_edge_vtag(e)}; used {counts[eid]}x in {edge_combos[eid]})")
         print("\nIncoming Patterns:")
         for eid, e in edges.items():
             if e["to"] == args.node:
-                print(f"  <- [{e['beats']}] {eid}: {e['name']} <- {e['from']} (used {counts[eid]}x in {edge_combos[eid]})")
+                print(f"  <- [{e['beats']}] {eid}: {e['name']} <- {e['from']} ({_edge_vtag(e)}; used {counts[eid]}x in {edge_combos[eid]})")
         return
 
     if args.pattern:
         matched = [(eid, e) for eid, e in edges.items() if e.get("pattern_type") == args.pattern]
         print(f"=== Pattern Type: {args.pattern} ({len(matched)} variants) ===")
         for eid, e in matched:
-            print(f"  * {eid} [{e['beats']}]: {e['from']} -> {e['to']} | {e['name']} (used {counts[eid]}x)")
+            print(f"  * {eid} [{e['beats']}]: {e['from']}{e.get('require_in')} -> {e['to']}[default:{e.get('default_out')}] | {e['name']} (used {counts[eid]}x)")
         return
 
     # Default: summary
-    print(f"=== Salsa On2 Dance Graph ({len(nodes)} nodes, {len(edges)} edges, {len(combos)} combos) ===\n")
+    total_variants = sum(len(n.get("variants") or {}) for n in nodes.values())
+    print(f"=== Salsa On2 Dance Graph ({len(nodes)} macro nodes / {total_variants} variants, {len(edges)} edges, {len(combos)} combos) ===\n")
     for nid, node in nodes.items():
         outs = [(eid, e) for eid, e in edges.items() if e["from"] == nid]
-        print(f"[{nid}] {node['name']}")
+        vkeys = list((node.get("variants") or {}).keys())
+        print(f"[{nid}] {node['name']}  variants={vkeys}")
         if not outs:
             print("    (no outgoing edges yet)")
         for eid, e in outs:
-            print(f"    --({e['beats']} | {e['pattern_type']} | {counts[eid]}x)--> [{e['to']}]  {e['name']}")
+            req = e.get("require_in", ["any"])
+            print(f"    --({e['beats']} | in:{req} -> out:{e.get('default_out')} | {counts[eid]}x)--> [{e['to']}]  {e['name']}")
 
 
 if __name__ == "__main__":

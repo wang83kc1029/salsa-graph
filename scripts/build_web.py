@@ -4,11 +4,11 @@
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
 from query import build_usage, load_all
+from validate import edge_allowed_inputs, edge_allowed_outputs, validate_dataset
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT_DIR / "web"
@@ -19,22 +19,41 @@ MARKER = "/*__GRAPH_DATA__*/null/*__END_GRAPH_DATA__*/"
 
 
 def main() -> int:
-    # 1. Run validator first
-    res = subprocess.run([sys.executable, str(ROOT_DIR / "scripts" / "validate.py")])
-    if res.returncode != 0:
-        return res.returncode
-
-    # 2. Compile graph bundle
+    # 1. Load & validate dataset + auto-resolve combo variants
     primitives, nodes, edges, combos = load_all()
+    errors, warnings, resolved_combos = validate_dataset(primitives, nodes, edges, combos)
+    if warnings:
+        print("WARNINGS:")
+        for w in warnings:
+            print(f"  - {w}")
+    if errors:
+        print("VALIDATION FAILED:", file=sys.stderr)
+        for e in errors:
+            print(f"  - {e}", file=sys.stderr)
+        return 1
+
+    # 2. Compile enriched graph bundle
     counts, edge_combos = build_usage(combos)
+    enriched_edges = {}
+    for eid, edge in edges.items():
+        enriched_edges[eid] = {
+            **edge,
+            "allowed_in": edge_allowed_inputs(edge, nodes),
+            "allowed_out": edge_allowed_outputs(edge, nodes),
+            "usage_count": counts[eid],
+            "combos": edge_combos[eid],
+        }
+
+    enriched_combos = {
+        cid: {**combo, "steps": resolved_combos[cid]}
+        for cid, combo in combos.items()
+    }
+
     bundle = {
         "primitives": primitives,
         "nodes": nodes,
-        "edges": {
-            eid: {**edge, "usage_count": counts[eid], "combos": edge_combos[eid]}
-            for eid, edge in edges.items()
-        },
-        "combos": combos,
+        "edges": enriched_edges,
+        "combos": enriched_combos,
     }
 
     OUT_JSON.write_text(json.dumps(bundle, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -45,11 +64,9 @@ def main() -> int:
         print(f"ERROR: Marker {MARKER!r} not found in {TEMPLATE_PATH}", file=sys.stderr)
         return 1
 
-    # Escape </script> safely inside embedded JSON
     safe_json = json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/")
     html = template.replace(MARKER, safe_json, 1)
 
-    # Provide default theme tokens for standalone browser / GitHub Pages viewing
     standalone_theme = """  <style>
     :root {
       --background: #0b1120; --card: #111827; --border: #273244;
@@ -71,6 +88,11 @@ def main() -> int:
 </head>"""
     standalone_html = html.replace("</head>", standalone_theme, 1)
     OUT_HTML.write_text(standalone_html, encoding="utf-8")
+    variant_count = sum(len(n.get("variants") or {}) for n in nodes.values())
+    print(
+        f"VALIDATION PASSED ✓ ({len(nodes)} macro nodes / {variant_count} variants, "
+        f"{len(edges)} edges, {len(combos)} combos)"
+    )
     print(f"Built {OUT_JSON} and {OUT_HTML} ({len(standalone_html):,} bytes)")
     return 0
 

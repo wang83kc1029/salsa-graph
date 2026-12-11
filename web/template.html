@@ -81,6 +81,7 @@
           </span>
         </div>
         <div class="flex items-center gap-1">
+          <button id="btn-expand-parallel" class="px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]" title="切換收合走廊 / 展開所有平行邊">⊞ 展開平行邊</button>
           <button id="btn-zoom-in" class="px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]">＋</button>
           <button id="btn-zoom-out" class="px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]">－</button>
           <button id="btn-reset-view" class="px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]">重設視角</button>
@@ -202,9 +203,12 @@ function saveFamiliarity(map) {
 }
 
 const state = {
-  selectedType: 'node',     // 'node' | 'edge'
+  selectedType: 'node',     // 'node' | 'edge' | 'corridor'
   selectedId: null,
-  activeVariantId: null,    // optional variant key when viewing a node
+  activeVariantId: null,    // optional variant filter/preview when viewing a node
+  edgeInVariant: null,      // selected input variant when previewing a single edge
+  edgeOutVariant: null,     // selected output variant when previewing a single edge
+  expandParallel: false,    // false = Smart Corridor Bundles; true = fanned parallel edges
   activeComboId: '',
   comboStepIdx: -1,
   comboPlaying: false,
@@ -233,40 +237,80 @@ function normPairKey(pair) {
 function resolveNodeWithVariant(nodeId, variantId = null) {
   const base = GRAPH_DATA.nodes[nodeId];
   if (!base) return null;
-  const vdef = variantId && base.variants ? base.variants[variantId] : null;
+  const variants = base.variants || {};
+  const vid = (variantId && variants[variantId]) ? variantId : (base.default_variant || Object.keys(variants)[0] || null);
+  const vdef = vid ? variants[vid] : null;
   const ov = vdef?.overrides || {};
   const rel = { ...base.rel, ...(ov.rel || {}) };
-  const holdOverrides = new Map();
-  for (const oh of (ov.holds || [])) {
-    holdOverrides.set(normPairKey(oh.pair), oh);
+
+  const ovHands = ov.hands || {};
+  const slots = ovHands.slots ? { ...ovHands.slots } : { ...base.hands.slots };
+  const crossing = ovHands.crossing !== undefined ? ovHands.crossing : base.hands.crossing;
+  let holds;
+  if (ovHands.holds) {
+    holds = ovHands.holds.map(h => ({ ...h, _overridden: vid !== base.default_variant }));
+  } else if (ov.holds) {
+    const holdOverrides = new Map();
+    for (const oh of ov.holds) holdOverrides.set(normPairKey(oh.pair), oh);
+    holds = (base.hands.holds || []).map(h => {
+      const oh = holdOverrides.get(normPairKey(h.pair));
+      return oh ? { ...h, ...(oh.place ? { place: oh.place } : {}), ...(oh.grip ? { grip: oh.grip } : {}), _overridden: true } : { ...h };
+    });
+  } else {
+    holds = (base.hands.holds || []).map(h => ({ ...h }));
   }
-  const holds = (base.hands.holds || []).map(h => {
-    const oh = holdOverrides.get(normPairKey(h.pair));
-    return oh ? { ...h, ...(oh.place ? { place: oh.place } : {}), ...(oh.grip ? { grip: oh.grip } : {}), _overridden: true } : { ...h };
-  });
+
   return {
     ...base,
     rel,
-    hands: { ...base.hands, holds },
-    activeVariant: vdef ? { id: variantId, ...vdef } : null,
+    hands: { slots, holds, crossing },
+    activeVariant: vdef ? { id: vid, ...vdef } : null,
+    resolvedVariantId: vid,
   };
 }
 
-function getActiveLookahead(edge) {
-  if (!edge || edge.to_variant) return null;
-  if (state.mode3d !== 'combo' || !state.activeComboId || state.comboStepIdx < 0) return null;
-  const combo = GRAPH_DATA.combos[state.activeComboId];
-  if (!combo || state.comboStepIdx + 1 >= combo.steps.length) return null;
-  const nextStep = combo.steps[state.comboStepIdx + 1];
-  const nextEdge = GRAPH_DATA.edges[nextStep.edge];
-  if (nextEdge && nextEdge.from === edge.to && nextEdge.from_variant) {
+function getEdgeAllowedIn(edge) {
+  if (!edge) return [];
+  if (Array.isArray(edge.allowed_in)) return edge.allowed_in;
+  const srcVars = Object.keys(GRAPH_DATA.nodes[edge.from]?.variants || {});
+  const req = edge.require_in || ['any'];
+  return req.includes('any') ? srcVars : req.filter(v => srcVars.includes(v));
+}
+
+function getEdgeAllowedOut(edge) {
+  if (!edge) return [];
+  if (Array.isArray(edge.allowed_out)) return edge.allowed_out;
+  const dstVars = Object.keys(GRAPH_DATA.nodes[edge.to]?.variants || {});
+  if (Array.isArray(edge.allow_out)) return dstVars.filter(v => edge.allow_out.includes(v));
+  if (Array.isArray(edge.prohibit_out)) return dstVars.filter(v => !edge.prohibit_out.includes(v));
+  return dstVars;
+}
+
+function getEdgeProhibitedOut(edge) {
+  if (!edge) return [];
+  const dstVars = Object.keys(GRAPH_DATA.nodes[edge.to]?.variants || {});
+  const allowed = new Set(getEdgeAllowedOut(edge));
+  return dstVars.filter(v => !allowed.has(v));
+}
+
+function getCurrentEdgeVariants(edge) {
+  if (!edge) return { inVar: null, outVar: null, chainedToNext: null };
+  if (state.mode3d === 'combo' && state.activeComboId && state.comboStepIdx >= 0) {
+    const combo = GRAPH_DATA.combos[state.activeComboId];
+    const st = combo?.steps[state.comboStepIdx];
+    const nextSt = combo?.steps[state.comboStepIdx + 1];
+    const nextEdge = nextSt ? GRAPH_DATA.edges[nextSt.edge] : null;
     return {
-      variantId: nextEdge.from_variant,
-      nextEdgeId: nextStep.edge,
-      nextEdgeName: nextEdge.name,
+      inVar: st?.resolved_in || getEdgeAllowedIn(edge)[0] || null,
+      outVar: st?.resolved_out || edge.default_out || null,
+      chainedToNext: nextEdge ? { nextEdgeId: nextSt.edge, nextEdgeName: nextEdge.name, variantId: st?.resolved_out } : null,
     };
   }
-  return null;
+  const ins = getEdgeAllowedIn(edge);
+  const outs = getEdgeAllowedOut(edge);
+  const inVar = (state.edgeInVariant && ins.includes(state.edgeInVariant)) ? state.edgeInVariant : (ins[0] || null);
+  const outVar = (state.edgeOutVariant && outs.includes(state.edgeOutVariant)) ? state.edgeOutVariant : (edge.default_out || outs[0] || null);
+  return { inVar, outVar, chainedToNext: null };
 }
 
 function leanToMeters(lean) {
@@ -518,12 +562,10 @@ function computeFeetForStep(basis, role, beats, u, isCBL) {
 // ============================================================
 function getEdgeSynthesisSummary(edge) {
   const rules = [];
-  const fromLbl = edge.from_variant ? `${edge.from} [⚡${edge.from_variant}]` : edge.from;
-  const lookahead = getActiveLookahead(edge);
-  const toLbl = edge.to_variant
-    ? `${edge.to} [⚡${edge.to_variant}]`
-    : (lookahead ? `${edge.to} [🔮Lookahead → ${lookahead.variantId}]` : edge.to);
-  rules.push(`起終點邊界：${fromLbl} → ${toLbl}`);
+  const { inVar, outVar, chainedToNext } = getCurrentEdgeVariants(edge);
+  const fromLbl = `${edge.from}[${inVar || 'default'}]`;
+  const toLbl = `${edge.to}[${outVar || edge.default_out}]`;
+  rules.push(`當前模擬邊界：${fromLbl} → ${toLbl}${chainedToNext ? `（自動對齊下一步：${chainedToNext.nextEdgeName}）` : ''}`);
   rules.push(edge.slot_swap
     ? `換邊軌跡 (slot_swap=true · L 錨定原點)：第 1 拍 L 由 (0,0) 往右側跨出讓道並轉 -90°；第 2 拍 L 穩住側身讓 F 沿 Slot 穿過中心；第 3 拍 F 抵達對側，L 跨回 (0,0) 轉滿 ${edge.turn.L_deg}°`
     : `原地軌跡 (slot_swap=false · L 錨定原點)：L 守住 Slot 中心 (0,0) 搭配自然重心前後 Rock，F 於對側完成距離與旋轉轉換`);
@@ -532,28 +574,26 @@ function getEdgeSynthesisSummary(edge) {
   }
   const pt = edge.pattern_type;
   if (pt === 'follower_right_turn') {
-    if (edge.to === 'hammerlock_FL_RR_high_pre5') {
+    if (edge.to === 'hammerlock_FL_pre5') {
       rules.push('語意弧線 [follower_right_turn → Hammerlock]：R-R 舉過 F 頭頂順時針畫圈，L-L 保持低位繞進 F 右腰後 Hammerlock');
-    } else if (edge.from === 'open_RL_pre1') {
-      rules.push('語意弧線 [follower_right_turn · R-L Lead]：右手 L.R-F.L 過頭順時針帶轉 360°，尾拍 L 左手順勢在低位接回 F 右手進入雙手 R_high 變體');
-    } else if (edge.from === 'open_RR_pre1') {
-      rules.push('語意弧線 [follower_right_turn · R-R → 交叉]：右手 R-R 過頭帶轉 360°，轉圈中 L 左手接上 F 左手並拉至上方形成 L-L上/R-R下 交叉');
+    } else if (inVar === 'RR') {
+      rules.push(`語意弧線 [follower_right_turn · R-R Lead]：右手 R-R 過頭順時針帶轉 360°，尾拍依輸出變體 [${outVar}] 接左手（交叉或開雙手）`);
     } else {
-      rules.push('語意弧線 [follower_right_turn]：主導手過 F 頭頂順時針畫圈完成 360° 右轉');
+      rules.push(`語意弧線 [follower_right_turn · R-L Lead]：右手 L.R-F.L 過頭順時針帶轉 360°，尾拍依輸出變體 [${outVar}] 決定是否補接左手`);
     }
   } else if (pt === 'outside_turn') {
-    rules.push('語意弧線 [outside_turn]：由 cbl_R_high 預備姿態起手，右手 L.R-F.L 過頭帶 F 順時針 1.5 圈換邊，途中放掉左手保留單手 L.R-F.L');
+    rules.push(`語意弧線 [outside_turn]：由 both_cbl_R_high（L/F 同步左旋 -25° 蓄力）起手，右手 L.R-F.L 過頭帶 F 順時針 1.5 圈換邊，尾拍收至 [${outVar}]`);
   } else if (pt === 'leader_right_turn_behind_back') {
-    rules.push('語意弧線 [leader_right_turn_behind_back]：L 順時針 360° 右轉，轉至背對時在背後短暫以 L.L-F.L 換手接力，轉正後交回 L.R-F.L');
+    rules.push(`語意弧線 [leader_right_turn_behind_back]：L 順時針 360° 右轉，轉至背對時在背後短暫以 L.L-F.L 換手接力，轉正後交回 L.R-F.L 並依輸出變體 [${outVar}] 收尾`);
   } else if (pt === 'follower_hair_comb') {
-    if (edge.from === 'open_both_pre5') {
-      rules.push('語意弧線 [follower_hair_comb → Closed]：左手 L.L-F.R 全程不放，右手 L.R-F.L 過 F 頭頂梳頭鬆開後，L.R 搭 F 上背、F.L 搭 L 肩進 Closed');
+    if (edge.from === 'open_pre5') {
+      rules.push('語意弧線 [follower_hair_comb → Closed]：左手 L.L-F.R 維持或補接，右手 L.R-F.L 過 F 頭頂梳頭鬆開後，L.R 搭 F 上背、F.L 搭 L 肩進 Closed');
     } else {
       rules.push('語意弧線 [follower_hair_comb]：R-R 上舉過 F 頭頂後放手（F.R 梳後頸），L.R 落至 F 左肩');
     }
   } else if (pt === 'inside_turn') {
     if (edge.from === 'closed_pre1') {
-      rules.push('語意弧線 [inside_turn · Closed]：第 1 拍 L 往右開軌道並放開右手框架，左手 L.L-F.R 舉高引導 F 逆時針完成 1.5 圈換邊');
+      rules.push(`語意弧線 [inside_turn · Closed]：第 1 拍 L 往右開軌道並放開右手框架，左手 L.L-F.R 舉高引導 F 逆時針完成 1.5 圈換邊，尾拍收至 [${outVar}]`);
     } else {
       rules.push('語意弧線 [inside_turn]：L-L 全程保持連接不斷手，隨 F 逆時針旋轉由腰後解開回低位');
     }
@@ -566,18 +606,14 @@ function getEdgeSynthesisSummary(edge) {
   } else if (pt === 'hand_switch') {
     rules.push('語意弧線 [hand_switch]：第 5 拍 L.R 接 F.R（握手），第 6 拍 L.L 從下方接 F.L 成右上左下交叉');
   } else if (pt === 'cbl') {
-    rules.push('語意弧線 [cbl]：右手送 F 上背過身後放開，保留單手 L-R');
+    rules.push(`語意弧線 [cbl]：右手送 F 上背過身後放開，尾拍依輸出變體 [${outVar}] 自然切換收手（預設單手 L-R，亦可補接雙手或 RL）`);
   } else {
-    rules.push('語意弧線 [basic]：起終點四手錨點球面平滑插值 + 對應 On2 基本步' + (lookahead ? `；尾拍自動 Lookahead 銜接 ${lookahead.variantId}` : ''));
+    rules.push(`語意弧線 [basic]：On2 基本步 5-6-7，四手與身體蓄力由 [${inVar}] 平滑轉換至 [${outVar}]`);
   }
   return rules;
 }
 
 function evaluateScene3D(u) {
-  // Leader-Anchored Linear Salsa Coordinate System:
-  //   - Leader's home anchor is ALWAYS the Slot Center (0, 0)
-  //   - Follower stands on Slot B (+X) when slotFlipped=false (dirSign=+1),
-  //     or Slot A (-X) when slotFlipped=true (dirSign=-1).
   const dirSign = state.slotFlipped ? -1 : 1;
   const baseYawL = state.slotFlipped ? Math.PI : 0;
   const baseYawF = state.slotFlipped ? 0 : Math.PI;
@@ -585,27 +621,27 @@ function evaluateScene3D(u) {
 
   // Static Node mode (supports activeVariantId!)
   if (state.mode3d === 'node' || !state.edge3dId) {
-    const nid = state.selectedType === 'node' && state.selectedId ? state.selectedId : Object.keys(GRAPH_DATA.nodes)[0];
+    const nid = state.selectedType === 'node' && state.selectedId
+      ? state.selectedId
+      : (state.selectedType === 'corridor' && state.selectedId ? state.selectedId.split('->')[0] : Object.keys(GRAPH_DATA.nodes)[0]);
     const vid = state.activeVariantId;
     const resolved = resolveNodeWithVariant(nid, vid);
-    const dist = nodeDistance(nid, vid);
+    const dist = nodeDistance(nid, resolved.resolvedVariantId);
     const extraYawL = (resolved.rel.L_yaw_deg || 0) * DEG;
     const extraYawF = (resolved.rel.F_yaw_deg || 0) * DEG;
     const leanL = leanToMeters(resolved.rel.L_lean);
     const leanF = leanToMeters(resolved.rel.F_lean);
     const L = dancerBasis([0, 0, 0], baseYawL + extraYawL);
     const F = dancerBasis([dirSign * dist, 0, 0], baseYawF + extraYawF);
-    const t = computeNodeTargets(nid, L, F, vid);
+    const t = computeNodeTargets(nid, L, F, resolved.resolvedVariantId);
     const feetL = { L: localToWorld(L, 0, 0, -0.11), R: localToWorld(L, 0, 0, 0.11), pelvisDip: 0, weightSide: 0 };
     const feetF = { L: localToWorld(F, 0, 0, -0.11), R: localToWorld(F, 0, 0, 0.11), pelvisDip: 0, weightSide: 0 };
-    return { L, F, leanL, leanF, hands: t.hands, activeHolds: t.activeHolds, contacts: t.contacts, feetL, feetF, beats: null, activeVariant: resolved.activeVariant, lookahead: null };
+    return { L, F, leanL, leanF, hands: t.hands, activeHolds: t.activeHolds, contacts: t.contacts, feetL, feetF, beats: null, activeVariant: resolved.activeVariant, inVar: null, outVar: null, chainedToNext: null };
   }
 
-  // Edge / Combo Transition mode with Variant + 1-Step Lookahead:
+  // Edge / Combo Transition mode with dynamic Input & Output Variants:
   const edge = GRAPH_DATA.edges[state.edge3dId];
-  const startVariant = edge.from_variant || null;
-  const lookahead = getActiveLookahead(edge);
-  const endVariant = edge.to_variant || (lookahead ? lookahead.variantId : null);
+  const { inVar: startVariant, outVar: endVariant, chainedToNext } = getCurrentEdgeVariants(edge);
 
   const startNode = resolveNodeWithVariant(edge.from, startVariant);
   const endNode   = resolveNodeWithVariant(edge.to,   endVariant);
@@ -620,19 +656,15 @@ function evaluateScene3D(u) {
   const lYaw1 = (endNode.rel.L_yaw_deg   || 0) * DEG;
   const fYaw0 = (startNode.rel.F_yaw_deg || 0) * DEG;
   const fYaw1 = (endNode.rel.F_yaw_deg   || 0) * DEG;
-  const prepBlend = lookahead ? smoother(clamp((m - 0.30) / 0.70, 0, 1)) : s;
+  const isWindupPrepEnd = (lYaw1 !== 0 || fYaw1 !== 0) && edge.turn.L_deg === 0 && edge.turn.F_deg === 0;
+  const prepBlend = isWindupPrepEnd ? smoother(clamp((m - 0.28) / 0.72, 0, 1)) : s;
   let leanL = leanToMeters(startNode.rel.L_lean) + (leanToMeters(endNode.rel.L_lean) - leanToMeters(startNode.rel.L_lean)) * prepBlend;
   let leanF = leanToMeters(startNode.rel.F_lean) + (leanToMeters(endNode.rel.F_lean) - leanToMeters(startNode.rel.F_lean)) * prepBlend;
 
-  // 1. Dancers' root position & yaw along Slot (all inside 1-2-3 / 5-6-7 -> m in [0, 1])
+  // 1. Dancers' root position & yaw along Slot
   let posL, posF, yawL, yawF;
   const travelMode = edge.travel_mode || 'cbl_anchor';
   if (edge.slot_swap && travelMode === 'cbl_anchor') {
-    // True Linear Salsa CBL / Inside / Outside Turn:
-    //   Stage 1 (m=0):         L (0, 0), F (+d0, 0)
-    //   Stage 2 (m=0..0.30):   L opens CCW -90° & steps RIGHT off-slot to (0, +dirSign*0.46); F steps forward
-    //   Stage 3 (m=0.30..0.68):L holds off-slot (+subtle beat-2 back break to 0.52) while F glides straight past (0,0)
-    //   Stage 4 (m=0.68..1.00):F finishes turn to (-d1, 0); L steps back onto (0, 0) finishing -180°
     const openIn   = smoother(clamp(m / 0.30, 0, 1));
     const closeOut = 1 - smoother(clamp((m - 0.68) / 0.32, 0, 1));
     const offPlateau = openIn * closeOut;
@@ -645,32 +677,26 @@ function evaluateScene3D(u) {
     posL = [0, 0, offSlotZ];
     posF = [fx, 0, 0];
 
-    // Natural 2-stage Leader pivot (-90° open, gentle gaze tracking across slot, -180° close)
     const lStage1 = smoother(clamp(m / 0.32, 0, 1));
     const lStage2 = smoother(clamp((m - 0.62) / 0.38, 0, 1));
     const lProg = 0.82 * (0.5 * lStage1 + 0.5 * lStage2) + 0.18 * smoother(m);
     yawL = baseYawL + lYaw0 + ((edge.turn.L_deg * DEG) + (lYaw1 - lYaw0)) * lProg;
 
-    // Follower turn: CBL walks straight past center then pivots at far end; Inside/Outside spins smoothly through slot
     const fTurnProgress = (edge.pattern_type === 'inside_turn' || edge.pattern_type === 'outside_turn')
       ? smoother(clamp((m - 0.14) / 0.82, 0, 1))
       : smoother(clamp((m - 0.46) / 0.52, 0, 1));
     yawF = baseYawF + fYaw0 + ((edge.turn.F_deg * DEG) + (fYaw1 - fYaw0)) * fTurnProgress;
   } else if (edge.slot_swap) {
-    // Extensible fallback for future true endpoint-swap moves (travel_mode: 'swap')
     const offSlotZ = dirSign * 0.44 * Math.sin(Math.PI * s);
     posL = [dirSign * d1 * s, 0, offSlotZ];
     posF = [dirSign * d0 * (1 - s), 0, -dirSign * 0.06 * Math.sin(Math.PI * m)];
     yawL = baseYawL + lYaw0 + ((edge.turn.L_deg * DEG) + (lYaw1 - lYaw0)) * s;
     yawF = baseYawF + fYaw0 + ((edge.turn.F_deg * DEG) + (fYaw1 - fYaw0)) * s;
   } else {
-    // In-place patterns (slot_swap=false): Leader stays anchored at (0,0) with subtle Salsa rock; Follower adjusts dist
     const dist = d0 + (d1 - d0) * s;
     const rockWave = Math.sin(Math.PI * smoother(clamp((m - 0.14) / 0.72, 0, 1)));
     const rockL = (edge.beats === '567' ?  0.055 : -0.055) * rockWave;
     const rockF = (edge.beats === '567' ?  0.045 : -0.040) * rockWave;
-    // Special body mechanics for leader_head_comb_hand_slide:
-    // L steps slightly closer toward F and rotates CCW (-36°) so L's right shoulder presents forward to F!
     let extraApproachL = 0, extraSlideYawL = 0;
     if (edge.pattern_type === 'leader_head_comb_hand_slide') {
       const slideWave = Math.sin(Math.PI * smoother(clamp((m - 0.05) / 0.85, 0, 1)));
@@ -693,7 +719,7 @@ function evaluateScene3D(u) {
   const tEnd   = computeNodeTargets(edge.to,   L, F, endVariant);
 
   // Default smooth hand interpolation across beats 1-2-3 / 5-6-7
-  const handBlend = lookahead ? prepBlend : s;
+  const handBlend = isWindupPrepEnd ? prepBlend : s;
   const hands = {};
   for (const k of ['L.L', 'L.R', 'F.L', 'F.R']) {
     hands[k] = V.lerp(tStart.hands[k], tEnd.hands[k], handBlend);
@@ -701,15 +727,16 @@ function evaluateScene3D(u) {
   let activeHolds = handBlend < 0.5 ? tStart.activeHolds : tEnd.activeHolds;
   let contacts = handBlend < 0.5 ? tStart.contacts : tEnd.contacts;
 
-  // 3. Semantic Mid-Motion Arcs (Pattern Compiler synced to active 3-beat m)
+  // 3. Semantic Mid-Motion Arcs (reflecting dynamic startVariant & endVariant!)
   const pt = edge.pattern_type;
   if (pt === 'outside_turn') {
-    // R-L high overhead CW halo across slot; L-R releases early
-    const haloLift = Math.sin(Math.PI * smoothstep(clamp((m - 0.04) / 0.90, 0, 1)));
+    const haloLift = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.86, 0, 1)));
     const fHead = localToWorld(F, 0.02, 1.88, 0);
     const rlBase = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s);
-    const rlPos = V.lerp(rlBase, fHead, haloLift * 0.92);
+    const rlPos = V.lerp(rlBase, fHead, haloLift * 0.90);
     hands['L.R'] = rlPos; hands['F.L'] = rlPos;
+    const freeLL = anchorWorld('free_low', L, F, 'L', -1);
+    const freeFR = anchorWorld('free_low', L, F, 'F',  1);
     if (m < 0.28) {
       const lrPos = tStart.hands['L.L'];
       hands['L.L'] = lrPos; hands['F.R'] = lrPos;
@@ -717,112 +744,111 @@ function evaluateScene3D(u) {
         { pair: ['L.R', 'F.L'], pos: rlPos, place: 'F.head_above', grip: 'L_under_F' },
         { pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' },
       ];
-    } else {
-      const rp = smoothstep((m - 0.28) / 0.50);
-      hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], rp);
-      hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], rp);
+    } else if (m < 0.68) {
+      const rp = smoother((m - 0.28) / 0.40);
+      hands['L.L'] = V.lerp(tStart.hands['L.L'], freeLL, rp);
+      hands['F.R'] = V.lerp(tStart.hands['F.R'], freeFR, rp);
       activeHolds = [{ pair: ['L.R', 'F.L'], pos: rlPos, place: 'F.head_above', grip: 'L_under_F' }];
+    } else {
+      const cp = smoother((m - 0.68) / 0.32);
+      hands['L.L'] = V.lerp(freeLL, tEnd.hands['L.L'], cp);
+      hands['F.R'] = V.lerp(freeFR, tEnd.hands['F.R'], cp);
+      activeHolds = m > 0.82 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.L'], pos: rlPos, place: 'between_mid', grip: 'L_under_F' }];
     }
     contacts = [];
   } else if (pt === 'leader_right_turn_behind_back') {
-    // L turns +360 CW: L.R-F.L -> behind back L.L-F.L -> back to L.R-F.L
     const backMid = localToWorld(L, -0.16, 1.04, 0.0);
     const backRight = localToWorld(L, -0.14, 1.04, 0.14);
     const backLeft = localToWorld(L, -0.14, 1.04, -0.14);
-    hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], s);
+    const tailCatch = smoother(clamp((m - 0.68) / 0.32, 0, 1));
+    hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], tailCatch);
     if (m < 0.34) {
-      const p = smoothstep(m / 0.34);
+      const p = smoother(m / 0.34);
       const rlPos = V.lerp(tStart.hands['L.R'], backRight, p);
       hands['L.R'] = rlPos; hands['F.L'] = rlPos;
       hands['L.L'] = V.lerp(tStart.hands['L.L'], backLeft, p);
       activeHolds = [{ pair: ['L.R', 'F.L'], pos: rlPos, place: 'L.R_waist_back', grip: 'L_under_F' }];
     } else if (m < 0.68) {
-      const p = smoothstep((m - 0.34) / 0.34);
+      const p = smoother((m - 0.34) / 0.34);
       const llPos = V.lerp(backMid, backLeft, p * 0.65);
       hands['L.L'] = llPos; hands['F.L'] = llPos;
       hands['L.R'] = localToWorld(L, 0.18, 1.02, 0.24);
       activeHolds = [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'L.C_lower_back', grip: 'L_under_F' }];
     } else {
-      const p = smoothstep((m - 0.68) / 0.32);
-      const rlPos = V.lerp(backLeft, tEnd.hands['L.R'], p);
+      const rlPos = V.lerp(backLeft, tEnd.hands['L.R'], tailCatch);
       hands['L.R'] = rlPos; hands['F.L'] = rlPos;
-      hands['L.L'] = V.lerp(backLeft, tEnd.hands['L.L'], p);
-      activeHolds = [{ pair: ['L.R', 'F.L'], pos: rlPos, place: 'between_mid', grip: 'L_under_F' }];
+      hands['L.L'] = V.lerp(backLeft, tEnd.hands['L.L'], tailCatch);
+      activeHolds = m > 0.84 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.L'], pos: rlPos, place: 'between_mid', grip: 'L_under_F' }];
     }
     contacts = [];
   } else if (pt === 'follower_right_turn') {
-    const haloLift = Math.sin(Math.PI * smoothstep(clamp((m - 0.04) / 0.92, 0, 1)));
+    const haloLift = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.88, 0, 1)));
     const fHead = localToWorld(F, 0.02, 1.88, 0);
-    if (edge.to === 'hammerlock_FL_RR_high_pre5') {
+    if (edge.to === 'hammerlock_FL_pre5') {
       const rrBase = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s);
       const rrPos = V.lerp(rrBase, fHead, haloLift * 0.92);
       hands['L.R'] = rrPos; hands['F.R'] = rrPos;
-      const llPos = V.lerp(tStart.hands['L.L'], localToWorld(F, -0.14, 1.04, 0.15), smoothstep(clamp((m - 0.15) / 0.78, 0, 1)));
+      const llPos = V.lerp(tStart.hands['L.L'], localToWorld(F, -0.14, 1.04, 0.15), smoother(clamp((m - 0.15) / 0.78, 0, 1)));
       hands['L.L'] = llPos; hands['F.L'] = llPos;
       activeHolds = [
         { pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' },
         { pair: ['L.L', 'F.L'], pos: llPos, place: 'F.R_waist_back', grip: 'L_under_F' },
       ];
       contacts = [];
-    } else if (edge.from === 'open_RL_pre1') {
-      // R-L leads F right turn; L.L catches F.R low near end -> open_both (R_high)
+    } else if (startVariant === 'RR') {
+      // R-R leads F right turn; tail adapts to chosen endVariant (crossed_L_over_R / both / both_R_high)
+      const rrBase = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s);
+      const rrPos = V.lerp(rrBase, fHead, haloLift * 0.90);
+      if (endVariant === 'crossed_L_over_R') {
+        hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+      } else {
+        hands['L.R'] = m < 0.76 ? rrPos : V.lerp(rrPos, tEnd.hands['L.R'], smoother((m - 0.76) / 0.24));
+        hands['F.R'] = m < 0.76 ? rrPos : V.lerp(rrPos, tEnd.hands['F.R'], smoother((m - 0.76) / 0.24));
+      }
+      const catchP = smoother(clamp((m - 0.46) / 0.52, 0, 1));
+      hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], catchP);
+      hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], catchP);
+      activeHolds = m > 0.82 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' }];
+      contacts = [];
+    } else {
+      // R-L leads F right turn (from RL / both / both_cbl_R_high); tail adapts to endVariant (both_R_high / both / RL)
       const rlBase = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s);
       const rlPos = V.lerp(rlBase, fHead, haloLift * 0.90);
       hands['L.R'] = rlPos; hands['F.L'] = rlPos;
-      const catchP = smoothstep(clamp((m - 0.55) / 0.45, 0, 1));
+      const catchP = smoother(clamp((m - 0.55) / 0.45, 0, 1));
       hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], catchP);
       hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], catchP);
-      activeHolds = [{ pair: ['L.R', 'F.L'], pos: rlPos, place: 'F.head_above', grip: 'L_under_F' }];
-      if (catchP > 0.72) {
-        activeHolds.push({ pair: ['L.L', 'F.R'], pos: hands['L.L'], place: 'between_low', grip: 'L_under_F' });
-      }
-      contacts = [];
-    } else if (edge.from === 'open_RR_pre1') {
-      // R-R leads F right turn; L.L catches F.L mid-turn & crosses OVER R-R -> open_crossed_L_over_R_pre5
-      const rrBase = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s);
-      const rrPos = V.lerp(rrBase, fHead, haloLift * 0.90);
-      hands['L.R'] = rrPos; hands['F.R'] = rrPos;
-      const catchP = smoothstep(clamp((m - 0.46) / 0.52, 0, 1));
-      hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], catchP);
-      hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], catchP);
-      activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' }];
-      if (catchP > 0.72) {
-        activeHolds.push({ pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'between_mid', grip: 'L_under_F' });
-      }
+      activeHolds = m > 0.80 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.L'], pos: rlPos, place: 'F.head_above', grip: 'L_under_F' }];
       contacts = [];
     }
   } else if (pt === 'follower_hair_comb') {
-    if (edge.from === 'open_both_pre5') {
-      // IMG_0023: Keep L.L-F.R connected; comb L.R-F.L over F head -> Closed Position
+    if (edge.from === 'open_pre5') {
+      // IMG_0023: Keep/catch L.L-F.R; comb L.R-F.L over F head -> Closed Position
       const lrPos = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
-      hands['L.L'] = lrPos; hands['F.R'] = lrPos;
+      hands['L.L'] = lrPos;
+      hands['F.R'] = startVariant === 'RL' ? V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], s) : lrPos;
       const overHead = localToWorld(F, -0.02, 1.86, -0.05);
       const fNeck = localToWorld(F, -0.11, 1.49, -0.06);
       if (m < 0.52) {
-        const p = smoothstep(m / 0.52);
+        const p = smoother(m / 0.52);
         const rlPos = V.lerp(tStart.hands['L.R'], overHead, p);
         hands['L.R'] = rlPos; hands['F.L'] = rlPos;
-        activeHolds = [
-          { pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' },
-          { pair: ['L.R', 'F.L'], pos: rlPos, place: 'F.head_above', grip: 'L_under_F' },
-        ];
+        activeHolds = [{ pair: ['L.R', 'F.L'], pos: rlPos, place: 'F.head_above', grip: 'L_under_F' }];
+        if (startVariant !== 'RL') activeHolds.unshift({ pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' });
         contacts = [];
       } else {
-        const p = smoothstep((m - 0.52) / 0.48);
+        const p = smoother((m - 0.52) / 0.48);
         hands['F.L'] = p < 0.45 ? V.lerp(overHead, fNeck, p / 0.45) : V.lerp(fNeck, tEnd.hands['F.L'], (p - 0.45) / 0.55);
         hands['L.R'] = V.lerp(overHead, tEnd.hands['L.R'], p);
-        activeHolds = [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' }];
-        contacts = p > 0.65 ? [
-          { hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] },
-          { hand: 'F.L', target: 'L.R_shoulder_back', pos: hands['F.L'] },
-        ] : [];
+        activeHolds = (startVariant !== 'RL' || p > 0.72) ? tEnd.activeHolds : [];
+        contacts = p > 0.65 ? tEnd.contacts : [];
       }
     } else {
       // IMG_9259: Hammerlock R-R hair-comb -> L.R on F left shoulder
       const llPos = localToWorld(F, -0.14, 1.04, 0.15);
       hands['L.L'] = llPos; hands['F.L'] = llPos;
       if (m < 0.58) {
-        const p = smoothstep(m / 0.58);
+        const p = smoother(m / 0.58);
         const overHead = localToWorld(F, -0.02, 1.86, 0.08);
         const rrPos = V.lerp(tStart.hands['L.R'], overHead, p);
         hands['L.R'] = rrPos; hands['F.R'] = rrPos;
@@ -832,7 +858,7 @@ function evaluateScene3D(u) {
         ];
         contacts = [];
       } else {
-        const p = smoothstep((m - 0.58) / 0.42);
+        const p = smoother((m - 0.58) / 0.42);
         const overHead = localToWorld(F, -0.02, 1.86, 0.08);
         const neck = localToWorld(F, -0.11, 1.49, 0.05);
         hands['F.R'] = p < 0.5 ? V.lerp(overHead, neck, p * 2) : V.lerp(neck, tEnd.hands['F.R'], (p - 0.5) * 2);
@@ -843,26 +869,29 @@ function evaluateScene3D(u) {
     }
   } else if (pt === 'inside_turn') {
     if (edge.from === 'closed_pre1') {
-      // IMG_0023: Closed -> Open L-R Inside Turn via L.L-F.R overhead CCW arc
-      const haloLift = Math.sin(Math.PI * smoothstep(clamp((m - 0.08) / 0.86, 0, 1)));
+      const haloLift = Math.sin(Math.PI * smoother(clamp((m - 0.08) / 0.82, 0, 1)));
       const fHead = localToWorld(F, 0.02, 1.88, 0);
       const lrBase = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
       const lrPos = V.lerp(lrBase, fHead, haloLift * 0.90);
-      hands['L.L'] = lrPos; hands['F.R'] = lrPos;
+      if (endVariant === 'RL') {
+        hands['L.L'] = m < 0.72 ? lrPos : V.lerp(lrPos, tEnd.hands['L.L'], smoother((m - 0.72) / 0.28));
+        hands['F.R'] = m < 0.72 ? lrPos : V.lerp(lrPos, tEnd.hands['F.R'], smoother((m - 0.72) / 0.28));
+      } else {
+        hands['L.L'] = lrPos; hands['F.R'] = lrPos;
+      }
       if (m < 0.36) {
         hands['L.R'] = localToWorld(F, -0.13, 1.30, -0.11);
         hands['F.L'] = localToWorld(L, -0.11, 1.37, 0.19);
         contacts = [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
       } else {
-        const rp = smoothstep((m - 0.36) / 0.45);
+        const rp = smoother((m - 0.36) / 0.50);
         hands['L.R'] = V.lerp(localToWorld(F, -0.13, 1.30, -0.11), tEnd.hands['L.R'], rp);
         hands['F.L'] = V.lerp(localToWorld(L, -0.11, 1.37, 0.19), tEnd.hands['F.L'], rp);
         contacts = [];
       }
-      activeHolds = [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' }];
+      activeHolds = m > 0.80 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' }];
     } else {
-      // IMG_9259: Hammerlock L-L continuous unwind
-      const unwrapP = smoothstep(clamp((m - 0.22) / 0.76, 0, 1));
+      const unwrapP = smoother(clamp((m - 0.22) / 0.76, 0, 1));
       const hammerPt = localToWorld(F, -0.14, 1.04, 0.15);
       const lowEnd = tEnd.hands['L.L'];
       const llPos = V.lerp(hammerPt, lowEnd, unwrapP);
@@ -871,7 +900,7 @@ function evaluateScene3D(u) {
         hands['L.R'] = localToWorld(F, 0.11, 1.37, -0.19);
         contacts = [{ hand: 'L.R', target: 'F.L_shoulder_front', pos: hands['L.R'] }];
       } else {
-        const rp = smoothstep((m - 0.52) / 0.48);
+        const rp = smoother((m - 0.52) / 0.48);
         hands['L.R'] = V.lerp(localToWorld(F, 0.11, 1.37, -0.19), tEnd.hands['L.R'], rp);
         contacts = [];
       }
@@ -882,25 +911,23 @@ function evaluateScene3D(u) {
     const lHead = localToWorld(L, 0.02, 1.88, -0.05);
     const lNeck = localToWorld(L, -0.10, 1.50, -0.16);
     if (m < 0.55) {
-      const p = smoothstep(m / 0.55);
+      const p = smoother(m / 0.55);
       const llPos = V.lerp(tStart.hands['L.L'], lHead, p);
       hands['L.L'] = llPos; hands['F.L'] = llPos;
-      hands['L.R'] = V.lerp(tStart.hands['L.R'], localToWorld(F, -0.13, 1.30, -0.11), smoothstep(clamp((m - 0.20) / 0.40, 0, 1)));
+      hands['L.R'] = V.lerp(tStart.hands['L.R'], localToWorld(F, -0.13, 1.30, -0.11), smoother(clamp((m - 0.20) / 0.40, 0, 1)));
       hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], p * 0.40);
       activeHolds = [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'L.head_above', grip: 'L_under_F' }];
       contacts = m > 0.40 ? [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }] : [];
     } else {
-      const p = smoothstep((m - 0.55) / 0.45);
+      const p = smoother((m - 0.55) / 0.45);
       hands['L.L'] = p < 0.45 ? V.lerp(lHead, lNeck, p / 0.45) : V.lerp(lNeck, tEnd.hands['L.L'], (p - 0.45) / 0.55);
       hands['F.L'] = V.lerp(lHead, tEnd.hands['F.L'], p);
       hands['L.R'] = tEnd.hands['L.R'];
       hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], 0.40 + 0.60 * p);
-      activeHolds = p > 0.78 ? [{ pair: ['L.L', 'F.R'], pos: tEnd.hands['L.L'], place: 'between_mid', grip: 'L_under_F' }] : [];
-      contacts = [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
+      activeHolds = p > 0.78 ? tEnd.activeHolds : [];
+      contacts = tEnd.contacts;
     }
   } else if (pt === 'leader_head_comb_hand_slide') {
-    // IMG_0023 Bar 4 567: L approaches & rotates CCW (-36°) bringing right shoulder toward F;
-    // L.L-F.R combs over L's head -> F.R glides down L.R_shoulder_front -> L.R catches F.R (R-R handshake)!
     const lHead = localToWorld(L, 0.04, 1.86, 0.08);
     const lRShoulder = localToWorld(L, 0.13, 1.38, 0.21);
     const catchPt = localToWorld(L, 0.24, 1.18, 0.18);
@@ -926,17 +953,16 @@ function evaluateScene3D(u) {
       const rrPos = V.lerp(catchPt, tEnd.hands['L.R'], p);
       hands['L.R'] = rrPos; hands['F.R'] = rrPos;
       hands['L.L'] = tEnd.hands['L.L'];
-      activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_mid', grip: 'handshake' }];
+      activeHolds = tEnd.activeHolds;
       contacts = [];
     }
   } else if (pt === 'sombrero') {
-    // IMG_0023 Bar 5 567: Double connected comb! R-R over F head + L-L over L head -> Closed Position
     const fHead = localToWorld(F, 0.00, 1.88,  0.04);
     const fNeck = localToWorld(F, -0.12, 1.48, 0.04);
     const lHead = localToWorld(L, 0.00, 1.88, -0.04);
     const lNeck = localToWorld(L, -0.12, 1.48, -0.04);
     if (m < 0.42) {
-      const p = smoothstep(m / 0.42);
+      const p = smoother(m / 0.42);
       const rrPos = V.lerp(tStart.hands['L.R'], fHead, p);
       const llPos = V.lerp(tStart.hands['L.L'], lHead, p);
       hands['L.R'] = rrPos; hands['F.R'] = rrPos;
@@ -947,7 +973,7 @@ function evaluateScene3D(u) {
       ];
       contacts = [];
     } else if (m < 0.72) {
-      const p = smoothstep((m - 0.42) / 0.30);
+      const p = smoother((m - 0.42) / 0.30);
       const rrPos = V.lerp(fHead, fNeck, p);
       const llPos = V.lerp(lHead, lNeck, p);
       hands['L.R'] = rrPos; hands['F.R'] = rrPos;
@@ -958,20 +984,17 @@ function evaluateScene3D(u) {
       ];
       contacts = [];
     } else {
-      const p = smoothstep((m - 0.72) / 0.28);
+      const p = smoother((m - 0.72) / 0.28);
       hands['L.R'] = V.lerp(fNeck, tEnd.hands['L.R'], p);
       hands['F.L'] = V.lerp(lNeck, tEnd.hands['F.L'], p);
       hands['L.L'] = V.lerp(lNeck, tEnd.hands['L.L'], p);
       hands['F.R'] = V.lerp(fNeck, tEnd.hands['F.R'], p);
-      activeHolds = p > 0.72 ? [{ pair: ['L.L', 'F.R'], pos: tEnd.hands['L.L'], place: 'between_mid', grip: 'L_under_F' }] : [];
-      contacts = p > 0.55 ? [
-        { hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] },
-        { hand: 'F.L', target: 'L.R_shoulder_back', pos: hands['F.L'] },
-      ] : [];
+      activeHolds = p > 0.72 ? tEnd.activeHolds : [];
+      contacts = p > 0.55 ? tEnd.contacts : [];
     }
   } else if (pt === 'hand_switch') {
-    const p1 = smoothstep(clamp(m / 0.45, 0, 1));
-    const p2 = smoothstep(clamp((m - 0.35) / 0.50, 0, 1));
+    const p1 = smoother(clamp(m / 0.45, 0, 1));
+    const p2 = smoother(clamp((m - 0.35) / 0.50, 0, 1));
     hands['L.R'] = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], p1);
     hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], p1);
     hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], p2);
@@ -981,24 +1004,32 @@ function evaluateScene3D(u) {
     if (p2 > 0.75) activeHolds.push({ pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'between_low', grip: 'L_under_F' });
     contacts = [];
   } else if (pt === 'cbl') {
-    const lrPt = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
-    hands['L.L'] = lrPt; hands['F.R'] = lrPt;
+    // Dynamic CBL: adapts smoothly to chosen output variant (LR, both, both_R_high, RL)!
+    if (endVariant === 'RL') {
+      const dropP = smoother(clamp((m - 0.60) / 0.36, 0, 1));
+      hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], dropP);
+      hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], dropP);
+    } else {
+      const lrPt = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
+      hands['L.L'] = lrPt; hands['F.R'] = lrPt;
+    }
     if (m < 0.55) {
       hands['L.R'] = localToWorld(F, -0.13, 1.30, -0.11);
       hands['F.L'] = localToWorld(L, -0.11, 1.37, 0.19);
       contacts = [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
+      activeHolds = [{ pair: ['L.L', 'F.R'], pos: hands['L.L'], place: 'between_mid', grip: 'L_under_F' }];
     } else {
-      const rp = smoother(clamp((m - 0.55) / 0.40, 0, 1));
+      const rp = smoother(clamp((m - 0.55) / 0.42, 0, 1));
       hands['L.R'] = V.lerp(localToWorld(F, -0.13, 1.30, -0.11), tEnd.hands['L.R'], rp);
       hands['F.L'] = V.lerp(localToWorld(L, -0.11, 1.37, 0.19), tEnd.hands['F.L'], rp);
       contacts = [];
+      activeHolds = m > 0.80 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.R'], pos: hands['L.L'], place: 'between_mid', grip: 'L_under_F' }];
     }
-    activeHolds = [{ pair: ['L.L', 'F.R'], pos: lrPt, place: 'between_mid', grip: 'L_under_F' }];
   }
 
   const feetL = computeFeetForStep(L, 'L', edge.beats, u, edge.slot_swap);
   const feetF = computeFeetForStep(F, 'F', edge.beats, u, edge.slot_swap);
-  return { L, F, leanL, leanF, hands, activeHolds, contacts, feetL, feetF, beats: edge.beats, activeVariant: null, lookahead };
+  return { L, F, leanL, leanF, hands, activeHolds, contacts, feetL, feetF, beats: edge.beats, activeVariant: null, inVar: startVariant, outVar: endVariant, chainedToNext };
 }
 
 // ============================================================
@@ -1281,7 +1312,9 @@ function updateBeatOverlay(sc) {
   const wrap = document.getElementById('beat-pills');
   const cap = document.getElementById('stage-caption');
   if (!beats) {
-    const nid = state.selectedType === 'node' ? state.selectedId : null;
+    const nid = state.selectedType === 'node'
+      ? state.selectedId
+      : (state.selectedType === 'corridor' && state.selectedId ? state.selectedId.split('->')[0] : null);
     const node = nid ? GRAPH_DATA.nodes[nid] : null;
     const vTag = sc.activeVariant
       ? `<span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/50 text-xs font-mono font-semibold">⚡ ${sc.activeVariant.id}</span>`
@@ -1292,6 +1325,9 @@ function updateBeatOverlay(sc) {
   }
   const labels = beats === '123' ? ['(8)', '1', '2', '3'] : ['(4)', '5', '6', '7'];
   const activeIdx = state.u3d < 0.25 ? 0 : (state.u3d < 0.50 ? 1 : (state.u3d < 0.75 ? 2 : 3));
+  const vBadge = (sc.inVar || sc.outVar)
+    ? `<span class="px-1.5 py-0.5 rounded bg-[var(--card)] text-[var(--primary)] border border-[var(--primary)] text-xs font-mono font-semibold">${sc.inVar || '?'}→${sc.outVar || '?'}</span>`
+    : '';
   wrap.innerHTML = labels.map((lb, idx) => {
     const on = idx === activeIdx;
     const isPause = idx === 0;
@@ -1301,7 +1337,7 @@ function updateBeatOverlay(sc) {
           : 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold')
       : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)]';
     return `<span class="px-2 py-0.5 rounded font-mono text-xs border ${cls}">${lb}</span>`;
-  }).join('') + (sc.lookahead ? `<span class="px-1.5 py-0.5 rounded bg-[var(--card)] text-[var(--primary)] border border-[var(--primary)] text-xs font-mono font-semibold">🔮→${sc.lookahead.variantId}</span>` : '');
+  }).join('') + vBadge;
   const edge = GRAPH_DATA.edges[state.edge3dId];
   cap.textContent = edge ? edge.name : '';
 }
@@ -1400,27 +1436,13 @@ function rectEdgePoint(cx, cy, dx, dy, hw, hh) {
 
 function initGraphLayout() {
   const ids = Object.keys(GRAPH_DATA.nodes);
-  // Clean planar layout: Central backbone (closed_pre1 <-> open_LR_pre5 -> open_LR_pre1),
-  // Top-Left IMG_0023 R-L / Outside Turn loop, Top-Right IMG_0023 Shoulder Slide / Sombrero loop,
-  // Bottom IMG_9259 Hammerlock loop.
+  // Clean 5-Macro-Node planar layout with generous corridor separation:
   const presets = {
-    // Central backbone
-    closed_pre1:                   { x:  490, y: 310 },
-    open_LR_pre5:                  { x:  890, y: 310 },
-    open_LR_pre1:                  { x: 1270, y: 310 },
-    // Top-left loop (IMG_0023 Bars 1-3: open_both & R-L)
-    open_both_pre5:                { x:   70, y: 240 },
-    open_both_pre1:                { x:   70, y:  10 },
-    open_RL_pre5:                  { x: -370, y:  10 },
-    open_RL_pre1:                  { x: -370, y: 240 },
-    // Top-right loop (IMG_0023 Bars 4-5: R-R & Sombrero)
-    open_RR_pre1:                  { x: 1020, y:  95 },
-    open_crossed_L_over_R_pre5:    { x:  620, y:  55 },
-    // Bottom loop (IMG_9259 Bars 1-3: Hammerlock)
-    open_crossed_R_over_L_pre1:    { x: 1010, y: 525 },
-    hammerlock_FL_RR_high_pre5:    { x:  820, y: 720 },
-    hammerlock_FL_R_Lshoulder_pre1:{ x:  430, y: 720 },
-    open_LL_pre5:                  { x:  240, y: 525 },
+    closed_pre1:        { x: 110, y: 180 },
+    open_pre5:          { x: 645, y: 180 },
+    open_pre1:          { x: 645, y: 530 },
+    hammerlock_FL_pre5: { x: 390, y: 720 },
+    hammerlock_FL_pre1: { x: 110, y: 515 },
   };
   let extraIdx = 0;
   for (const nid of ids) {
@@ -1428,7 +1450,7 @@ function initGraphLayout() {
       state.nodePos[nid] = { ...presets[nid] };
     } else {
       const ang = (extraIdx++ / Math.max(1, ids.length)) * Math.PI * 2;
-      state.nodePos[nid] = { x: 480 + Math.cos(ang) * 420, y: 340 + Math.sin(ang) * 300 };
+      state.nodePos[nid] = { x: 380 + Math.cos(ang) * 320, y: 380 + Math.sin(ang) * 240 };
     }
   }
   fitGraphView();
@@ -1438,8 +1460,9 @@ function fitGraphView() {
   const rect = document.getElementById('graph-wrap').getBoundingClientRect();
   const xs = Object.values(state.nodePos).map(p => p.x);
   const ys = Object.values(state.nodePos).map(p => p.y);
-  const minX = Math.min(...xs) - 135, maxX = Math.max(...xs) + 135;
-  const minY = Math.min(...ys) - 85,  maxY = Math.max(...ys) + 85;
+  const rightPad = state.expandParallel ? 285 : 205;
+  const minX = Math.min(...xs) - 160, maxX = Math.max(...xs) + rightPad;
+  const minY = Math.min(...ys) - 125, maxY = Math.max(...ys) + 95;
   const gw = Math.max(200, maxX - minX);
   const gh = Math.max(200, maxY - minY);
   const scale = Math.min((rect.width || 760) / gw, (rect.height || 560) / gh, 1.15);
@@ -1448,11 +1471,24 @@ function fitGraphView() {
   state.view.y = ((rect.height || 560) - gh * state.view.scale) * 0.5 - minY * state.view.scale;
 }
 
+function edgeMatchesFilters(eid, comboEdgeSet) {
+  const e = GRAPH_DATA.edges[eid];
+  if (state.activeComboId && !comboEdgeSet.has(eid)) return false;
+  if (state.patternFilter && e.pattern_type !== state.patternFilter) return false;
+  if (state.coldMode && !isColdEdge(eid)) return false;
+  // When a Macro Node is selected with a specific Variant filter, highlight only compatible outgoing edges!
+  if (state.selectedType === 'node' && state.selectedId && state.activeVariantId) {
+    if (e.from !== state.selectedId) return false;
+    if (!getEdgeAllowedIn(e).includes(state.activeVariantId)) return false;
+  }
+  return true;
+}
+
 function renderGraph() {
   const tc = getThemeColors();
   const col123 = tc.warning;   // Yellow/Amber: pre_1 nodes & 123 edges
   const col567 = tc.primary;   // Blue:         pre_5 nodes & 567 edges
-  const colActive = '#ef4444'; // Red:          selected or currently demonstrating nodes & edges
+  const colActive = '#ef4444'; // Red:          selected or currently demonstrating
   svg.innerHTML = '';
 
   const defs = el('defs');
@@ -1490,115 +1526,181 @@ function renderGraph() {
     }
   }
 
-  // Also track incident nodes for patternFilter & coldMode dimming
-  const patternNodeSet = new Set();
-  const coldNodeSet = new Set();
-  for (const [eid, e] of Object.entries(GRAPH_DATA.edges)) {
-    if (!state.patternFilter || e.pattern_type === state.patternFilter) {
-      patternNodeSet.add(e.from); patternNodeSet.add(e.to);
-    }
-    if (isColdEdge(eid)) {
-      coldNodeSet.add(e.from); coldNodeSet.add(e.to);
-    }
-  }
-
-  const pairGroups = {};
-  for (const [eid, e] of Object.entries(GRAPH_DATA.edges)) {
-    const key = [e.from, e.to].sort().join('|');
-    (pairGroups[key] ||= []).push(eid);
-  }
-
+  // Group edges by directed corridor: "from->to"
+  const corridors = {};
   const outCount = {};
-  for (const e of Object.values(GRAPH_DATA.edges)) {
+  const filteredNodeSet = new Set();
+  for (const [eid, e] of Object.entries(GRAPH_DATA.edges)) {
+    const ckey = `${e.from}->${e.to}`;
+    (corridors[ckey] ||= []).push(eid);
     outCount[e.from] = (outCount[e.from] || 0) + 1;
+    if (edgeMatchesFilters(eid, comboEdgeSet)) {
+      filteredNodeSet.add(e.from);
+      filteredNodeSet.add(e.to);
+    }
   }
 
-  const NODE_HW = 92, NODE_HH = 32;
+  const NODE_HW = 98, NODE_HH = 34;
+  const queuedPaths = [];
+  const queuedLabels = [];
 
-  // 1. Draw Edges (paths underneath, pill labels on top layer)
-  for (const [eid, e] of Object.entries(GRAPH_DATA.edges)) {
-    const p1 = state.nodePos[e.from];
-    const p2 = state.nodePos[e.to];
+  const drawSingleArrow = (startPt, endPt, cx, cy, opts) => {
+    const priority = opts.isActive ? 2 : (opts.opacity > 0.5 ? 1 : 0);
+    const pathD = `M ${startPt.x} ${startPt.y} Q ${cx} ${cy} ${endPt.x} ${endPt.y}`;
+    const eg = el('g', { class: 'edge-hit', opacity: opts.opacity });
+    eg.appendChild(el('path', { d: pathD, fill: 'none', stroke: 'transparent', 'stroke-width': 20 }));
+    eg.appendChild(el('path', {
+      d: pathD, fill: 'none', stroke: opts.stroke, 'stroke-width': opts.strokeWidth,
+      'marker-end': opts.marker,
+      class: opts.dashed ? 'edge-cold' : '',
+    }));
+    eg.addEventListener('click', (ev) => { ev.stopPropagation(); opts.onClick(); });
+    queuedPaths.push({ priority, el: eg });
+
+    const t = opts.labelT ?? 0.5;
+    const mt = 1 - t;
+    const mx = mt * mt * startPt.x + 2 * mt * t * cx + t * t * endPt.x + (opts.labelOffsetX || 0);
+    const my = mt * mt * startPt.y + 2 * mt * t * cy + t * t * endPt.y + (opts.labelOffsetY || 0);
+    const bw = Math.max(88, textWidthPx(opts.label) + 20);
+    const lg = el('g', { class: 'edge-hit', opacity: opts.opacity });
+    lg.appendChild(el('rect', {
+      x: mx - bw / 2, y: my - 12.5, width: bw, height: 25, rx: 12.5,
+      fill: tc.card, stroke: opts.stroke, 'stroke-width': opts.isActive ? 2.2 : 1.4,
+    }));
+    lg.appendChild(el('text', {
+      x: mx, y: my + 4.2, 'text-anchor': 'middle', 'font-size': 11.5,
+      fill: opts.stroke, 'font-weight': opts.isActive ? '700' : '600',
+    }, opts.label));
+    lg.addEventListener('click', (ev) => { ev.stopPropagation(); opts.onClick(); });
+    queuedLabels.push({ priority, el: lg });
+  };
+
+  // 1. Draw Corridors (Smart Bundled by default, or Fanned Out when state.expandParallel=true)
+  for (const [ckey, eids] of Object.entries(corridors)) {
+    const [fromId, toId] = ckey.split('->');
+    const p1 = state.nodePos[fromId];
+    const p2 = state.nodePos[toId];
     if (!p1 || !p2) continue;
 
+    const hasReverse = Boolean(corridors[`${toId}->${fromId}`]);
     const dx = p2.x - p1.x, dy = p2.y - p1.y;
     const dist = Math.hypot(dx, dy) || 1;
     const nx = -dy / dist, ny = dx / dist;
-
-    const group = pairGroups[[e.from, e.to].sort().join('|')];
-    const gIdx = group.indexOf(eid);
-    const curveBase = group.length > 1 ? (gIdx - (group.length - 1) / 2) * 76 : 22;
-
+    const isVertical = Math.abs(dy) > Math.abs(dx) * 1.15;
     const startPt = rectEdgePoint(p1.x, p1.y, dx, dy, NODE_HW + 2, NODE_HH + 2);
     const endPt   = rectEdgePoint(p2.x, p2.y, -dx, -dy, NODE_HW + 6, NODE_HH + 6);
-    const cx = (startPt.x + endPt.x) * 0.5 + nx * curveBase;
-    const cy = (startPt.y + endPt.y) * 0.5 + ny * curveBase;
-    const pathD = `M ${startPt.x} ${startPt.y} Q ${cx} ${cy} ${endPt.x} ${endPt.y}`;
 
-    const cold = isColdEdge(eid);
-    const is123 = e.beats === '123';
-    const isSelected = (state.selectedType === 'edge' && state.selectedId === eid) || activeComboEdge === eid;
-    const isFromSelectedNode = state.selectedType === 'node' && e.from === state.selectedId;
-    const matchesPattern = !state.patternFilter || e.pattern_type === state.patternFilter;
-
-    let opacity = 0.92;
-    if (!isSelected) {
-      if (state.activeComboId && !comboEdgeSet.has(eid)) opacity = 0.14;
-      else if (!matchesPattern) opacity = 0.14;
-      else if (state.coldMode && !cold) opacity = 0.16;
-    } else {
-      opacity = 1.0;
-    }
-
+    const firstEdge = GRAPH_DATA.edges[eids[0]];
+    const is123 = firstEdge.beats === '123';
     const baseBeatColor = is123 ? col123 : col567;
-    const stroke = isSelected ? colActive : baseBeatColor;
-    const marker = isSelected ? 'url(#arr-active)' : (is123 ? 'url(#arr-123)' : 'url(#arr-567)');
-    const strokeWidth = isSelected ? 3.8 : (isFromSelectedNode ? 2.9 : Math.min(3.6, 2.0 + (e.usage_count || 1) * 0.45));
+    const baseMarker = is123 ? 'url(#arr-123)' : 'url(#arr-567)';
 
-    const eg = el('g', { class: 'edge-hit', opacity });
-    eg.appendChild(el('path', { d: pathD, fill: 'none', stroke: 'transparent', 'stroke-width': 18 }));
-    eg.appendChild(el('path', {
-      d: pathD, fill: 'none', stroke, 'stroke-width': strokeWidth,
-      'marker-end': marker,
-      class: (cold && !isSelected) ? 'edge-cold' : '',
-    }));
-    eg.addEventListener('click', (ev) => { ev.stopPropagation(); selectEdge(eid, true); });
-    edgePathsLayer.appendChild(eg);
+    if (state.expandParallel && eids.length > 1) {
+      // Expanded mode: fan out every parallel edge with non-overlapping pills
+      const baseOff = hasReverse ? (isVertical ? 112 : 94) : 26;
+      const spread = isVertical ? 34 : 58;
+      eids.forEach((eid, idx) => {
+        const e = GRAPH_DATA.edges[eid];
+        const isSelected = (state.selectedType === 'edge' && state.selectedId === eid) || activeComboEdge === eid;
+        const matches = edgeMatchesFilters(eid, comboEdgeSet);
+        const cold = isColdEdge(eid);
+        const off = baseOff + (idx - (eids.length - 1) / 2) * spread;
+        const cx = (startPt.x + endPt.x) * 0.5 + nx * off;
+        const cy = (startPt.y + endPt.y) * 0.5 + ny * off;
+        const rawShort = e.name.split('（')[0].replace(/→.*/, '').trim();
+        const shortName = rawShort.length > 15 ? rawShort.slice(0, 14) + '…' : rawShort;
+        const label = `${e.beats} · ${shortName} (${e.usage_count || 0}x)`;
+        // On steep/vertical corridors, stagger labelT vertically along each arc & nudge outward so wide pills never collide
+        const frac = eids.length > 1 ? idx / (eids.length - 1) : 0.5;
+        const labelT = isVertical ? (0.16 + frac * 0.68) : 0.5;
+        const labelOffsetX = isVertical ? (nx >= 0 ? 58 : -58) : 0;
+        drawSingleArrow(startPt, endPt, cx, cy, {
+          opacity: isSelected ? 1.0 : (matches ? 0.92 : 0.14),
+          stroke: isSelected ? colActive : baseBeatColor,
+          marker: isSelected ? 'url(#arr-active)' : baseMarker,
+          strokeWidth: isSelected ? 3.8 : 2.3,
+          dashed: cold && !isSelected,
+          isActive: isSelected,
+          label,
+          labelT,
+          labelOffsetX,
+          onClick: () => selectEdge(eid, true),
+        });
+      });
+    } else {
+      // Smart Corridor Bundle mode (clean & scalable to dozens of parallel moves!)
+      const activeEid = eids.find(eid => (state.selectedType === 'edge' && state.selectedId === eid) || activeComboEdge === eid) || null;
+      const isCorridorSel = state.selectedType === 'corridor' && state.selectedId === ckey;
+      const isActive = Boolean(activeEid || isCorridorSel);
+      const matchingEids = eids.filter(eid => edgeMatchesFilters(eid, comboEdgeSet));
+      const anyFilterActive = Boolean(state.activeComboId || state.patternFilter || state.coldMode || (state.selectedType === 'node' && state.activeVariantId));
+      const visibleEids = anyFilterActive ? matchingEids : eids;
+      const hasVisible = visibleEids.length > 0 || isActive;
 
-    // Midpoint pill label on top layer
-    const mx = 0.25 * startPt.x + 0.5 * cx + 0.25 * endPt.x;
-    const my = 0.25 * startPt.y + 0.5 * cy + 0.25 * endPt.y;
-    const shortName = e.name.split('（')[0].replace(/→.*/, '').trim();
-    const prepPrefix = e.from_variant ? '⚡' : '';
-    const badgeTxt = `${prepPrefix}${e.beats} · ${shortName} (${e.usage_count || 0}x)`;
-    const bw = Math.max(84, textWidthPx(badgeTxt) + 20);
+      const off = hasReverse ? (isVertical ? 108 : 86) : 26;
+      const cx = (startPt.x + endPt.x) * 0.5 + nx * off;
+      const cy = (startPt.y + endPt.y) * 0.5 + ny * off;
 
-    const lg = el('g', { class: 'edge-hit', opacity });
-    lg.appendChild(el('rect', {
-      x: mx - bw / 2, y: my - 12, width: bw, height: 24, rx: 12,
-      fill: tc.card,
-      stroke: isSelected ? colActive : baseBeatColor,
-      'stroke-width': isSelected ? 2.2 : 1.3,
-    }));
-    lg.appendChild(el('text', {
-      x: mx, y: my + 4, 'text-anchor': 'middle', 'font-size': 12,
-      fill: isSelected ? colActive : baseBeatColor,
-      'font-weight': isSelected ? '700' : '600',
-    }, badgeTxt));
-    lg.addEventListener('click', (ev) => { ev.stopPropagation(); selectEdge(eid, true); });
-    edgeLabelsLayer.appendChild(lg);
+      let label, onClick, dashed;
+      if (activeEid) {
+        const ae = GRAPH_DATA.edges[activeEid];
+        const shortName = ae.name.split('（')[0].replace(/→.*/, '').trim();
+        const extra = eids.length > 1 ? ` (+${eids.length - 1})` : '';
+        label = `${ae.beats} · ${shortName}${extra}`;
+        onClick = () => (eids.length > 1 ? selectCorridor(ckey) : selectEdge(activeEid, true));
+        dashed = false;
+      } else if (visibleEids.length === 1) {
+        const se = GRAPH_DATA.edges[visibleEids[0]];
+        const shortName = se.name.split('（')[0].replace(/→.*/, '').trim();
+        label = `${se.beats} · ${shortName} (${se.usage_count || 0}x)`;
+        onClick = () => selectEdge(visibleEids[0], true);
+        dashed = isColdEdge(visibleEids[0]);
+      } else {
+        const pool = visibleEids.length > 0 ? visibleEids : eids;
+        const coldInPool = pool.filter(isColdEdge).length;
+        label = `${firstEdge.beats} · ${pool.length} 招${coldInPool > 0 ? ` (${coldInPool}冷)` : ''} ▾`;
+        onClick = () => selectCorridor(ckey);
+        dashed = coldInPool === pool.length && !isActive;
+      }
+
+      const strokeWidth = isActive ? 4.0 : Math.min(4.2, 2.2 + Math.min(4, visibleEids.length || 1) * 0.45);
+      // Stagger vertical bidirectional corridors (t=0.35 means upper-left for down arrow, lower-right for up arrow -> zero overlap!)
+      const labelT = (hasReverse && isVertical) ? 0.35 : 0.5;
+      const labelOffsetX = (hasReverse && isVertical) ? (nx >= 0 ? 18 : -18) : 0;
+      drawSingleArrow(startPt, endPt, cx, cy, {
+        opacity: isActive ? 1.0 : (hasVisible ? 0.94 : 0.14),
+        stroke: isActive ? colActive : baseBeatColor,
+        marker: isActive ? 'url(#arr-active)' : baseMarker,
+        strokeWidth,
+        dashed,
+        isActive,
+        label,
+        labelT,
+        labelOffsetX,
+        onClick,
+      });
+    }
   }
 
-  // 2. Draw Nodes
+  queuedPaths.sort((a, b) => a.priority - b.priority).forEach(q => edgePathsLayer.appendChild(q.el));
+  queuedLabels.sort((a, b) => a.priority - b.priority).forEach(q => edgeLabelsLayer.appendChild(q.el));
+
+  // 2. Draw Macro Nodes
   const activeEdgeObj = (state.selectedType === 'edge' && state.selectedId)
     ? GRAPH_DATA.edges[state.selectedId]
     : (activeComboEdge ? GRAPH_DATA.edges[activeComboEdge] : null);
+  const activeCorridorNodes = (state.selectedType === 'corridor' && state.selectedId)
+    ? state.selectedId.split('->')
+    : [];
 
   for (const [nid, node] of Object.entries(GRAPH_DATA.nodes)) {
     const p = state.nodePos[nid];
     const isPre1 = node.phase === 'pre_1';
     const isSel = state.selectedType === 'node' && state.selectedId === nid;
-    const isEdgeEnd = !!(activeEdgeObj && (activeEdgeObj.from === nid || activeEdgeObj.to === nid));
+    const isEdgeEnd = Boolean(
+      (activeEdgeObj && (activeEdgeObj.from === nid || activeEdgeObj.to === nid)) ||
+      activeCorridorNodes.includes(nid)
+    );
     const isHighlighted = isSel || isEdgeEnd;
     const branches = outCount[nid] || 0;
     const accent = isPre1 ? col123 : col567;
@@ -1606,8 +1708,9 @@ function renderGraph() {
     let nodeOpacity = 1.0;
     if (!isHighlighted) {
       if (state.activeComboId && !comboNodeSet.has(nid)) nodeOpacity = 0.16;
-      else if (state.patternFilter && !patternNodeSet.has(nid)) nodeOpacity = 0.20;
-      else if (state.coldMode && !coldNodeSet.has(nid)) nodeOpacity = 0.24;
+      else if ((state.patternFilter || state.coldMode || (state.selectedType === 'node' && state.activeVariantId)) && !filteredNodeSet.has(nid)) {
+        nodeOpacity = 0.22;
+      }
     }
 
     const ng = el('g', { class: 'node-group', transform: `translate(${p.x},${p.y})`, opacity: nodeOpacity });
@@ -1617,7 +1720,7 @@ function renderGraph() {
         x: -(NODE_HW + 6), y: -(NODE_HH + 6), width: (NODE_HW + 6) * 2, height: (NODE_HH + 6) * 2, rx: 16,
         fill: 'none',
         stroke: isHighlighted ? colActive : accent,
-        'stroke-width': isSel ? 2.6 : (isEdgeEnd ? 2.2 : 1.5),
+        'stroke-width': isSel ? 2.8 : (isEdgeEnd ? 2.2 : 1.5),
         'stroke-dasharray': isHighlighted ? '' : '4 3',
         opacity: isSel ? 0.95 : (isEdgeEnd ? 0.85 : 0.60),
       }));
@@ -1627,43 +1730,18 @@ function renderGraph() {
       x: -NODE_HW, y: -NODE_HH, width: NODE_HW * 2, height: NODE_HH * 2, rx: 12,
       fill: tc.card,
       stroke: isHighlighted ? colActive : accent,
-      'stroke-width': isSel ? 2.8 : (isEdgeEnd ? 2.4 : 1.8),
+      'stroke-width': isSel ? 2.8 : (isEdgeEnd ? 2.4 : 1.9),
     }));
 
     ng.appendChild(el('rect', { x: -NODE_HW, y: -NODE_HH, width: 7, height: NODE_HH * 2, rx: 3, fill: accent }));
 
-    // Smart 2-line title so compound states are instantly distinct
     const cleanTitle = node.name.replace(/\s*\(pre_[15]\)/, '').trim();
-    let line1 = cleanTitle, line2 = '';
-    if (cleanTitle.includes('+')) {
-      const parts = cleanTitle.split('+').map(s => s.trim());
-      line1 = parts[0].replace('左手在 F 右腰 ', 'L右腰 ');
-      line2 = '+ ' + parts[1];
-    } else if (textWidthPx(cleanTitle) > 158) {
-      let cut = 0, acc = 0;
-      for (const ch of cleanTitle) {
-        const cw = ch.charCodeAt(0) > 127 ? 12.2 : 7.0;
-        if (acc + cw > 152) break;
-        acc += cw; cut++;
-      }
-      line1 = cleanTitle.slice(0, cut).trim();
-      line2 = cleanTitle.slice(cut).trim();
-    }
+    ng.appendChild(el('text', { x: -NODE_HW + 16, y: -6, 'font-size': 13.5, 'font-weight': '700', fill: tc.fg }, cleanTitle));
 
-    if (line2) {
-      ng.appendChild(el('text', { x: -NODE_HW + 15, y: -11, 'font-size': 12, 'font-weight': '600', fill: tc.fg }, line1));
-      ng.appendChild(el('text', { x: -NODE_HW + 15, y: 5, 'font-size': 11.5, 'font-weight': '600', fill: tc.fg }, line2));
-    } else {
-      ng.appendChild(el('text', { x: -NODE_HW + 15, y: -5, 'font-size': 12.5, 'font-weight': '600', fill: tc.fg }, line1));
-    }
-
-    const holdCount = (node.hands.holds || []).length;
     const varCount = Object.keys(node.variants || {}).length;
-    const subParts = [node.phase, `${holdCount}組牽手`];
-    if (branches >= 2) subParts.push(`${branches}出路`);
-    if (varCount > 0) subParts.push(`⚡${varCount}變體`);
+    const subParts = [node.phase, `${varCount}變體`, `${branches}出路`];
     ng.appendChild(el('text', {
-      x: -NODE_HW + 15, y: 22, 'font-size': 11, fill: tc.muted,
+      x: -NODE_HW + 16, y: 17, 'font-size': 11, fill: tc.muted,
     }, subParts.join(' · ')));
 
     // Drag & Click handling
@@ -1722,7 +1800,7 @@ svg.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 // ============================================================
-// 5. INSPECTOR PANEL RENDERING
+// 5. INSPECTOR PANEL RENDERING (Node / Corridor / Edge)
 // ============================================================
 function famButtonsHTML(edgeId) {
   const cur = getFam(edgeId);
@@ -1733,8 +1811,42 @@ function famButtonsHTML(edgeId) {
   }).join('') + `</div>`;
 }
 
+function edgeCardHTML(eid, e, preferInVar = null) {
+  const cold = isColdEdge(eid);
+  const is123 = e.beats === '123';
+  const reqIn = (e.require_in || ['any']).join(', ');
+  const outRule = Array.isArray(e.allow_out)
+    ? `允許輸出：${e.allow_out.join(', ')}`
+    : (Array.isArray(e.prohibit_out) && e.prohibit_out.length ? `禁止輸出：${e.prohibit_out.join(', ')}` : '任意輸出');
+  const inAttr = preferInVar && getEdgeAllowedIn(e).includes(preferInVar) ? preferInVar : '';
+  return `<div class="rounded-lg border ${cold ? 'border-amber-500/50' : 'border-[var(--border)]'} bg-[var(--background)] p-2.5 space-y-1.5">
+    <div class="flex flex-wrap items-center justify-between gap-1.5">
+      <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+        <span class="px-1.5 py-0.5 rounded font-mono text-xs font-semibold" style="background:${is123 ? 'color-mix(in srgb, var(--warning) 18%, transparent)' : 'color-mix(in srgb, var(--primary) 18%, transparent)'}; color:${is123 ? 'var(--warning)' : 'var(--primary)'}">${e.beats}</span>
+        ${cold ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 text-xs font-medium">❄ 冷門</span>` : ''}
+        <span class="font-semibold text-xs truncate">${e.name}</span>
+      </div>
+      <span class="text-xs font-mono text-[var(--muted-foreground)]">${e.usage_count || 0}x</span>
+    </div>
+    <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-[var(--muted-foreground)]">
+      <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)]">入: [${reqIn}]</span>
+      <span>→</span>
+      <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)]">${outRule}</span>
+    </div>
+    <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${e.description}</p>
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+      ${famButtonsHTML(eid)}
+      <div class="flex items-center gap-1.5">
+        <button data-preview-edge="${eid}" data-preview-in="${inAttr}" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90">▶ 3D 試跳</button>
+        <button data-goto-node="${e.to}" data-goto-variant="${e.default_out || ''}" class="px-2 py-1 rounded border border-[var(--border)] text-xs hover:bg-[var(--card)]">終點 →</button>
+      </div>
+    </div>
+  </div>`;
+}
+
 function renderInspector() {
   const box = document.getElementById('inspector');
+
   if (state.selectedType === 'node' && state.selectedId) {
     const nid = state.selectedId;
     const baseNode = GRAPH_DATA.nodes[nid];
@@ -1746,9 +1858,12 @@ function renderInspector() {
     const node = resolveNodeWithVariant(nid, state.activeVariantId);
     const isPre1 = node.phase === 'pre_1';
     const nextBeats = GRAPH_DATA.primitives.phases[node.phase].next_beats;
-    const outEdges = Object.entries(GRAPH_DATA.edges)
+    const allOutEdges = Object.entries(GRAPH_DATA.edges)
       .filter(([, e]) => e.from === nid)
       .sort((a, b) => coldScore(b[0]) - coldScore(a[0]));
+    const outEdges = state.activeVariantId
+      ? allOutEdges.filter(([, e]) => getEdgeAllowedIn(e).includes(state.activeVariantId))
+      : allOutEdges;
     const inEdges = Object.entries(GRAPH_DATA.edges).filter(([, e]) => e.to === nid);
 
     const extraRelTags = [];
@@ -1767,30 +1882,30 @@ function renderInspector() {
             ${extraRelTags.map(t => `<span class="px-2 py-0.5 rounded-full text-xs bg-amber-500/15 text-amber-500 border border-amber-500/40 font-medium">⚡ ${t}</span>`).join('')}
           </div>
           <h2 class="text-base font-bold leading-snug">${node.name}</h2>
-          <div class="text-xs font-mono text-[var(--muted-foreground)]">${nid}${state.activeVariantId ? ` · variant:${state.activeVariantId}` : ''}</div>
+          <div class="text-xs font-mono text-[var(--muted-foreground)]">${nid} · 顯示變體：${node.resolvedVariantId}</div>
         </div>
       </div>
 
-      ${variantKeys.length ? `
-      <!-- Prep / Pose Variant Switcher -->
+      <!-- Pose / Hand Variant Filter & 3D Preview -->
       <div class="rounded-lg border border-amber-500/35 bg-[var(--background)] p-2.5 space-y-1.5">
         <div class="flex items-center justify-between text-xs">
-          <span class="font-semibold text-amber-500">⚡ 姿態變體 / Prep 預覽（切換即時更新 3D）</span>
+          <span class="font-semibold text-amber-500">⚡ 手位 / Prep 變體（點選同步篩選可接招式 &amp; 更新 3D）</span>
         </div>
         <div class="flex flex-wrap gap-1.5">
-          <button data-select-variant="" class="px-2 py-1 rounded-md border text-xs transition ${!state.activeVariantId ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold' : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]'}">標準姿態</button>
+          <button data-select-variant="" class="px-2 py-1 rounded-md border text-xs transition ${!state.activeVariantId ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold' : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]'}">全部變體 (${allOutEdges.length}招)</button>
           ${variantKeys.map(vk => {
             const on = state.activeVariantId === vk;
-            return `<button data-select-variant="${vk}" class="px-2 py-1 rounded-md border text-xs transition ${on ? 'bg-amber-500 text-slate-950 border-amber-500 font-semibold' : 'border-amber-500/40 bg-[var(--card)] text-amber-500 hover:bg-amber-500/10'}">⚡ ${vk}</button>`;
+            const cnt = allOutEdges.filter(([, e]) => getEdgeAllowedIn(e).includes(vk)).length;
+            return `<button data-select-variant="${vk}" class="px-2 py-1 rounded-md border text-xs font-mono transition ${on ? 'bg-amber-500 text-slate-950 border-amber-500 font-semibold' : 'border-amber-500/40 bg-[var(--card)] text-amber-500 hover:bg-amber-500/10'}">${vk} (${cnt})</button>`;
           }).join('')}
         </div>
-        ${state.activeVariantId ? `<div class="text-xs text-[var(--muted-foreground)]">${variants[state.activeVariantId].label}</div>` : `<div class="text-xs text-[var(--muted-foreground)]">點選上方變體可預覽舉手／微側身／側傾等 Prep 姿態差異</div>`}
-      </div>` : ''}
+        <div class="text-xs text-[var(--muted-foreground)]">${variants[node.resolvedVariantId]?.label || ''}</div>
+      </div>
 
       <!-- 4-Hand Low-Level State -->
       <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-2">
         <div class="flex items-center justify-between text-xs">
-          <span class="font-semibold">四手低階姿態${state.activeVariantId ? `（⚡ ${state.activeVariantId}）` : ''}</span>
+          <span class="font-semibold">四手低階姿態（${node.resolvedVariantId}）</span>
           <span class="text-[var(--muted-foreground)]">交叉：${CROSS_ZH[node.hands.crossing] || node.hands.crossing}</span>
         </div>
         <div class="grid grid-cols-2 gap-1.5 text-xs">
@@ -1806,44 +1921,22 @@ function renderInspector() {
         ${(node.hands.holds || []).length ? `
           <div class="pt-1 border-t border-[var(--border)] space-y-1">
             ${node.hands.holds.map(h => `
-              <div class="flex flex-wrap items-center justify-between gap-1 text-xs ${h._overridden ? 'text-amber-500' : ''}">
+              <div class="flex flex-wrap items-center justify-between gap-1 text-xs">
                 <span class="font-mono font-semibold text-amber-500">🤝 ${h.pair.join(' ↔ ')}</span>
-                <span>位置：<strong>${ANCHOR_ZH[h.place] || h.place}</strong>${h._overridden ? ' ⚡' : ''} · 握法：${GRIP_ZH[h.grip] || h.grip}</span>
+                <span>位置：<strong>${ANCHOR_ZH[h.place] || h.place}</strong> · 握法：${GRIP_ZH[h.grip] || h.grip}</span>
               </div>
             `).join('')}
           </div>` : ''}
       </div>
 
-      <!-- Outgoing Patterns (Cold / Unfamiliar First) -->
+      <!-- Outgoing Patterns -->
       <div class="space-y-2">
         <div class="flex items-center justify-between text-xs">
-          <span class="font-semibold">可接的 Pattern（${outEdges.length} 條 · 冷門／生疏優先）</span>
+          <span class="font-semibold">可接的 Pattern（${outEdges.length} 條${state.activeVariantId ? ` · 適用 [${state.activeVariantId}]` : ''} · 冷門優先）</span>
         </div>
-        ${outEdges.length === 0 ? `<div class="text-xs text-[var(--muted-foreground)] p-2 rounded border border-dashed border-[var(--border)]">目前還沒有從這個節點出發的招式，匯入更多 Combo 後就會長出來！</div>` :
-          outEdges.map(([eid, e]) => {
-            const cold = isColdEdge(eid);
-            const is123 = e.beats === '123';
-            const matchesVar = e.from_variant && e.from_variant === state.activeVariantId;
-            return `<div class="rounded-lg border ${matchesVar ? 'border-[var(--primary)]' : (cold ? 'border-amber-500/50' : 'border-[var(--border)]')} bg-[var(--background)] p-2.5 space-y-1.5">
-              <div class="flex flex-wrap items-center justify-between gap-1.5">
-                <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-                  <span class="px-1.5 py-0.5 rounded font-mono text-xs font-semibold" style="background:${is123 ? 'color-mix(in srgb, var(--warning) 18%, transparent)' : 'color-mix(in srgb, var(--primary) 18%, transparent)'}; color:${is123 ? 'var(--warning)' : 'var(--primary)'}">${e.beats}</span>
-                  ${e.from_variant ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/40 text-xs font-mono">⚡ Prep:${e.from_variant}</span>` : ''}
-                  ${cold ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 text-xs font-medium">❄ 冷門</span>` : ''}
-                  <span class="font-semibold text-xs truncate">${e.name}</span>
-                </div>
-                <span class="text-xs font-mono text-[var(--muted-foreground)]">${e.usage_count || 0}x</span>
-              </div>
-              <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${e.description}</p>
-              <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                ${famButtonsHTML(eid)}
-                <div class="flex items-center gap-1.5">
-                  <button data-preview-edge="${eid}" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90">▶ 3D 試跳</button>
-                  <button data-goto-node="${e.to}" data-goto-variant="${e.to_variant || ''}" class="px-2 py-1 rounded border border-[var(--border)] text-xs hover:bg-[var(--card)]">前往終點${e.to_variant ? ` (⚡${e.to_variant})` : ''} →</button>
-                </div>
-              </div>
-            </div>`;
-          }).join('')}
+        ${outEdges.length === 0
+          ? `<div class="text-xs text-[var(--muted-foreground)] p-2 rounded border border-dashed border-[var(--border)]">目前沒有要求 [${state.activeVariantId}] 起手的招式，匯入更多 Combo 後就會長出來！</div>`
+          : outEdges.map(([eid, e]) => edgeCardHTML(eid, e, state.activeVariantId)).join('')}
       </div>
 
       <!-- Incoming Patterns -->
@@ -1852,12 +1945,39 @@ function renderInspector() {
         <div class="mt-1.5 space-y-1">
           ${inEdges.map(([eid, e]) => `
             <button data-preview-edge="${eid}" class="w-full text-left px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] flex items-center justify-between gap-2">
-              <span class="truncate">[${e.beats}] ${e.name}${e.to_variant ? ` → ⚡${e.to_variant}` : ''}</span>
+              <span class="truncate">[${e.beats}] ${e.name}</span>
               <span class="font-mono text-[var(--muted-foreground)] shrink-0">← ${e.from}</span>
             </button>
           `).join('')}
         </div>
       </details>
+    `;
+  } else if (state.selectedType === 'corridor' && state.selectedId) {
+    const [fromId, toId] = state.selectedId.split('->');
+    const fromNode = GRAPH_DATA.nodes[fromId];
+    const toNode = GRAPH_DATA.nodes[toId];
+    const eids = Object.keys(GRAPH_DATA.edges)
+      .filter(eid => GRAPH_DATA.edges[eid].from === fromId && GRAPH_DATA.edges[eid].to === toId)
+      .sort((a, b) => coldScore(b) - coldScore(a));
+    const is123 = eids.length && GRAPH_DATA.edges[eids[0]].beats === '123';
+
+    box.innerHTML = `
+      <div class="space-y-1.5">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="px-2 py-0.5 rounded-full font-mono text-xs font-semibold" style="background:${is123 ? 'var(--warning)' : 'var(--primary)'}; color:${is123 ? '#0f172a' : 'var(--primary-foreground)'}">走廊 · 拍點 ${is123 ? '123' : '567'}</span>
+          <span class="px-2 py-0.5 rounded-full border border-[var(--border)] text-xs">共 ${eids.length} 條平行招式</span>
+        </div>
+        <h2 class="text-base font-bold leading-snug">${fromNode.name.replace(/\s*\(pre_[15]\)/, '')} → ${toNode.name.replace(/\s*\(pre_[15]\)/, '')}</h2>
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <button data-goto-node="${fromId}" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-mono">${fromId}</button>
+          <span>→</span>
+          <button data-goto-node="${toId}" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-mono">${toId}</button>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        ${eids.map(eid => edgeCardHTML(eid, GRAPH_DATA.edges[eid])).join('')}
+      </div>
     `;
   } else if (state.selectedType === 'edge' && state.selectedId) {
     const eid = state.selectedId;
@@ -1865,10 +1985,13 @@ function renderInspector() {
     const cold = isColdEdge(eid);
     const is123 = e.beats === '123';
     const fw = e.footwork ? GRAPH_DATA.primitives.footwork_presets[e.footwork] : null;
-    const lookahead = getActiveLookahead(e);
+    const { inVar, outVar, chainedToNext } = getCurrentEdgeVariants(e);
+    const allowedIn = getEdgeAllowedIn(e);
+    const allowedOut = getEdgeAllowedOut(e);
+    const prohibitedOut = getEdgeProhibitedOut(e);
+    const isComboMode = state.mode3d === 'combo';
     const rules = getEdgeSynthesisSummary(e);
 
-    // Find combo occurrences
     const occurrences = [];
     for (const [cid, c] of Object.entries(GRAPH_DATA.combos)) {
       for (const st of c.steps) {
@@ -1882,24 +2005,48 @@ function renderInspector() {
           <div class="flex flex-wrap items-center gap-1.5">
             <span class="px-2 py-0.5 rounded-full font-mono text-xs font-semibold" style="background:${is123 ? 'var(--warning)' : 'var(--primary)'}; color:${is123 ? '#0f172a' : 'var(--primary-foreground)'}">拍點 ${e.beats}</span>
             <span class="px-2 py-0.5 rounded-full border border-[var(--border)] text-xs">${e.pattern_type}</span>
-            ${e.from_variant ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/40 text-xs font-mono">⚡ Prep:${e.from_variant}</span>` : ''}
-            ${e.to_variant ? `<span class="px-2 py-0.5 rounded-full bg-[var(--background)] text-[var(--primary)] border border-[var(--primary)] text-xs font-mono">落點:${e.to_variant}</span>` : ''}
             ${cold ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 text-xs font-medium">❄ 冷門邊 (${e.usage_count || 0}x)</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 text-xs">常用 (${e.usage_count || 0}x)</span>`}
           </div>
           ${famButtonsHTML(eid)}
         </div>
         <h2 class="text-base font-bold leading-snug">${e.name}</h2>
         <div class="flex flex-wrap items-center gap-1.5 text-xs">
-          <button data-goto-node="${e.from}" data-goto-variant="${e.from_variant || ''}" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-mono">${e.from}${e.from_variant ? ` [⚡${e.from_variant}]` : ''}</button>
+          <button data-goto-node="${e.from}" data-goto-variant="${inVar || ''}" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-mono">${e.from}[${inVar}]</button>
           <span>→</span>
-          <button data-goto-node="${e.to}" data-goto-variant="${e.to_variant || (lookahead ? lookahead.variantId : '')}" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-mono">${e.to}${e.to_variant ? ` [⚡${e.to_variant}]` : ''}</button>
+          <button data-goto-node="${e.to}" data-goto-variant="${outVar || ''}" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] font-mono">${e.to}[${outVar}]</button>
         </div>
       </div>
 
-      ${lookahead ? `
+      ${chainedToNext ? `
       <div class="rounded-lg border border-[var(--primary)] bg-[var(--background)] px-2.5 py-2 text-xs text-[var(--foreground)]">
-        🔮 <strong class="text-[var(--primary)]">1-Step Lookahead 啟用中</strong>：偵測到下一步為「${lookahead.nextEdgeName}」，3D 尾拍自動平滑銜接至 <span class="font-mono font-semibold text-[var(--primary)]">${e.to} [⚡${lookahead.variantId}]</span> 預備姿態！
+        🔗 <strong class="text-[var(--primary)]">Combo 自動銜接</strong>：本招輸出已自動鎖定為下一步「${chainedToNext.nextEdgeName}」所需的 <span class="font-mono font-semibold text-[var(--primary)]">${e.to}[${outVar}]</span>！
       </div>` : ''}
+
+      <!-- Interactive Input / Output Variant Controls (Live 3D Switching!) -->
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-2 text-xs">
+        <div>
+          <div class="font-semibold mb-1 text-[var(--muted-foreground)]">起手變體 (require_in: [${(e.require_in || ['any']).join(', ')}])${!isComboMode && allowedIn.length > 1 ? ' · 點選切換 3D 起手' : ''}</div>
+          <div class="flex flex-wrap gap-1">
+            ${allowedIn.map(v => {
+              const on = v === inVar;
+              return `<button data-edge-in-var="${v}" ${isComboMode ? 'disabled' : ''} class="px-2 py-0.5 rounded border font-mono text-xs transition ${on ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold' : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]'} ${isComboMode ? 'opacity-80 cursor-default' : ''}">${v}</button>`;
+            }).join('')}
+          </div>
+        </div>
+        <div class="pt-1.5 border-t border-[var(--border)]">
+          <div class="font-semibold mb-1 text-[var(--muted-foreground)]">
+            輸出變體 (${Array.isArray(e.allow_out) ? '白名單 allow_out' : '黑名單 prohibit_out'})${!isComboMode && allowedOut.length > 1 ? ' · 點選即時預覽不同收手動畫！' : ''}
+          </div>
+          <div class="flex flex-wrap gap-1">
+            ${allowedOut.map(v => {
+              const on = v === outVar;
+              const isDef = v === e.default_out;
+              return `<button data-edge-out-var="${v}" ${isComboMode ? 'disabled' : ''} class="px-2 py-0.5 rounded border font-mono text-xs transition ${on ? 'bg-amber-500 text-slate-950 border-amber-500 font-semibold' : 'border-amber-500/40 bg-[var(--card)] text-amber-500 hover:bg-amber-500/10'} ${isComboMode ? 'opacity-80 cursor-default' : ''}">${v}${isDef ? '★' : ''}</button>`;
+            }).join('')}
+            ${prohibitedOut.map(v => `<span class="px-2 py-0.5 rounded border border-dashed border-[var(--border)] font-mono text-xs text-[var(--muted-foreground)] line-through opacity-55" title="此招禁止結束於 ${v}">🚫 ${v}</span>`).join('')}
+          </div>
+        </div>
+      </div>
 
       <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs leading-relaxed">
         <div class="font-semibold mb-1">動作過程敘述</div>
@@ -1909,7 +2056,7 @@ function renderInspector() {
       <div class="grid grid-cols-3 gap-2 text-xs">
         <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 text-center">
           <div class="text-[var(--muted-foreground)]">換邊 (Slot)</div>
-          <div class="font-semibold mt-0.5">${e.slot_swap ? '是 (互換兩端)' : '否 (原地)'}</div>
+          <div class="font-semibold mt-0.5">${e.slot_swap ? '是 (L 讓道歸位)' : '否 (原地)'}</div>
         </div>
         <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 text-center">
           <div class="text-[var(--muted-foreground)]">Leader 旋轉</div>
@@ -1940,8 +2087,8 @@ function renderInspector() {
         <div class="font-semibold">出現在哪些影片</div>
         ${occurrences.map(o => `
           <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
-            <span>${o.combo.source_file} · Bar ${o.step.bar} (${o.step.beats})${o.step.partial ? ' <span class="text-[var(--muted-foreground)]">(片段)</span>' : ''} · <span class="font-mono">${o.step.t[0]}s–${o.step.t[1]}s</span></span>
-            ${o.combo.drive_file_id ? `<a href="https://drive.google.com/file/d/${o.combo.drive_file_id}/view" target="_blank" rel="noopener" class="text-[var(--link)] underline shrink-0">開 Drive 影片 ↗</a>` : ''}
+            <span>${o.combo.source_file} · Bar ${o.step.bar} (${o.step.beats}) <span class="font-mono text-[var(--muted-foreground)]">[${o.step.resolved_in}→${o.step.resolved_out}]</span>${o.step.partial ? ' <span class="text-[var(--muted-foreground)]">(片段)</span>' : ''}</span>
+            ${o.combo.drive_file_id ? `<a href="https://drive.google.com/file/d/${o.combo.drive_file_id}/view" target="_blank" rel="noopener" class="text-[var(--link)] underline shrink-0">開 Drive ↗</a>` : ''}
           </div>
         `).join('')}
       </div>` : ''}
@@ -1952,6 +2099,23 @@ function renderInspector() {
   box.querySelectorAll('[data-select-variant]').forEach(btn => {
     btn.addEventListener('click', () => {
       state.activeVariantId = btn.dataset.selectVariant || null;
+      renderGraph();
+      renderInspector();
+      render3D();
+    });
+  });
+  box.querySelectorAll('[data-edge-in-var]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (state.mode3d === 'combo') return;
+      state.edgeInVariant = btn.dataset.edgeInVar;
+      renderInspector();
+      render3D();
+    });
+  });
+  box.querySelectorAll('[data-edge-out-var]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (state.mode3d === 'combo') return;
+      state.edgeOutVariant = btn.dataset.edgeOutVar;
       renderInspector();
       render3D();
     });
@@ -1960,7 +2124,7 @@ function renderInspector() {
     btn.addEventListener('click', () => selectNode(btn.dataset.gotoNode, btn.dataset.gotoVariant || null));
   });
   box.querySelectorAll('[data-preview-edge]').forEach(btn => {
-    btn.addEventListener('click', () => selectEdge(btn.dataset.previewEdge, true));
+    btn.addEventListener('click', () => selectEdge(btn.dataset.previewEdge, true, btn.dataset.previewIn || null));
   });
   box.querySelectorAll('.fam-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -1992,10 +2156,32 @@ function selectNode(nid, variantId = null) {
   render3D();
 }
 
-function selectEdge(eid, autoplay = true) {
+function selectCorridor(ckey) {
+  state.selectedType = 'corridor';
+  state.selectedId = ckey;
+  state.activeVariantId = null;
+  state.mode3d = 'node';
+  state.edge3dId = null;
+  state.comboStepIdx = -1;
+  state.playing3d = false;
+  state.comboPlaying = false;
+  state.u3d = 0;
+  document.getElementById('scrub-3d').value = '0';
+  syncPlayBtn();
+  renderGraph();
+  renderInspector();
+  render3D();
+}
+
+function selectEdge(eid, autoplay = true, inVar = null, outVar = null) {
+  const e = GRAPH_DATA.edges[eid];
+  const ins = getEdgeAllowedIn(e);
+  const outs = getEdgeAllowedOut(e);
   state.selectedType = 'edge';
   state.selectedId = eid;
   state.activeVariantId = null;
+  state.edgeInVariant = (inVar && ins.includes(inVar)) ? inVar : (ins[0] || null);
+  state.edgeOutVariant = (outVar && outs.includes(outVar)) ? outVar : (e.default_out || outs[0] || null);
   state.mode3d = 'edge';
   state.edge3dId = eid;
   state.comboStepIdx = -1;
@@ -2018,11 +2204,12 @@ function loadComboStep(idx, keepPlaying = false) {
   state.selectedType = 'edge';
   state.selectedId = st.edge;
   state.activeVariantId = null;
+  state.edgeInVariant = st.resolved_in || null;
+  state.edgeOutVariant = st.resolved_out || null;
   state.mode3d = 'combo';
   state.edge3dId = st.edge;
   state.u3d = 0;
   if (!keepPlaying) {
-    // Recompute cumulative slotFlipped up to idx
     let flip = false;
     for (let i = 0; i < idx; i++) {
       if (GRAPH_DATA.edges[combo.steps[i].edge].slot_swap) flip = !flip;
@@ -2042,7 +2229,7 @@ function initUI() {
   const cCount = Object.keys(GRAPH_DATA.combos).length;
   const coldCount = Object.keys(GRAPH_DATA.edges).filter(isColdEdge).length;
   const vCount = Object.values(GRAPH_DATA.nodes).reduce((acc, n) => acc + Object.keys(n.variants || {}).length, 0);
-  document.getElementById('stats-line').textContent = `${nCount} 狀態節點（含 ${vCount} 變體）· ${eCount} 轉換招式（${coldCount} 條冷門）· ${cCount} 支 Combo`;
+  document.getElementById('stats-line').textContent = `${nCount} 大類節點（${vCount} 手位變體）· ${eCount} 轉換招式（${coldCount} 條冷門）· ${cCount} 支 Combo`;
 
   // Populate combo selector
   const cSel = document.getElementById('combo-select');
@@ -2052,8 +2239,6 @@ function initUI() {
     opt.textContent = `${cid} · ${c.title || c.source_file}`;
     cSel.appendChild(opt);
   }
-  // Default to "all paths" unselected or newest combo? Keep unselected "" so full 13-node graph shines at 100% opacity,
-  // while user can pick IMG_9259 or IMG_0023 from the dropdown!
   cSel.value = '';
   state.activeComboId = '';
 
@@ -2086,7 +2271,6 @@ function initUI() {
 
   document.getElementById('btn-play-combo').addEventListener('click', () => {
     if (!state.activeComboId) {
-      // Auto-select latest combo (IMG_0023) if user clicks Play Combo directly
       const cids = Object.keys(GRAPH_DATA.combos);
       if (!cids.length) return;
       state.activeComboId = cids[cids.length - 1];
@@ -2135,10 +2319,16 @@ function initUI() {
   });
 
   document.getElementById('btn-random-cold').addEventListener('click', () => {
-    const curNode = state.selectedType === 'node' ? state.selectedId : (state.selectedId ? GRAPH_DATA.edges[state.selectedId].to : null);
-    let pool = Object.keys(GRAPH_DATA.edges).filter(eid => !curNode || GRAPH_DATA.edges[eid].from === curNode);
+    const curNode = state.selectedType === 'node'
+      ? state.selectedId
+      : (state.selectedType === 'edge' && state.selectedId ? GRAPH_DATA.edges[state.selectedId].to : null);
+    let pool = Object.keys(GRAPH_DATA.edges).filter(eid => {
+      const e = GRAPH_DATA.edges[eid];
+      if (curNode && e.from !== curNode) return false;
+      if (state.selectedType === 'node' && state.activeVariantId && !getEdgeAllowedIn(e).includes(state.activeVariantId)) return false;
+      return true;
+    });
     if (!pool.length) pool = Object.keys(GRAPH_DATA.edges);
-    // Weighted random favoring cold/unfamiliar edges
     const weights = pool.map(coldScore);
     const total = weights.reduce((a, b) => a + b, 0);
     let r = Math.random() * total;
@@ -2147,11 +2337,20 @@ function initUI() {
       r -= weights[i];
       if (r <= 0) { pick = pool[i]; break; }
     }
-    selectEdge(pick, true);
+    selectEdge(pick, true, state.activeVariantId);
   });
 
   pSel.addEventListener('change', () => {
     state.patternFilter = pSel.value;
+    renderGraph();
+  });
+
+  document.getElementById('btn-expand-parallel').addEventListener('click', (ev) => {
+    state.expandParallel = !state.expandParallel;
+    ev.currentTarget.textContent = state.expandParallel ? '⊟ 收合平行邊' : '⊞ 展開平行邊';
+    ev.currentTarget.classList.toggle('border-[var(--primary)]', state.expandParallel);
+    ev.currentTarget.classList.toggle('text-[var(--primary)]', state.expandParallel);
+    fitGraphView();
     renderGraph();
   });
 
@@ -2165,11 +2364,18 @@ function initUI() {
 
   document.getElementById('btn-3d-play').addEventListener('click', () => {
     if (!state.edge3dId) {
-      // If currently viewing a node, pick its coldest outgoing edge to demo!
-      const outs = Object.keys(GRAPH_DATA.edges)
-        .filter(eid => GRAPH_DATA.edges[eid].from === state.selectedId)
-        .sort((a, b) => coldScore(b) - coldScore(a));
-      if (outs.length) selectEdge(outs[0], true);
+      let outs = [];
+      if (state.selectedType === 'corridor' && state.selectedId) {
+        const [f, t] = state.selectedId.split('->');
+        outs = Object.keys(GRAPH_DATA.edges).filter(eid => GRAPH_DATA.edges[eid].from === f && GRAPH_DATA.edges[eid].to === t);
+      } else {
+        outs = Object.keys(GRAPH_DATA.edges).filter(eid => {
+          const e = GRAPH_DATA.edges[eid];
+          return e.from === state.selectedId && (!state.activeVariantId || getEdgeAllowedIn(e).includes(state.activeVariantId));
+        });
+      }
+      outs.sort((a, b) => coldScore(b) - coldScore(a));
+      if (outs.length) selectEdge(outs[0], true, state.activeVariantId);
       return;
     }
     state.playing3d = !state.playing3d;
@@ -2196,8 +2402,7 @@ function initUI() {
   new ResizeObserver(() => { render3D(); }).observe(stageCanvas.parentElement);
 
   initGraphLayout();
-  // Start selected on our first branching hub node (open_LR_pre5) or first node!
-  const startNode = GRAPH_DATA.nodes.open_LR_pre5 ? 'open_LR_pre5' : Object.keys(GRAPH_DATA.nodes)[0];
+  const startNode = GRAPH_DATA.nodes.open_pre5 ? 'open_pre5' : Object.keys(GRAPH_DATA.nodes)[0];
   selectNode(startNode);
   requestAnimationFrame(animLoop);
 }
