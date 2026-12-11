@@ -1,4 +1,4 @@
-name: Deploy Salsa Graph to GitHub Pages
+name: Deploy Salsa State Machine to GitHub Pages
 
 on:
   push:
