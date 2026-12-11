@@ -58,11 +58,6 @@
         <button id="btn-play-combo" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 transition">
           ▶ 播放整支 Combo
         </button>
-        <div id="combo-stepper" class="hidden items-center gap-1 bg-[var(--background)] border border-[var(--border)] rounded-md px-1.5 py-1">
-          <button id="btn-prev-step" class="px-1.5 py-0.5 rounded hover:bg-[var(--card)]" title="上一步">◀</button>
-          <span id="combo-step-label" class="font-mono px-1 text-xs">1/8</span>
-          <button id="btn-next-step" class="px-1.5 py-0.5 rounded hover:bg-[var(--card)]" title="下一步">▶</button>
-        </div>
 
         <button id="btn-cold-mode" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--warning)] transition">
           ❄ 聚焦冷門邊
@@ -137,15 +132,23 @@
           </div>
         </div>
 
-        <div class="relative w-full h-[305px] sm:h-[340px] bg-[var(--background)]">
+        <div class="relative w-full h-[325px] sm:h-[360px] bg-[var(--background)]">
           <canvas id="stage3d" class="w-full h-full block"></canvas>
-          <!-- Live Beat Counter + Quick Variant Switcher Overlay -->
-          <div class="pointer-events-none absolute top-2 left-2.5 right-2.5 flex flex-wrap items-center gap-1.5" id="beat-overlay">
+          <!-- Top-Left: Live Beat Counter + Start/Node Variant Quick Switcher -->
+          <div class="pointer-events-none absolute top-2 left-2.5 right-2.5 flex flex-wrap items-center gap-1.5 z-10" id="beat-overlay">
             <div class="pointer-events-none inline-flex items-center gap-1 shrink-0" id="beat-pills"></div>
             <div class="pointer-events-auto inline-flex flex-wrap items-center gap-1" id="stage-variant-controls"></div>
           </div>
+          <!-- Top-Right: Combo Stepper (shown in Combo mode) -->
+          <div id="combo-stepper" class="hidden pointer-events-auto absolute top-2 right-2.5 z-20 items-center gap-1 bg-[var(--card)]/95 backdrop-blur-sm border border-[var(--border)] shadow-sm rounded-lg px-1.5 py-0.5 text-[11px]">
+            <button id="btn-prev-step" class="px-1.5 py-0.5 rounded hover:bg-[var(--background)] cursor-pointer" title="上一步">◀</button>
+            <span id="combo-step-label" class="font-mono font-semibold px-1 text-[11px]">1/8</span>
+            <button id="btn-next-step" class="px-1.5 py-0.5 rounded hover:bg-[var(--background)] cursor-pointer" title="下一步">▶</button>
+          </div>
+          <!-- Floating RPG Command Panel (Pick next move / Pick end pose / Select this move) -->
+          <div id="stage-cmd-panel" class="pointer-events-auto absolute left-5 top-11 bottom-8 z-10 flex flex-col"></div>
           <div class="pointer-events-none absolute bottom-2 left-2.5 text-[11px] text-[var(--muted-foreground)]">拖曳旋轉 360° · 滾輪縮放</div>
-          <div id="stage-caption" class="pointer-events-none absolute bottom-2 right-2.5 max-w-[56%] text-right px-2 py-0.5 rounded bg-[var(--card)]/95 border border-[var(--border)] text-[var(--foreground)] text-[11px] truncate"></div>
+          <div id="stage-caption" class="pointer-events-none absolute bottom-2 right-2.5 max-w-[54%] text-right px-2 py-0.5 rounded bg-[var(--card)]/95 border border-[var(--border)] text-[var(--foreground)] text-[11px] truncate"></div>
         </div>
 
         <!-- 3D Playback Bar -->
@@ -240,6 +243,7 @@ const state = {
   // 3D playback
   mode3d: 'node',           // 'node' | 'edge' | 'combo'
   edge3dId: null,
+  previewEdgeId: null,      // optional next-move preview played while still on a Node
   u3d: 0,                   // 0..1 progress inside current edge
   playing3d: false,
   speed3d: 0.75,
@@ -644,8 +648,10 @@ function evaluateScene3D(u) {
   const baseYawF = state.slotFlipped ? 0 : Math.PI;
   const smoother = (t) => { const c = clamp(t, 0, 1); return c * c * c * (c * (c * 6 - 15) + 10); };
 
+  const isNodePreview = state.mode3d === 'node' && Boolean(state.previewEdgeId && GRAPH_DATA.edges[state.previewEdgeId]);
+
   // Static Node mode (supports activeVariantId!)
-  if (state.mode3d === 'node' || !state.edge3dId) {
+  if ((state.mode3d === 'node' && !isNodePreview) || (!isNodePreview && !state.edge3dId)) {
     const nid = state.selectedType === 'node' && state.selectedId
       ? state.selectedId
       : (state.selectedType === 'corridor' && state.selectedId ? state.selectedId.split('->')[0] : Object.keys(GRAPH_DATA.nodes)[0]);
@@ -661,12 +667,27 @@ function evaluateScene3D(u) {
     const t = computeNodeTargets(nid, L, F, resolved.resolvedVariantId);
     const feetL = { L: localToWorld(L, 0, 0, -0.11), R: localToWorld(L, 0, 0, 0.11), pelvisDip: 0, weightSide: 0 };
     const feetF = { L: localToWorld(F, 0, 0, -0.11), R: localToWorld(F, 0, 0, 0.11), pelvisDip: 0, weightSide: 0 };
-    return { L, F, leanL, leanF, hands: t.hands, activeHolds: t.activeHolds, contacts: t.contacts, feetL, feetF, beats: null, activeVariant: resolved.activeVariant, inVar: null, outVar: null, chainedToNext: null };
+    return { L, F, leanL, leanF, hands: t.hands, activeHolds: t.activeHolds, contacts: t.contacts, feetL, feetF, beats: null, isNodePreview: false, activeVariant: resolved.activeVariant, inVar: null, outVar: null, chainedToNext: null };
   }
 
-  // Edge / Combo Transition mode with dynamic Input & Output Variants:
-  const edge = GRAPH_DATA.edges[state.edge3dId];
-  const { inVar: startVariant, outVar: endVariant, chainedToNext } = getCurrentEdgeVariants(edge);
+  // Edge / Combo / Node-Next-Move Preview mode with dynamic Input & Output Variants:
+  const activeEdgeId = isNodePreview ? state.previewEdgeId : state.edge3dId;
+  const edge = GRAPH_DATA.edges[activeEdgeId];
+  let startVariant, endVariant, chainedToNext = null, previewNodeActiveVariant = null;
+  if (isNodePreview) {
+    const resolvedFrom = resolveNodeWithVariant(edge.from, state.activeVariantId);
+    const allowedIn = getEdgeAllowedIn(edge);
+    startVariant = allowedIn.includes(resolvedFrom.resolvedVariantId)
+      ? resolvedFrom.resolvedVariantId
+      : (allowedIn[0] || resolvedFrom.resolvedVariantId);
+    endVariant = edge.default_out || getEdgeAllowedOut(edge)[0] || null;
+    previewNodeActiveVariant = resolvedFrom.activeVariant;
+  } else {
+    const vInfo = getCurrentEdgeVariants(edge);
+    startVariant = vInfo.inVar;
+    endVariant = vInfo.outVar;
+    chainedToNext = vInfo.chainedToNext;
+  }
 
   const startNode = resolveNodeWithVariant(edge.from, startVariant);
   const endNode   = resolveNodeWithVariant(edge.to,   endVariant);
@@ -1054,7 +1075,7 @@ function evaluateScene3D(u) {
 
   const feetL = computeFeetForStep(L, 'L', edge.beats, u, edge.slot_swap);
   const feetF = computeFeetForStep(F, 'F', edge.beats, u, edge.slot_swap);
-  return { L, F, leanL, leanF, hands, activeHolds, contacts, feetL, feetF, beats: edge.beats, activeVariant: null, inVar: startVariant, outVar: endVariant, chainedToNext };
+  return { L, F, leanL, leanF, hands, activeHolds, contacts, feetL, feetF, beats: edge.beats, isNodePreview, previewEdgeId: isNodePreview ? activeEdgeId : null, activeVariant: previewNodeActiveVariant, inVar: startVariant, outVar: endVariant, chainedToNext };
 }
 
 // ============================================================
@@ -1086,10 +1107,11 @@ function project3D(p, w, h) {
   const rel = V.sub(p, eye);
   const z = V.dot(rel, fwd);
   if (z < 0.1) return null;
-  const f = Math.min(w, h) * 1.18;
+  const f = Math.min(w, h) * 1.15;
+  const cxRatio = (state.mode3d === 'combo') ? 0.50 : 0.63;
   return {
-    x: w * 0.5 + (V.dot(rel, right) / z) * f,
-    y: h * 0.52 - (V.dot(rel, up) / z) * f,
+    x: w * cxRatio + (V.dot(rel, right) / z) * f,
+    y: h * 0.53 - (V.dot(rel, up) / z) * f,
     z,
     scale: f / z,
   };
@@ -1334,22 +1356,26 @@ function render3D() {
 
 let _lastBeatKey = '';
 let _lastStageVarKey = '';
+let _lastCmdPanelKey = '';
 const _stageVarWrap = document.getElementById('stage-variant-controls');
-_stageVarWrap.addEventListener('pointerdown', (e) => e.stopPropagation());
-_stageVarWrap.addEventListener('wheel', (e) => e.stopPropagation());
+const _stageCmdPanel = document.getElementById('stage-cmd-panel');
+const _comboStepperEl = document.getElementById('combo-stepper');
+[_stageVarWrap, _stageCmdPanel, _comboStepperEl].forEach(node => {
+  node.addEventListener('pointerdown', (e) => e.stopPropagation());
+  node.addEventListener('wheel', (e) => e.stopPropagation());
+});
 
 function updateBeatOverlay(sc) {
-  const beats = sc.beats;
   const wrap = document.getElementById('beat-pills');
   const varWrap = _stageVarWrap;
   const cap = document.getElementById('stage-caption');
 
-  if (!beats) {
-    const nid = state.selectedType === 'node'
+  if (state.mode3d === 'node') {
+    const nid = state.selectedType === 'node' && state.selectedId
       ? state.selectedId
       : (state.selectedType === 'corridor' && state.selectedId ? state.selectedId.split('->')[0] : Object.keys(GRAPH_DATA.nodes)[0]);
     const node = nid ? GRAPH_DATA.nodes[nid] : null;
-    const activeVid = sc.activeVariant ? sc.activeVariant.id : (node?.default_variant || '');
+    const activeVid = sc.activeVariant ? sc.activeVariant.id : (resolveNodeWithVariant(nid, state.activeVariantId).resolvedVariantId || '');
 
     const bKey = 'static';
     if (bKey !== _lastBeatKey) {
@@ -1375,8 +1401,13 @@ function updateBeatOverlay(sc) {
         btn.addEventListener('click', (ev) => {
           ev.stopPropagation();
           const vk = btn.dataset.stageNodeVar;
+          state.previewEdgeId = null;
+          state.playing3d = false;
+          state.u3d = 0;
+          document.getElementById('scrub-3d').value = '0';
+          syncPlayBtn();
           if (state.selectedType !== 'node' || state.selectedId !== nid) {
-            selectNode(nid, vk);
+            selectNode(nid, vk, { preserveSlotFlip: true });
           } else {
             state.activeVariantId = vk;
             renderGraph();
@@ -1388,10 +1419,17 @@ function updateBeatOverlay(sc) {
       });
     }
 
-    cap.textContent = node ? (activeVid ? `${node.name} · ${activeVid}` : node.name) : '';
+    if (sc.isNodePreview && sc.previewEdgeId && GRAPH_DATA.edges[sc.previewEdgeId]) {
+      cap.textContent = `預覽：${GRAPH_DATA.edges[sc.previewEdgeId].name}`;
+    } else {
+      cap.textContent = node ? (activeVid ? `${node.name} · ${activeVid}` : node.name) : '';
+    }
+    renderStageCommandPanel(sc, nid, activeVid);
     return;
   }
 
+  // Edge or Combo mode: top-left shows beat counter + START pose variant buttons only (clean, no 起/終 text)
+  const beats = sc.beats || '123';
   const labels = beats === '123' ? ['(8)', '1', '2', '3'] : ['(4)', '5', '6', '7'];
   const activeIdx = state.u3d < 0.25 ? 0 : (state.u3d < 0.50 ? 1 : (state.u3d < 0.75 ? 2 : 3));
   const bKey = `${beats}|${activeIdx}`;
@@ -1414,48 +1452,18 @@ function updateBeatOverlay(sc) {
   const vKey = `edge|${state.edge3dId}|${sc.inVar || ''}|${sc.outVar || ''}|${isCombo ? '1' : '0'}`;
   if (vKey !== _lastStageVarKey && edge) {
     _lastStageVarKey = vKey;
-    const allowedIn = getEdgeAllowedIn(edge);
-    const allowedOut = getEdgeAllowedOut(edge);
-    const fromVars = GRAPH_DATA.nodes[edge.from]?.variants || {};
-    const toVars = GRAPH_DATA.nodes[edge.to]?.variants || {};
-
-    const inBtns = allowedIn.map(v => {
-      const on = sc.inVar === v;
-      const title = isCombo
-        ? `Combo 自動銜接起手：${fromVars[v]?.label || v}`
-        : `切換起點變體：${fromVars[v]?.label || v}`;
-      const cls = on
-        ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold shadow-xs'
-        : (isCombo
-            ? 'bg-[var(--card)]/80 text-[var(--muted-foreground)] border-[var(--border)] opacity-50 cursor-default'
-            : 'bg-[var(--card)]/95 text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)] hover:text-[var(--primary)] cursor-pointer');
-      return `<button data-stage-in-var="${v}" ${isCombo ? 'disabled' : ''} title="${title}" class="px-1.5 py-0.5 rounded border font-mono text-[11px] leading-tight transition ${cls}">${v}</button>`;
-    }).join('');
-
-    const outBtns = allowedOut.map(v => {
-      const on = sc.outVar === v;
-      const isDef = v === edge.default_out;
-      const title = isCombo
-        ? `Combo 自動銜接收手：${toVars[v]?.label || v}`
-        : `切換終點變體：${toVars[v]?.label || v}`;
-      const cls = on
-        ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold shadow-xs'
-        : (isCombo
-            ? 'bg-[var(--card)]/80 text-[var(--muted-foreground)] border-[var(--border)] opacity-50 cursor-default'
-            : 'bg-[var(--card)]/95 text-[var(--foreground)] border-[var(--border)] hover:border-amber-500 hover:text-amber-500 cursor-pointer');
-      return `<button data-stage-out-var="${v}" ${isCombo ? 'disabled' : ''} title="${title}" class="px-1.5 py-0.5 rounded border font-mono text-[11px] leading-tight transition ${cls}">${v}${isDef ? '★' : ''}</button>`;
-    }).join('');
-
-    varWrap.innerHTML = `
-      <span class="inline-flex flex-wrap items-center gap-1 px-1.5 py-0.5 rounded-md bg-[var(--card)]/85 border border-[var(--border)] backdrop-blur-xs">
-        <span class="text-[10px] text-[var(--muted-foreground)] font-medium">${isCombo ? '🔗 起' : '起'}</span>
-        ${inBtns}
-        <span class="text-[11px] text-[var(--muted-foreground)] font-bold px-0.5">→</span>
-        <span class="text-[10px] text-[var(--muted-foreground)] font-medium">終</span>
-        ${outBtns}
-      </span>`;
-
-    if (!isCombo) {
+    if (isCombo) {
+      varWrap.innerHTML = `<span class="px-1.5 py-0.5 rounded bg-[var(--card)]/90 border border-[var(--border)] text-[var(--primary)] font-mono text-[11px] font-semibold">🔗 ${sc.inVar || '?'} → ${sc.outVar || '?'}</span>`;
+    } else {
+      const allowedIn = getEdgeAllowedIn(edge);
+      const fromVars = GRAPH_DATA.nodes[edge.from]?.variants || {};
+      varWrap.innerHTML = allowedIn.map(v => {
+        const on = sc.inVar === v;
+        const cls = on
+          ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold shadow-xs'
+          : 'bg-[var(--card)]/95 text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)] hover:text-[var(--primary)] cursor-pointer';
+        return `<button data-stage-in-var="${v}" title="${fromVars[v]?.label || v}" class="px-1.5 py-0.5 rounded border font-mono text-[11px] leading-tight transition ${cls}">${v}</button>`;
+      }).join('');
       varWrap.querySelectorAll('[data-stage-in-var]').forEach(btn => {
         btn.addEventListener('click', (ev) => {
           ev.stopPropagation();
@@ -1465,19 +1473,188 @@ function updateBeatOverlay(sc) {
           if (state.popover) renderGraphPopover();
         });
       });
-      varWrap.querySelectorAll('[data-stage-out-var]').forEach(btn => {
-        btn.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          state.edgeOutVariant = btn.dataset.stageOutVar;
-          renderInspector();
-          render3D();
-          if (state.popover) renderGraphPopover();
-        });
-      });
     }
   }
 
   cap.textContent = edge ? edge.name : '';
+  renderStageCommandPanel(sc, null, null);
+}
+
+function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
+  const panel = _stageCmdPanel;
+
+  // 1. Combo playback mode: collapse panel into a single sleek "Select this move" action button
+  if (state.mode3d === 'combo' && state.edge3dId) {
+    const key = `combo|${state.edge3dId}|${state.comboStepIdx}`;
+    if (key === _lastCmdPanelKey) return;
+    _lastCmdPanelKey = key;
+    panel.className = 'pointer-events-auto absolute left-5 top-11 z-10 flex flex-col';
+    panel.style.borderLeft = '';
+    panel.innerHTML = `
+      <button id="btn-select-combo-move" class="px-2.5 py-1.5 rounded-lg bg-[var(--card)]/92 backdrop-blur-md border border-[var(--primary)] text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] shadow-md text-xs font-semibold transition cursor-pointer flex items-center gap-1.5">
+        <span>⚡</span><span>Select this move</span>
+      </button>`;
+    panel.querySelector('#btn-select-combo-move').addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const curEid = state.edge3dId;
+      const curIn = state.edgeInVariant;
+      const curOut = state.edgeOutVariant;
+      state.activeComboId = '';
+      state.comboStepIdx = -1;
+      state.comboPlaying = false;
+      document.getElementById('combo-select').value = '';
+      _comboStepperEl.classList.add('hidden');
+      _comboStepperEl.classList.remove('flex');
+      selectEdge(curEid, true, curIn, curOut, { preserveSlotFlip: true });
+    });
+    return;
+  }
+
+  // 2. Node mode: Floating RPG "Pick next move" command menu
+  if (state.mode3d === 'node') {
+    const nid = nodeId || (state.selectedType === 'node' ? state.selectedId : Object.keys(GRAPH_DATA.nodes)[0]);
+    const node = GRAPH_DATA.nodes[nid];
+    if (!node) return;
+    const activeVid = activeNodeVid || resolveNodeWithVariant(nid, state.activeVariantId).resolvedVariantId;
+    const compatEdges = Object.entries(GRAPH_DATA.edges)
+      .filter(([, e]) => e.from === nid && getEdgeAllowedIn(e).includes(activeVid))
+      .sort((a, b) => coldScore(b[0]) - coldScore(a[0]));
+
+    if (state.previewEdgeId && !compatEdges.some(([eid]) => eid === state.previewEdgeId)) {
+      state.previewEdgeId = null;
+    }
+
+    const key = `node|${nid}|${activeVid}|${state.previewEdgeId || ''}|${compatEdges.map(([id]) => id).join(',')}`;
+    if (key === _lastCmdPanelKey) return;
+    _lastCmdPanelKey = key;
+
+    const isPre1 = node.phase === 'pre_1';
+    const accentColor = isPre1 ? 'var(--warning)' : 'var(--primary)';
+    const canGo = Boolean(state.previewEdgeId);
+
+    panel.className = 'pointer-events-auto absolute left-5 top-11 bottom-8 z-10 w-[188px] flex flex-col rounded-xl bg-[var(--card)]/88 backdrop-blur-md border border-[var(--border)] shadow-lg overflow-hidden';
+    panel.style.borderLeft = `3px solid ${accentColor}`;
+    panel.innerHTML = `
+      <div class="px-2.5 py-1.5 border-b border-[var(--border)] flex items-center justify-between gap-1 shrink-0 bg-[var(--background)]/65">
+        <span class="text-[11px] font-bold tracking-wide flex items-center gap-1" style="color:${accentColor}">
+          <span>⚔</span><span>Pick next move</span>
+        </span>
+        <span class="font-mono text-[10px] text-[var(--muted-foreground)]">${compatEdges.length}</span>
+      </div>
+      <div class="flex-1 overflow-y-auto scrollbar-thin p-1.5 space-y-1">
+        ${compatEdges.length === 0
+          ? `<div class="px-2 py-3 text-[11px] text-[var(--muted-foreground)] text-center leading-relaxed">此變體尚無可接招式<br/>可切換上方姿態試試</div>`
+          : compatEdges.map(([eid, e]) => {
+              const picked = state.previewEdgeId === eid;
+              const cold = isColdEdge(eid);
+              const shortName = e.name.split('（')[0].replace(/→.*/, '').trim();
+              return `<button data-cmd-move="${eid}" title="${e.name}" class="w-full text-left px-2 py-1.5 rounded-lg border text-[11px] transition cursor-pointer ${picked ? 'bg-[var(--primary)]/15 border-[var(--primary)] text-[var(--primary)] font-bold shadow-xs' : 'bg-[var(--background)]/75 border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]/70'}">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="truncate">${picked ? '▸ ' : ''}${shortName}</span>
+                  ${cold ? `<span class="text-[10px] text-amber-500 shrink-0" title="冷門招">❄</span>` : ''}
+                </div>
+                <div class="text-[10px] font-mono text-[var(--muted-foreground)] truncate mt-0.5">→ ${e.to.replace(/_pre[15]$/, '')}[${e.default_out}]</div>
+              </button>`;
+            }).join('')}
+      </div>
+      <div class="p-1.5 border-t border-[var(--border)] bg-[var(--background)]/65 shrink-0">
+        <button id="btn-cmd-go" ${canGo ? '' : 'disabled'} class="w-full py-1.5 rounded-lg text-xs font-bold tracking-wide transition flex items-center justify-center gap-1 ${canGo ? 'bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer shadow-sm' : 'bg-[var(--background)] text-[var(--muted-foreground)] border border-[var(--border)] opacity-50 cursor-not-allowed'}">
+          <span>Go</span><span>▸</span>
+        </button>
+      </div>
+    `;
+
+    panel.querySelectorAll('[data-cmd-move]').forEach(btn => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const eid = btn.dataset.cmdMove;
+        if (state.previewEdgeId === eid) {
+          state.previewEdgeId = null;
+          state.playing3d = false;
+          state.u3d = 0;
+        } else {
+          state.previewEdgeId = eid;
+          state.u3d = 0;
+          state.playing3d = true;
+        }
+        document.getElementById('scrub-3d').value = '0';
+        syncPlayBtn();
+        render3D();
+      });
+    });
+
+    panel.querySelector('#btn-cmd-go').addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (!state.previewEdgeId) return;
+      const eid = state.previewEdgeId;
+      state.previewEdgeId = null;
+      selectEdge(eid, true, activeVid, null, { preserveSlotFlip: true });
+    });
+    return;
+  }
+
+  // 3. Edge (Move) mode: Floating RPG "Pick end pose" command menu
+  const edge = GRAPH_DATA.edges[state.edge3dId];
+  if (!edge) return;
+  const allowedOut = getEdgeAllowedOut(edge);
+  const { outVar } = getCurrentEdgeVariants(edge);
+  const toVars = GRAPH_DATA.nodes[edge.to]?.variants || {};
+
+  const key = `edge|${state.edge3dId}|${outVar || ''}|${allowedOut.join(',')}`;
+  if (key === _lastCmdPanelKey) return;
+  _lastCmdPanelKey = key;
+
+  panel.className = 'pointer-events-auto absolute left-5 top-11 bottom-8 z-10 w-[188px] flex flex-col rounded-xl bg-[var(--card)]/88 backdrop-blur-md border border-[var(--border)] shadow-lg overflow-hidden';
+  panel.style.borderLeft = '3px solid var(--warning)';
+  panel.innerHTML = `
+    <div class="px-2.5 py-1.5 border-b border-[var(--border)] flex items-center justify-between gap-1 shrink-0 bg-[var(--background)]/65">
+      <span class="text-[11px] font-bold tracking-wide text-amber-500 flex items-center gap-1">
+        <span>✦</span><span>Pick end pose</span>
+      </span>
+      <span class="font-mono text-[10px] text-[var(--muted-foreground)]">${allowedOut.length}</span>
+    </div>
+    <div class="flex-1 overflow-y-auto scrollbar-thin p-1.5 space-y-1">
+      ${allowedOut.map(v => {
+        const picked = outVar === v;
+        const isDef = v === edge.default_out;
+        const lbl = toVars[v]?.label || '';
+        return `<button data-cmd-end="${v}" title="${lbl}" class="w-full text-left px-2 py-1.5 rounded-lg border text-[11px] transition cursor-pointer ${picked ? 'bg-amber-500/20 border-amber-500 text-amber-500 font-bold shadow-xs' : 'bg-[var(--background)]/75 border-[var(--border)] text-[var(--foreground)] hover:border-amber-500/70'}">
+          <div class="font-mono truncate">${picked ? '▸ ' : ''}${v}${isDef ? ' ★' : ''}</div>
+          ${lbl ? `<div class="text-[10px] text-[var(--muted-foreground)] truncate mt-0.5 font-normal">${lbl}</div>` : ''}
+        </button>`;
+      }).join('')}
+    </div>
+    <div class="p-1.5 border-t border-[var(--border)] bg-[var(--background)]/65 shrink-0">
+      <button id="btn-cmd-go" class="w-full py-1.5 rounded-lg text-xs font-bold tracking-wide bg-amber-500 text-slate-950 hover:opacity-90 cursor-pointer shadow-sm transition flex items-center justify-center gap-1">
+        <span>Go</span><span>▸</span>
+      </button>
+    </div>
+  `;
+
+  panel.querySelectorAll('[data-cmd-end]').forEach(btn => {
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      state.edgeOutVariant = btn.dataset.cmdEnd;
+      state.u3d = 0;
+      state.playing3d = true;
+      document.getElementById('scrub-3d').value = '0';
+      syncPlayBtn();
+      renderInspector();
+      render3D();
+      if (state.popover) renderGraphPopover();
+    });
+  });
+
+  panel.querySelector('#btn-cmd-go').addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const nextNodeId = edge.to;
+    const chosenEndVar = getCurrentEdgeVariants(edge).outVar;
+    if (edge.slot_swap) state.slotFlipped = !state.slotFlipped;
+    selectNode(nextNodeId, chosenEndVar, { preserveSlotFlip: true });
+  });
+
+  const activeEndBtn = panel.querySelector(`[data-cmd-end="${outVar}"]`);
+  if (activeEndBtn) activeEndBtn.scrollIntoView({ block: 'nearest' });
 }
 
 // Orbit drag & zoom on 3D stage
@@ -1506,7 +1683,8 @@ function animLoop(ts) {
   const dt = Math.min(0.05, (ts - lastTs) / 1000);
   lastTs = ts;
 
-  if (state.playing3d && state.edge3dId) {
+  const hasAnimEdge = Boolean(state.edge3dId || (state.mode3d === 'node' && state.previewEdgeId));
+  if (state.playing3d && hasAnimEdge) {
     // 1 half-bar (4 beats at ~150 BPM) ≈ 1.6s at 1.0x
     state.u3d += (dt * state.speed3d) / 1.65;
     if (state.u3d >= 1.0) {
@@ -2484,6 +2662,11 @@ function renderInspector() {
   box.querySelectorAll('[data-select-variant]').forEach(btn => {
     btn.addEventListener('click', () => {
       state.activeVariantId = btn.dataset.selectVariant || null;
+      state.previewEdgeId = null;
+      state.playing3d = false;
+      state.u3d = 0;
+      document.getElementById('scrub-3d').value = '0';
+      syncPlayBtn();
       renderGraph();
       renderInspector();
       render3D();
@@ -2534,9 +2717,11 @@ function selectNode(nid, variantId = null, opts = {}) {
   state.activeVariantId = variantId;
   state.mode3d = 'node';
   state.edge3dId = null;
+  state.previewEdgeId = null;
   state.comboStepIdx = -1;
   state.playing3d = false;
   state.comboPlaying = false;
+  if (!opts.preserveSlotFlip) state.slotFlipped = false;
   state.u3d = 0;
   document.getElementById('scrub-3d').value = '0';
   syncPlayBtn();
@@ -2557,6 +2742,7 @@ function selectCorridor(ckey, opts = {}) {
   state.activeVariantId = null;
   state.mode3d = 'node';
   state.edge3dId = null;
+  state.previewEdgeId = null;
   state.comboStepIdx = -1;
   state.playing3d = false;
   state.comboPlaying = false;
@@ -2585,9 +2771,10 @@ function selectEdge(eid, autoplay = true, inVar = null, outVar = null, opts = {}
   state.edgeOutVariant = (outVar && outs.includes(outVar)) ? outVar : (e.default_out || outs[0] || null);
   state.mode3d = 'edge';
   state.edge3dId = eid;
+  state.previewEdgeId = null;
   state.comboStepIdx = -1;
   state.comboPlaying = false;
-  state.slotFlipped = false;
+  if (!opts.preserveSlotFlip) state.slotFlipped = false;
   state.u3d = 0;
   state.playing3d = autoplay;
   document.getElementById('scrub-3d').value = '0';
@@ -2616,6 +2803,7 @@ function loadComboStep(idx, keepPlaying = false) {
   state.edgeOutVariant = st.resolved_out || null;
   state.mode3d = 'combo';
   state.edge3dId = st.edge;
+  state.previewEdgeId = null;
   state.u3d = 0;
   if (!keepPlaying) {
     let flip = false;
@@ -2671,8 +2859,13 @@ function initUI() {
     if (state.activeComboId && GRAPH_DATA.combos[state.activeComboId]) {
       loadComboStep(0, false);
     } else {
+      if (state.mode3d === 'combo') {
+        state.mode3d = state.edge3dId ? 'edge' : 'node';
+      }
       syncPlayBtn();
       renderGraph();
+      renderInspector();
+      render3D();
     }
     syncPlayBtn();
   });
@@ -2771,7 +2964,7 @@ function initUI() {
   });
 
   document.getElementById('btn-3d-play').addEventListener('click', () => {
-    if (!state.edge3dId) {
+    if (!state.edge3dId && !state.previewEdgeId) {
       let outs = [];
       if (state.selectedType === 'corridor' && state.selectedId) {
         const [f, t] = state.selectedId.split('->');
