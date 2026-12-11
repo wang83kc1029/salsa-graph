@@ -1689,9 +1689,17 @@ function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
   const isPre1 = node.phase === 'pre_1';
   const accentColor = isPre1 ? 'var(--warning)' : 'var(--primary)';
 
+  const countMovesForPose = (targetNodeId, targetVar) => {
+    let n = 0;
+    for (const ed of Object.values(GRAPH_DATA.edges)) {
+      if (ed.from === targetNodeId && getEdgeAllowedIn(ed).includes(targetVar)) n++;
+    }
+    return n;
+  };
+
   // Stage 1: Pick next move
   const stage1HTML = `
-    <div class="w-[168px] h-full flex flex-col rounded-xl bg-[var(--card)]/88 backdrop-blur-md border border-[var(--border)] shadow-lg overflow-hidden" style="border-left: 3px solid ${accentColor}">
+    <div class="w-[172px] h-full flex flex-col rounded-xl bg-[var(--card)]/88 backdrop-blur-md border border-[var(--border)] shadow-lg overflow-hidden" style="border-left: 3px solid ${accentColor}">
       <div class="px-2.5 py-1.5 border-b border-[var(--border)] flex items-center justify-between gap-1 shrink-0 bg-[var(--background)]/65">
         <span class="text-[11px] font-bold tracking-wide flex items-center gap-1" style="color:${accentColor}">
           <span>⚔</span><span>Pick next move</span>
@@ -1705,9 +1713,10 @@ function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
               const picked = state.previewEdgeId === eid;
               const cold = isColdEdge(eid);
               const shortName = e.name.split('（')[0].replace(/→.*/, '').trim();
-              return `<button data-cmd-move="${eid}" title="${e.name}" class="w-full text-left px-2 py-1.5 rounded-lg border text-[11px] transition cursor-pointer ${picked ? 'bg-[var(--primary)]/15 border-[var(--primary)] text-[var(--primary)] font-bold shadow-xs' : 'bg-[var(--background)]/75 border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]/70'}">
+              const totalNextMoves = getEdgeAllowedOut(e).reduce((acc, outV) => acc + countMovesForPose(e.to, outV), 0);
+              return `<button data-cmd-move="${eid}" title="${e.name}（後續各終點可接招式總和：${totalNextMoves}）" class="w-full text-left px-2 py-1.5 rounded-lg border text-[11px] transition cursor-pointer ${picked ? 'bg-[var(--primary)]/15 border-[var(--primary)] text-[var(--primary)] font-bold shadow-xs' : 'bg-[var(--background)]/75 border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]/70'}">
                 <div class="flex items-center justify-between gap-1">
-                  <span class="truncate">${picked ? '▸ ' : ''}${shortName}</span>
+                  <span class="min-w-0 flex items-center gap-0.5"><span class="truncate">${picked ? '▸ ' : ''}${shortName}</span><span class="font-mono text-[10px] shrink-0 ${totalNextMoves > 0 ? 'opacity-80' : 'opacity-45'}">(${totalNextMoves})</span></span>
                   ${cold ? `<span class="text-[10px] text-amber-500 shrink-0" title="冷門招">❄</span>` : ''}
                 </div>
                 <div class="text-[10px] font-mono text-[var(--muted-foreground)] truncate mt-0.5">→ ${e.to.replace(/_pre[15]$/, '')}</div>
@@ -1722,7 +1731,7 @@ function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
     const toVars = GRAPH_DATA.nodes[pickedEdge.to]?.variants || {};
     const canGo = Boolean(state.previewOutVar) && !isRunningGo;
     stage2HTML = `
-      <div class="w-[152px] h-full flex flex-col rounded-xl bg-[var(--card)]/90 backdrop-blur-md border border-[var(--border)] shadow-lg overflow-hidden" style="border-left: 3px solid var(--warning)">
+      <div class="w-[158px] h-full flex flex-col rounded-xl bg-[var(--card)]/90 backdrop-blur-md border border-[var(--border)] shadow-lg overflow-hidden" style="border-left: 3px solid var(--warning)">
         <div class="px-2.5 py-1.5 border-b border-[var(--border)] flex items-center justify-between gap-1 shrink-0 bg-[var(--background)]/65">
           <span class="text-[11px] font-bold tracking-wide text-amber-500 flex items-center gap-1">
             <span>✦</span><span>Pick end pose</span>
@@ -1734,8 +1743,9 @@ function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
             const picked = state.previewOutVar === v;
             const isDef = v === pickedEdge.default_out;
             const lbl = toVars[v]?.label || '';
-            return `<button data-cmd-end="${v}" title="${lbl}" class="w-full text-left px-2 py-1.5 rounded-lg border text-[11px] transition cursor-pointer ${picked ? 'bg-amber-500/20 border-amber-500 text-amber-500 font-bold shadow-xs' : 'bg-[var(--background)]/75 border-[var(--border)] text-[var(--foreground)] hover:border-amber-500/70'}">
-              <div class="font-mono truncate">${picked ? '▸ ' : ''}${v}${isDef ? ' ★' : ''}</div>
+            const nextCnt = countMovesForPose(pickedEdge.to, v);
+            return `<button data-cmd-end="${v}" title="${lbl}（此終點可接 ${nextCnt} 招）" class="w-full text-left px-2 py-1.5 rounded-lg border text-[11px] transition cursor-pointer ${picked ? 'bg-amber-500/20 border-amber-500 text-amber-500 font-bold shadow-xs' : 'bg-[var(--background)]/75 border-[var(--border)] text-[var(--foreground)] hover:border-amber-500/70'}">
+              <div class="font-mono flex items-center gap-0.5 min-w-0"><span class="truncate">${picked ? '▸ ' : ''}${v}${isDef ? '★' : ''}</span><span class="text-[10px] shrink-0 ${nextCnt > 0 ? 'opacity-80' : 'opacity-45'}">(${nextCnt})</span></div>
               ${lbl ? `<div class="text-[10px] text-[var(--muted-foreground)] truncate mt-0.5 font-normal">${lbl}</div>` : ''}
             </button>`;
           }).join('')}
