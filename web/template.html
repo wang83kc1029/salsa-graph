@@ -119,12 +119,15 @@
           </div>
         </div>
 
-        <div class="relative w-full h-[290px] sm:h-[320px] bg-[var(--background)]">
+        <div class="relative w-full h-[305px] sm:h-[340px] bg-[var(--background)]">
           <canvas id="stage3d" class="w-full h-full block"></canvas>
-          <!-- Live Beat Indicator Overlay -->
-          <div class="pointer-events-none absolute top-2.5 left-2.5 flex items-center gap-1" id="beat-pills"></div>
-          <div id="stage-caption" class="pointer-events-none absolute top-2.5 right-2.5 max-w-[58%] text-right px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] text-xs truncate"></div>
-          <div class="pointer-events-none absolute bottom-2 left-2.5 text-xs text-[var(--muted-foreground)]">拖曳旋轉 360° · 滾輪縮放</div>
+          <!-- Live Beat Counter + Quick Variant Switcher Overlay -->
+          <div class="pointer-events-none absolute top-2 left-2.5 right-2.5 flex flex-wrap items-center gap-1.5" id="beat-overlay">
+            <div class="pointer-events-none inline-flex items-center gap-1 shrink-0" id="beat-pills"></div>
+            <div class="pointer-events-auto inline-flex flex-wrap items-center gap-1" id="stage-variant-controls"></div>
+          </div>
+          <div class="pointer-events-none absolute bottom-2 left-2.5 text-[11px] text-[var(--muted-foreground)]">拖曳旋轉 360° · 滾輪縮放</div>
+          <div id="stage-caption" class="pointer-events-none absolute bottom-2 right-2.5 max-w-[56%] text-right px-2 py-0.5 rounded bg-[var(--card)]/95 border border-[var(--border)] text-[var(--foreground)] text-[11px] truncate"></div>
         </div>
 
         <!-- 3D Playback Bar -->
@@ -1311,38 +1314,151 @@ function render3D() {
   updateBeatOverlay(sc);
 }
 
+let _lastBeatKey = '';
+let _lastStageVarKey = '';
+const _stageVarWrap = document.getElementById('stage-variant-controls');
+_stageVarWrap.addEventListener('pointerdown', (e) => e.stopPropagation());
+_stageVarWrap.addEventListener('wheel', (e) => e.stopPropagation());
+
 function updateBeatOverlay(sc) {
   const beats = sc.beats;
   const wrap = document.getElementById('beat-pills');
+  const varWrap = _stageVarWrap;
   const cap = document.getElementById('stage-caption');
+
   if (!beats) {
     const nid = state.selectedType === 'node'
       ? state.selectedId
-      : (state.selectedType === 'corridor' && state.selectedId ? state.selectedId.split('->')[0] : null);
+      : (state.selectedType === 'corridor' && state.selectedId ? state.selectedId.split('->')[0] : Object.keys(GRAPH_DATA.nodes)[0]);
     const node = nid ? GRAPH_DATA.nodes[nid] : null;
-    const vTag = sc.activeVariant
-      ? `<span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/50 text-xs font-mono font-semibold">⚡ ${sc.activeVariant.id}</span>`
-      : '';
-    wrap.innerHTML = `<span class="px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-xs font-mono">靜態節點姿態</span>${vTag}`;
-    cap.textContent = node ? (sc.activeVariant ? `${node.name} · ${sc.activeVariant.id}` : node.name) : '';
+    const activeVid = sc.activeVariant ? sc.activeVariant.id : (node?.default_variant || '');
+
+    const bKey = 'static';
+    if (bKey !== _lastBeatKey) {
+      _lastBeatKey = bKey;
+      wrap.innerHTML = `<span class="px-2 py-0.5 rounded bg-[var(--card)]/95 border border-[var(--border)] text-[11px] font-mono">靜態節點姿態</span>`;
+    }
+
+    const vKey = `node|${nid}|${activeVid}|${state.activeVariantId || ''}`;
+    if (vKey !== _lastStageVarKey) {
+      _lastStageVarKey = vKey;
+      const variants = node?.variants || {};
+      const vKeys = Object.keys(variants);
+      varWrap.innerHTML = vKeys.map(vk => {
+        const isOn = activeVid === vk;
+        const isDef = vk === node.default_variant;
+        const lbl = variants[vk]?.label || vk;
+        const cls = isOn
+          ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold shadow-xs'
+          : 'bg-[var(--card)]/95 text-[var(--foreground)] border-[var(--border)] hover:border-amber-500 hover:text-amber-500';
+        return `<button data-stage-node-var="${vk}" title="${lbl}" class="px-1.5 py-0.5 rounded border font-mono text-[11px] leading-tight transition cursor-pointer ${cls}">${vk}${isDef ? '★' : ''}</button>`;
+      }).join('');
+      varWrap.querySelectorAll('[data-stage-node-var]').forEach(btn => {
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const vk = btn.dataset.stageNodeVar;
+          if (state.selectedType !== 'node' || state.selectedId !== nid) {
+            selectNode(nid, vk);
+          } else {
+            state.activeVariantId = vk;
+            renderGraph();
+            renderInspector();
+            render3D();
+            if (state.popover) renderGraphPopover();
+          }
+        });
+      });
+    }
+
+    cap.textContent = node ? (activeVid ? `${node.name} · ${activeVid}` : node.name) : '';
     return;
   }
+
   const labels = beats === '123' ? ['(8)', '1', '2', '3'] : ['(4)', '5', '6', '7'];
   const activeIdx = state.u3d < 0.25 ? 0 : (state.u3d < 0.50 ? 1 : (state.u3d < 0.75 ? 2 : 3));
-  const vBadge = (sc.inVar || sc.outVar)
-    ? `<span class="px-1.5 py-0.5 rounded bg-[var(--card)] text-[var(--primary)] border border-[var(--primary)] text-xs font-mono font-semibold">${sc.inVar || '?'}→${sc.outVar || '?'}</span>`
-    : '';
-  wrap.innerHTML = labels.map((lb, idx) => {
-    const on = idx === activeIdx;
-    const isPause = idx === 0;
-    const cls = on
-      ? (isPause
-          ? 'bg-[var(--card)] text-[var(--warning)] border-[var(--warning)] font-bold'
-          : 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold')
-      : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)]';
-    return `<span class="px-2 py-0.5 rounded font-mono text-xs border ${cls}">${lb}</span>`;
-  }).join('') + vBadge;
+  const bKey = `${beats}|${activeIdx}`;
+  if (bKey !== _lastBeatKey) {
+    _lastBeatKey = bKey;
+    wrap.innerHTML = labels.map((lb, idx) => {
+      const on = idx === activeIdx;
+      const isPause = idx === 0;
+      const cls = on
+        ? (isPause
+            ? 'bg-[var(--card)] text-[var(--warning)] border-[var(--warning)] font-bold'
+            : 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold')
+        : 'bg-[var(--card)]/95 text-[var(--muted-foreground)] border-[var(--border)]';
+      return `<span class="px-1.5 py-0.5 rounded font-mono text-[11px] border ${cls}">${lb}</span>`;
+    }).join('');
+  }
+
   const edge = GRAPH_DATA.edges[state.edge3dId];
+  const isCombo = state.mode3d === 'combo';
+  const vKey = `edge|${state.edge3dId}|${sc.inVar || ''}|${sc.outVar || ''}|${isCombo ? '1' : '0'}`;
+  if (vKey !== _lastStageVarKey && edge) {
+    _lastStageVarKey = vKey;
+    const allowedIn = getEdgeAllowedIn(edge);
+    const allowedOut = getEdgeAllowedOut(edge);
+    const fromVars = GRAPH_DATA.nodes[edge.from]?.variants || {};
+    const toVars = GRAPH_DATA.nodes[edge.to]?.variants || {};
+
+    const inBtns = allowedIn.map(v => {
+      const on = sc.inVar === v;
+      const title = isCombo
+        ? `Combo 自動銜接起手：${fromVars[v]?.label || v}`
+        : `切換起點變體：${fromVars[v]?.label || v}`;
+      const cls = on
+        ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold shadow-xs'
+        : (isCombo
+            ? 'bg-[var(--card)]/80 text-[var(--muted-foreground)] border-[var(--border)] opacity-50 cursor-default'
+            : 'bg-[var(--card)]/95 text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)] hover:text-[var(--primary)] cursor-pointer');
+      return `<button data-stage-in-var="${v}" ${isCombo ? 'disabled' : ''} title="${title}" class="px-1.5 py-0.5 rounded border font-mono text-[11px] leading-tight transition ${cls}">${v}</button>`;
+    }).join('');
+
+    const outBtns = allowedOut.map(v => {
+      const on = sc.outVar === v;
+      const isDef = v === edge.default_out;
+      const title = isCombo
+        ? `Combo 自動銜接收手：${toVars[v]?.label || v}`
+        : `切換終點變體：${toVars[v]?.label || v}`;
+      const cls = on
+        ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold shadow-xs'
+        : (isCombo
+            ? 'bg-[var(--card)]/80 text-[var(--muted-foreground)] border-[var(--border)] opacity-50 cursor-default'
+            : 'bg-[var(--card)]/95 text-[var(--foreground)] border-[var(--border)] hover:border-amber-500 hover:text-amber-500 cursor-pointer');
+      return `<button data-stage-out-var="${v}" ${isCombo ? 'disabled' : ''} title="${title}" class="px-1.5 py-0.5 rounded border font-mono text-[11px] leading-tight transition ${cls}">${v}${isDef ? '★' : ''}</button>`;
+    }).join('');
+
+    varWrap.innerHTML = `
+      <span class="inline-flex flex-wrap items-center gap-1 px-1.5 py-0.5 rounded-md bg-[var(--card)]/85 border border-[var(--border)] backdrop-blur-xs">
+        <span class="text-[10px] text-[var(--muted-foreground)] font-medium">${isCombo ? '🔗 起' : '起'}</span>
+        ${inBtns}
+        <span class="text-[11px] text-[var(--muted-foreground)] font-bold px-0.5">→</span>
+        <span class="text-[10px] text-[var(--muted-foreground)] font-medium">終</span>
+        ${outBtns}
+      </span>`;
+
+    if (!isCombo) {
+      varWrap.querySelectorAll('[data-stage-in-var]').forEach(btn => {
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          state.edgeInVariant = btn.dataset.stageInVar;
+          renderInspector();
+          render3D();
+          if (state.popover) renderGraphPopover();
+        });
+      });
+      varWrap.querySelectorAll('[data-stage-out-var]').forEach(btn => {
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          state.edgeOutVariant = btn.dataset.stageOutVar;
+          renderInspector();
+          render3D();
+          if (state.popover) renderGraphPopover();
+        });
+      });
+    }
+  }
+
   cap.textContent = edge ? edge.name : '';
 }
 
