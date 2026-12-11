@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -16,9 +17,19 @@ TEMPLATE_PATH = WEB_DIR / "template.html"
 OUT_HTML = WEB_DIR / "index.html"
 OUT_JSON = WEB_DIR / "graph-data.json"
 MARKER = "/*__GRAPH_DATA__*/null/*__END_GRAPH_DATA__*/"
+ARTIFACT_TW_SRC = "https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"
+PUBLIC_TW_SRC = "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Validate YAML dataset and build web/index.html.")
+    parser.add_argument(
+        "--public",
+        action="store_true",
+        help="Strip private metadata (e.g. Google Drive file IDs) for public GitHub Pages publishing.",
+    )
+    args = parser.parse_args()
+
     # 1. Load & validate dataset + auto-resolve combo variants
     primitives, nodes, edges, combos = load_all()
     errors, warnings, resolved_combos = validate_dataset(primitives, nodes, edges, combos)
@@ -44,10 +55,12 @@ def main() -> int:
             "combos": edge_combos[eid],
         }
 
-    enriched_combos = {
-        cid: {**combo, "steps": resolved_combos[cid]}
-        for cid, combo in combos.items()
-    }
+    enriched_combos = {}
+    for cid, combo in combos.items():
+        combo_copy = {**combo, "steps": resolved_combos[cid]}
+        if args.public:
+            combo_copy.pop("drive_file_id", None)
+        enriched_combos[cid] = combo_copy
 
     bundle = {
         "primitives": primitives,
@@ -65,7 +78,7 @@ def main() -> int:
         return 1
 
     safe_json = json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/")
-    html = template.replace(MARKER, safe_json, 1)
+    html = template.replace(MARKER, safe_json, 1).replace(ARTIFACT_TW_SRC, PUBLIC_TW_SRC, 1)
 
     standalone_theme = """  <style>
     :root {
@@ -89,9 +102,10 @@ def main() -> int:
     standalone_html = html.replace("</head>", standalone_theme, 1)
     OUT_HTML.write_text(standalone_html, encoding="utf-8")
     variant_count = sum(len(n.get("variants") or {}) for n in nodes.values())
+    mode_tag = " [PUBLIC: drive_file_id stripped]" if args.public else ""
     print(
         f"VALIDATION PASSED ✓ ({len(nodes)} macro nodes / {variant_count} variants, "
-        f"{len(edges)} edges, {len(combos)} combos)"
+        f"{len(edges)} edges, {len(combos)} combos){mode_tag}"
     )
     print(f"Built {OUT_JSON} and {OUT_HTML} ({len(standalone_html):,} bytes)")
     return 0

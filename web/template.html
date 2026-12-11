@@ -2799,7 +2799,7 @@ function renderInspector() {
         ${occurrences.map(o => `
           <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
             <span>${o.combo.source_file} · Bar ${o.step.bar} (${o.step.beats}) <span class="font-mono text-[var(--muted-foreground)]">[${o.step.resolved_in}→${o.step.resolved_out}]</span>${o.step.partial ? ' <span class="text-[var(--muted-foreground)]">(片段)</span>' : ''}</span>
-            ${o.combo.drive_file_id ? `<a href="https://drive.google.com/file/d/${o.combo.drive_file_id}/view" target="_blank" rel="noopener" class="text-[var(--link)] underline shrink-0">開 Drive ↗</a>` : ''}
+            ${o.combo.drive_file_id ? `<a href="https://drive.google.com/file/d/${o.combo.drive_file_id}/view" target="_blank" rel="noopener noreferrer" class="text-[var(--link)] underline shrink-0">開 Drive ↗</a>` : ''}
           </div>
         `).join('')}
       </div>` : ''}
