@@ -225,7 +225,9 @@ const state = {
   // 3D playback
   mode3d: 'node',           // 'node' | 'edge' | 'combo'
   edge3dId: null,
-  previewEdgeId: null,      // optional next-move preview played while still on a Node
+  previewEdgeId: null,      // Stage 1 chosen next-move while on a Node
+  previewOutVar: null,      // Stage 2 chosen end-pose while on a Node (preview plays only when both set)
+  pendingGoTransition: null,// { edgeId, fromVar, toNode, toVar, slotSwap } during one-shot Go playback
   u3d: 0,                   // 0..1 progress inside current edge
   playing3d: false,
   speed3d: 0.75,
@@ -630,7 +632,7 @@ function evaluateScene3D(u) {
   const baseYawF = state.slotFlipped ? 0 : Math.PI;
   const smoother = (t) => { const c = clamp(t, 0, 1); return c * c * c * (c * (c * 6 - 15) + 10); };
 
-  const isNodePreview = state.mode3d === 'node' && Boolean(state.previewEdgeId && GRAPH_DATA.edges[state.previewEdgeId]);
+  const isNodePreview = state.mode3d === 'node' && Boolean(state.previewEdgeId && state.previewOutVar && GRAPH_DATA.edges[state.previewEdgeId]);
 
   // Static Node mode (supports activeVariantId!)
   if ((state.mode3d === 'node' && !isNodePreview) || (!isNodePreview && !state.edge3dId)) {
@@ -662,7 +664,7 @@ function evaluateScene3D(u) {
     startVariant = allowedIn.includes(resolvedFrom.resolvedVariantId)
       ? resolvedFrom.resolvedVariantId
       : (allowedIn[0] || resolvedFrom.resolvedVariantId);
-    endVariant = edge.default_out || getEdgeAllowedOut(edge)[0] || null;
+    endVariant = state.previewOutVar;
     previewNodeActiveVariant = resolvedFrom.activeVariant;
   } else {
     const vInfo = getCurrentEdgeVariants(edge);
@@ -1152,7 +1154,10 @@ function project3D(p, w, h) {
   const z = V.dot(rel, fwd);
   if (z < 0.1) return null;
   const f = Math.min(w, h) * 1.15;
-  const cxRatio = (state.mode3d === 'combo') ? 0.50 : 0.63;
+  let cxRatio = 0.50;
+  if (state.mode3d === 'node') {
+    cxRatio = state.previewEdgeId ? 0.72 : 0.62;
+  }
   return {
     x: w * cxRatio + (V.dot(rel, right) / z) * f,
     y: h * 0.53 - (V.dot(rel, up) / z) * f,
@@ -1447,6 +1452,7 @@ function updateBeatOverlay(sc) {
     const vKey = `node|${nid}|${activeVid}|${state.activeVariantId || ''}`;
     if (vKey !== _lastStageVarKey) {
       _lastStageVarKey = vKey;
+      varWrap.className = 'pointer-events-auto inline-flex flex-wrap items-center gap-1';
       const variants = node?.variants || {};
       const vKeys = Object.keys(variants);
       varWrap.innerHTML = vKeys.map(vk => {
@@ -1463,6 +1469,8 @@ function updateBeatOverlay(sc) {
           ev.stopPropagation();
           const vk = btn.dataset.stageNodeVar;
           state.previewEdgeId = null;
+          state.previewOutVar = null;
+          state.pendingGoTransition = null;
           state.playing3d = false;
           state.u3d = 0;
           document.getElementById('scrub-3d').value = '0';
@@ -1481,7 +1489,10 @@ function updateBeatOverlay(sc) {
     }
 
     if (sc.isNodePreview && sc.previewEdgeId && GRAPH_DATA.edges[sc.previewEdgeId]) {
-      cap.textContent = `預覽：${GRAPH_DATA.edges[sc.previewEdgeId].name}`;
+      const pEdge = GRAPH_DATA.edges[sc.previewEdgeId];
+      cap.textContent = state.pendingGoTransition
+        ? `執行：${pEdge.name.split('（')[0]} → ${state.previewOutVar}`
+        : `預覽：${pEdge.name.split('（')[0]} → ${state.previewOutVar}`;
       cap.classList.remove('hidden');
     } else {
       cap.textContent = '';
@@ -1492,7 +1503,7 @@ function updateBeatOverlay(sc) {
     return;
   }
 
-  // Edge or Combo mode: Move name FIRST on the left, followed by beat counter, then START pose variant buttons
+  // Edge or Combo mode: Move name FIRST on the left, followed by beat counter
   const edge = GRAPH_DATA.edges[state.edge3dId];
   const isCombo = state.mode3d === 'combo';
   _beatOverlayEl.style.paddingRight = isCombo ? '168px' : '';
@@ -1507,7 +1518,7 @@ function updateBeatOverlay(sc) {
     const dotCol = is123 ? 'var(--warning)' : 'var(--primary)';
     const shortMove = edge ? edge.name.split('（')[0].trim() : '';
     const moveBadge = edge
-      ? `<span title="${edge.name}" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[var(--card)]/95 border border-[var(--border)] text-xs font-bold text-[var(--foreground)] max-w-[195px] truncate"><span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol}"></span><span class="truncate">${shortMove}</span></span>`
+      ? `<span title="${edge.name}" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[var(--card)]/95 border border-[var(--border)] text-xs font-bold text-[var(--foreground)] max-w-[205px] truncate"><span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol}"></span><span class="truncate">${shortMove}</span></span>`
       : '';
     const beatSpans = labels.map((lb, idx) => {
       const on = idx === activeIdx;
@@ -1526,21 +1537,56 @@ function updateBeatOverlay(sc) {
   if (vKey !== _lastStageVarKey && edge) {
     _lastStageVarKey = vKey;
     if (isCombo) {
+      varWrap.className = 'pointer-events-auto inline-flex flex-wrap items-center gap-1';
       varWrap.innerHTML = `<span class="px-1.5 py-0.5 rounded bg-[var(--card)]/90 border border-[var(--border)] text-[var(--primary)] font-mono text-[11px] font-semibold">🔗 ${sc.inVar || '?'} → ${sc.outVar || '?'}</span>`;
     } else {
+      // Move mode: TWO STACKED ROWS for Start (row 1) and End (row 2) variants!
+      varWrap.className = 'pointer-events-auto flex flex-col items-start gap-1 w-full';
       const allowedIn = getEdgeAllowedIn(edge);
+      const allowedOut = getEdgeAllowedOut(edge);
       const fromVars = GRAPH_DATA.nodes[edge.from]?.variants || {};
-      varWrap.innerHTML = allowedIn.map(v => {
+      const toVars = GRAPH_DATA.nodes[edge.to]?.variants || {};
+
+      const inBtns = allowedIn.map(v => {
         const on = sc.inVar === v;
         const cls = on
           ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold shadow-xs'
           : 'bg-[var(--card)]/95 text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)] hover:text-[var(--primary)] cursor-pointer';
-        return `<button data-stage-in-var="${v}" title="${fromVars[v]?.label || v}" class="px-1.5 py-0.5 rounded border font-mono text-[11px] leading-tight transition ${cls}">${v}</button>`;
+        return `<button data-stage-in-var="${v}" title="起點：${fromVars[v]?.label || v}" class="px-1.5 py-0.5 rounded border font-mono text-[11px] leading-tight transition ${cls}">${v}</button>`;
       }).join('');
+
+      const outBtns = allowedOut.map(v => {
+        const on = sc.outVar === v;
+        const isDef = v === edge.default_out;
+        const cls = on
+          ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold shadow-xs'
+          : 'bg-[var(--card)]/95 text-[var(--foreground)] border-[var(--border)] hover:border-amber-500 hover:text-amber-500 cursor-pointer';
+        return `<button data-stage-out-var="${v}" title="終點：${toVars[v]?.label || v}" class="px-1.5 py-0.5 rounded border font-mono text-[11px] leading-tight transition ${cls}">${v}${isDef ? '★' : ''}</button>`;
+      }).join('');
+
+      varWrap.innerHTML = `
+        <div class="inline-flex flex-wrap items-center gap-1">
+          <span class="px-1.5 py-0.5 rounded bg-[var(--card)]/90 border border-[var(--border)] text-[10px] font-semibold text-[var(--primary)] shrink-0">起</span>
+          ${inBtns}
+        </div>
+        <div class="inline-flex flex-wrap items-center gap-1">
+          <span class="px-1.5 py-0.5 rounded bg-[var(--card)]/90 border border-[var(--border)] text-[10px] font-semibold text-amber-500 shrink-0">終</span>
+          ${outBtns}
+        </div>`;
+
       varWrap.querySelectorAll('[data-stage-in-var]').forEach(btn => {
         btn.addEventListener('click', (ev) => {
           ev.stopPropagation();
           state.edgeInVariant = btn.dataset.stageInVar;
+          renderInspector();
+          render3D();
+          if (state.popover) renderGraphPopover();
+        });
+      });
+      varWrap.querySelectorAll('[data-stage-out-var]').forEach(btn => {
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          state.edgeOutVariant = btn.dataset.stageOutVar;
           renderInspector();
           render3D();
           if (state.popover) renderGraphPopover();
@@ -1558,12 +1604,12 @@ function updateBeatOverlay(sc) {
 function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
   const panel = _stageCmdPanel;
 
-  // 1. Combo playback mode: collapse panel into a single sleek "Select this move" action button
+  // 1. Combo playback mode: collapse into single sleek "Select this move" action button
   if (state.mode3d === 'combo' && state.edge3dId) {
     const key = `combo|${state.edge3dId}|${state.comboStepIdx}`;
     if (key === _lastCmdPanelKey) return;
     _lastCmdPanelKey = key;
-    panel.className = 'pointer-events-auto absolute left-5 top-11 z-10 flex flex-col';
+    panel.className = 'pointer-events-auto absolute left-5 z-10 flex flex-col';
     panel.style.borderLeft = '';
     panel.innerHTML = `
       <button id="btn-select-combo-move" class="px-2.5 py-1.5 rounded-lg bg-[var(--card)]/92 backdrop-blur-md border border-[var(--primary)] text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] shadow-md text-xs font-semibold transition cursor-pointer flex items-center gap-1.5">
@@ -1585,31 +1631,49 @@ function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
     return;
   }
 
-  // 2. Node mode: Floating RPG "Pick next move" command menu
-  if (state.mode3d === 'node') {
-    const nid = nodeId || (state.selectedType === 'node' ? state.selectedId : Object.keys(GRAPH_DATA.nodes)[0]);
-    const node = GRAPH_DATA.nodes[nid];
-    if (!node) return;
-    const activeVid = activeNodeVid || resolveNodeWithVariant(nid, state.activeVariantId).resolvedVariantId;
-    const compatEdges = Object.entries(GRAPH_DATA.edges)
-      .filter(([, e]) => e.from === nid && getEdgeAllowedIn(e).includes(activeVid))
-      .sort((a, b) => coldScore(b[0]) - coldScore(a[0]));
-
-    if (state.previewEdgeId && !compatEdges.some(([eid]) => eid === state.previewEdgeId)) {
-      state.previewEdgeId = null;
-    }
-
-    const key = `node|${nid}|${activeVid}|${state.previewEdgeId || ''}|${compatEdges.map(([id]) => id).join(',')}`;
+  // 2. Move mode (selected directly on Graph): NO command panel — dancers loop cleanly at center!
+  if (state.mode3d !== 'node') {
+    const key = 'hidden';
     if (key === _lastCmdPanelKey) return;
     _lastCmdPanelKey = key;
+    panel.className = 'hidden';
+    panel.style.borderLeft = '';
+    panel.innerHTML = '';
+    return;
+  }
 
-    const isPre1 = node.phase === 'pre_1';
-    const accentColor = isPre1 ? 'var(--warning)' : 'var(--primary)';
-    const canGo = Boolean(state.previewEdgeId);
+  // 3. Node mode: Two-Stage Floating RPG Command Menu (Stage 1: Pick next move -> Stage 2: End pose + Go)
+  const nid = nodeId || (state.selectedType === 'node' ? state.selectedId : Object.keys(GRAPH_DATA.nodes)[0]);
+  const node = GRAPH_DATA.nodes[nid];
+  if (!node) return;
+  const activeVid = activeNodeVid || resolveNodeWithVariant(nid, state.activeVariantId).resolvedVariantId;
+  const compatEdges = Object.entries(GRAPH_DATA.edges)
+    .filter(([, e]) => e.from === nid && getEdgeAllowedIn(e).includes(activeVid))
+    .sort((a, b) => coldScore(b[0]) - coldScore(a[0]));
 
-    panel.className = 'pointer-events-auto absolute left-5 top-11 bottom-8 z-10 w-[188px] flex flex-col rounded-xl bg-[var(--card)]/88 backdrop-blur-md border border-[var(--border)] shadow-lg overflow-hidden';
-    panel.style.borderLeft = `3px solid ${accentColor}`;
-    panel.innerHTML = `
+  if (state.previewEdgeId && !compatEdges.some(([eid]) => eid === state.previewEdgeId)) {
+    state.previewEdgeId = null;
+    state.previewOutVar = null;
+    state.pendingGoTransition = null;
+  }
+
+  const pickedEdge = state.previewEdgeId ? GRAPH_DATA.edges[state.previewEdgeId] : null;
+  const allowedOut = pickedEdge ? getEdgeAllowedOut(pickedEdge) : [];
+  if (state.previewOutVar && !allowedOut.includes(state.previewOutVar)) {
+    state.previewOutVar = null;
+  }
+
+  const isRunningGo = Boolean(state.pendingGoTransition);
+  const key = `node2|${nid}|${activeVid}|${state.previewEdgeId || ''}|${state.previewOutVar || ''}|${isRunningGo ? '1' : '0'}|${compatEdges.map(([id]) => id).join(',')}`;
+  if (key === _lastCmdPanelKey) return;
+  _lastCmdPanelKey = key;
+
+  const isPre1 = node.phase === 'pre_1';
+  const accentColor = isPre1 ? 'var(--warning)' : 'var(--primary)';
+
+  // Stage 1: Pick next move
+  const stage1HTML = `
+    <div class="w-[168px] h-full flex flex-col rounded-xl bg-[var(--card)]/88 backdrop-blur-md border border-[var(--border)] shadow-lg overflow-hidden" style="border-left: 3px solid ${accentColor}">
       <div class="px-2.5 py-1.5 border-b border-[var(--border)] flex items-center justify-between gap-1 shrink-0 bg-[var(--background)]/65">
         <span class="text-[11px] font-bold tracking-wide flex items-center gap-1" style="color:${accentColor}">
           <span>⚔</span><span>Pick next move</span>
@@ -1628,108 +1692,109 @@ function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
                   <span class="truncate">${picked ? '▸ ' : ''}${shortName}</span>
                   ${cold ? `<span class="text-[10px] text-amber-500 shrink-0" title="冷門招">❄</span>` : ''}
                 </div>
-                <div class="text-[10px] font-mono text-[var(--muted-foreground)] truncate mt-0.5">→ ${e.to.replace(/_pre[15]$/, '')}[${e.default_out}]</div>
+                <div class="text-[10px] font-mono text-[var(--muted-foreground)] truncate mt-0.5">→ ${e.to.replace(/_pre[15]$/, '')}</div>
               </button>`;
             }).join('')}
       </div>
-      <div class="p-1.5 border-t border-[var(--border)] bg-[var(--background)]/65 shrink-0">
-        <button id="btn-cmd-go" ${canGo ? '' : 'disabled'} class="w-full py-1.5 rounded-lg text-xs font-bold tracking-wide transition flex items-center justify-center gap-1 ${canGo ? 'bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer shadow-sm' : 'bg-[var(--background)] text-[var(--muted-foreground)] border border-[var(--border)] opacity-50 cursor-not-allowed'}">
-          <span>Go</span><span>▸</span>
-        </button>
-      </div>
-    `;
+    </div>`;
 
-    panel.querySelectorAll('[data-cmd-move]').forEach(btn => {
-      btn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        const eid = btn.dataset.cmdMove;
-        if (state.previewEdgeId === eid) {
-          state.previewEdgeId = null;
-          state.playing3d = false;
-          state.u3d = 0;
-        } else {
-          state.previewEdgeId = eid;
-          state.u3d = 0;
-          state.playing3d = true;
-        }
-        document.getElementById('scrub-3d').value = '0';
-        syncPlayBtn();
-        render3D();
-      });
-    });
-
-    panel.querySelector('#btn-cmd-go').addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      if (!state.previewEdgeId) return;
-      const eid = state.previewEdgeId;
-      state.previewEdgeId = null;
-      selectEdge(eid, true, activeVid, null, { preserveSlotFlip: true });
-    });
-    return;
+  // Stage 2 submenu: appears to the right of Stage 1 once a move is picked!
+  let stage2HTML = '';
+  if (pickedEdge) {
+    const toVars = GRAPH_DATA.nodes[pickedEdge.to]?.variants || {};
+    const canGo = Boolean(state.previewOutVar) && !isRunningGo;
+    stage2HTML = `
+      <div class="w-[152px] h-full flex flex-col rounded-xl bg-[var(--card)]/90 backdrop-blur-md border border-[var(--border)] shadow-lg overflow-hidden" style="border-left: 3px solid var(--warning)">
+        <div class="px-2.5 py-1.5 border-b border-[var(--border)] flex items-center justify-between gap-1 shrink-0 bg-[var(--background)]/65">
+          <span class="text-[11px] font-bold tracking-wide text-amber-500 flex items-center gap-1">
+            <span>✦</span><span>Pick end pose</span>
+          </span>
+          <span class="font-mono text-[10px] text-[var(--muted-foreground)]">${allowedOut.length}</span>
+        </div>
+        <div class="flex-1 overflow-y-auto scrollbar-thin p-1.5 space-y-1">
+          ${allowedOut.map(v => {
+            const picked = state.previewOutVar === v;
+            const isDef = v === pickedEdge.default_out;
+            const lbl = toVars[v]?.label || '';
+            return `<button data-cmd-end="${v}" title="${lbl}" class="w-full text-left px-2 py-1.5 rounded-lg border text-[11px] transition cursor-pointer ${picked ? 'bg-amber-500/20 border-amber-500 text-amber-500 font-bold shadow-xs' : 'bg-[var(--background)]/75 border-[var(--border)] text-[var(--foreground)] hover:border-amber-500/70'}">
+              <div class="font-mono truncate">${picked ? '▸ ' : ''}${v}${isDef ? ' ★' : ''}</div>
+              ${lbl ? `<div class="text-[10px] text-[var(--muted-foreground)] truncate mt-0.5 font-normal">${lbl}</div>` : ''}
+            </button>`;
+          }).join('')}
+        </div>
+        <div class="p-1.5 border-t border-[var(--border)] bg-[var(--background)]/65 shrink-0">
+          <button id="btn-cmd-go" ${canGo ? '' : 'disabled'} class="w-full py-1.5 rounded-lg text-xs font-bold tracking-wide transition flex items-center justify-center gap-1 ${canGo ? 'bg-amber-500 text-slate-950 hover:opacity-90 cursor-pointer shadow-sm' : 'bg-[var(--background)] text-[var(--muted-foreground)] border border-[var(--border)] opacity-55 cursor-not-allowed'}">
+            <span>${isRunningGo ? '執行中…' : 'Go'}</span><span>▸</span>
+          </button>
+        </div>
+      </div>`;
   }
 
-  // 3. Edge (Move) mode: Floating RPG "Pick end pose" command menu
-  const edge = GRAPH_DATA.edges[state.edge3dId];
-  if (!edge) return;
-  const allowedOut = getEdgeAllowedOut(edge);
-  const { outVar } = getCurrentEdgeVariants(edge);
-  const toVars = GRAPH_DATA.nodes[edge.to]?.variants || {};
+  panel.className = 'pointer-events-auto absolute left-4 bottom-8 z-10 flex items-stretch gap-1.5';
+  panel.style.borderLeft = '';
+  panel.innerHTML = stage1HTML + stage2HTML;
 
-  const key = `edge|${state.edge3dId}|${outVar || ''}|${allowedOut.join(',')}`;
-  if (key === _lastCmdPanelKey) return;
-  _lastCmdPanelKey = key;
+  // Bind Stage 1 move selection (opens Stage 2 submenu; does NOT play preview until Stage 2 is picked!)
+  panel.querySelectorAll('[data-cmd-move]').forEach(btn => {
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const eid = btn.dataset.cmdMove;
+      state.pendingGoTransition = null;
+      if (state.previewEdgeId === eid) {
+        state.previewEdgeId = null;
+        state.previewOutVar = null;
+      } else {
+        state.previewEdgeId = eid;
+        state.previewOutVar = null;
+      }
+      state.playing3d = false;
+      state.u3d = 0;
+      document.getElementById('scrub-3d').value = '0';
+      syncPlayBtn();
+      render3D();
+    });
+  });
 
-  panel.className = 'pointer-events-auto absolute left-5 top-11 bottom-8 z-10 w-[188px] flex flex-col rounded-xl bg-[var(--card)]/88 backdrop-blur-md border border-[var(--border)] shadow-lg overflow-hidden';
-  panel.style.borderLeft = '3px solid var(--warning)';
-  panel.innerHTML = `
-    <div class="px-2.5 py-1.5 border-b border-[var(--border)] flex items-center justify-between gap-1 shrink-0 bg-[var(--background)]/65">
-      <span class="text-[11px] font-bold tracking-wide text-amber-500 flex items-center gap-1">
-        <span>✦</span><span>Pick end pose</span>
-      </span>
-      <span class="font-mono text-[10px] text-[var(--muted-foreground)]">${allowedOut.length}</span>
-    </div>
-    <div class="flex-1 overflow-y-auto scrollbar-thin p-1.5 space-y-1">
-      ${allowedOut.map(v => {
-        const picked = outVar === v;
-        const isDef = v === edge.default_out;
-        const lbl = toVars[v]?.label || '';
-        return `<button data-cmd-end="${v}" title="${lbl}" class="w-full text-left px-2 py-1.5 rounded-lg border text-[11px] transition cursor-pointer ${picked ? 'bg-amber-500/20 border-amber-500 text-amber-500 font-bold shadow-xs' : 'bg-[var(--background)]/75 border-[var(--border)] text-[var(--foreground)] hover:border-amber-500/70'}">
-          <div class="font-mono truncate">${picked ? '▸ ' : ''}${v}${isDef ? ' ★' : ''}</div>
-          ${lbl ? `<div class="text-[10px] text-[var(--muted-foreground)] truncate mt-0.5 font-normal">${lbl}</div>` : ''}
-        </button>`;
-      }).join('')}
-    </div>
-    <div class="p-1.5 border-t border-[var(--border)] bg-[var(--background)]/65 shrink-0">
-      <button id="btn-cmd-go" class="w-full py-1.5 rounded-lg text-xs font-bold tracking-wide bg-amber-500 text-slate-950 hover:opacity-90 cursor-pointer shadow-sm transition flex items-center justify-center gap-1">
-        <span>Go</span><span>▸</span>
-      </button>
-    </div>
-  `;
-
+  // Bind Stage 2 end pose selection (NOW both move & end pose are selected -> start live preview!)
   panel.querySelectorAll('[data-cmd-end]').forEach(btn => {
     btn.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      state.edgeOutVariant = btn.dataset.cmdEnd;
+      state.pendingGoTransition = null;
+      state.previewOutVar = btn.dataset.cmdEnd;
       state.u3d = 0;
       state.playing3d = true;
       document.getElementById('scrub-3d').value = '0';
       syncPlayBtn();
-      renderInspector();
       render3D();
-      if (state.popover) renderGraphPopover();
     });
   });
 
-  panel.querySelector('#btn-cmd-go').addEventListener('click', (ev) => {
-    ev.stopPropagation();
-    const nextNodeId = edge.to;
-    const chosenEndVar = getCurrentEdgeVariants(edge).outVar;
-    if (edge.slot_swap) state.slotFlipped = !state.slotFlipped;
-    selectNode(nextNodeId, chosenEndVar, { preserveSlotFlip: true });
-  });
+  // Bind Go button: plays the configured move ONCE, then automatically transitions to the next Node with chosen end pose!
+  const goBtn = panel.querySelector('#btn-cmd-go');
+  if (goBtn) {
+    goBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (!state.previewEdgeId || !state.previewOutVar || state.pendingGoTransition) return;
+      const e = GRAPH_DATA.edges[state.previewEdgeId];
+      state.pendingGoTransition = {
+        edgeId: state.previewEdgeId,
+        fromVar: activeVid,
+        toNode: e.to,
+        toVar: state.previewOutVar,
+        slotSwap: Boolean(e.slot_swap),
+      };
+      state.u3d = 0;
+      state.playing3d = true;
+      document.getElementById('scrub-3d').value = '0';
+      syncPlayBtn();
+      render3D();
+    });
+  }
 
-  const activeEndBtn = panel.querySelector(`[data-cmd-end="${outVar}"]`);
-  if (activeEndBtn) activeEndBtn.scrollIntoView({ block: 'nearest' });
+  if (state.previewOutVar) {
+    const activeEndBtn = panel.querySelector(`[data-cmd-end="${state.previewOutVar}"]`);
+    if (activeEndBtn) activeEndBtn.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 // Orbit drag & zoom on 3D stage
@@ -1758,12 +1823,19 @@ function animLoop(ts) {
   const dt = Math.min(0.05, (ts - lastTs) / 1000);
   lastTs = ts;
 
-  const hasAnimEdge = Boolean(state.edge3dId || (state.mode3d === 'node' && state.previewEdgeId));
+  const hasAnimEdge = Boolean(state.edge3dId || (state.mode3d === 'node' && state.previewEdgeId && state.previewOutVar));
   if (state.playing3d && hasAnimEdge) {
     // 1 half-bar (4 beats at ~150 BPM) ≈ 1.6s at 1.0x
     state.u3d += (dt * state.speed3d) / 1.65;
     if (state.u3d >= 1.0) {
-      if (state.comboPlaying && state.activeComboId) {
+      if (state.pendingGoTransition) {
+        const tr = state.pendingGoTransition;
+        state.pendingGoTransition = null;
+        if (tr.slotSwap) state.slotFlipped = !state.slotFlipped;
+        selectNode(tr.toNode, tr.toVar, { preserveSlotFlip: true });
+        requestAnimationFrame(animLoop);
+        return;
+      } else if (state.comboPlaying && state.activeComboId) {
         const steps = GRAPH_DATA.combos[state.activeComboId].steps;
         const curEdge = GRAPH_DATA.edges[state.edge3dId];
         if (curEdge.slot_swap) state.slotFlipped = !state.slotFlipped;
@@ -2738,6 +2810,8 @@ function renderInspector() {
     btn.addEventListener('click', () => {
       state.activeVariantId = btn.dataset.selectVariant || null;
       state.previewEdgeId = null;
+      state.previewOutVar = null;
+      state.pendingGoTransition = null;
       state.playing3d = false;
       state.u3d = 0;
       document.getElementById('scrub-3d').value = '0';
@@ -2793,6 +2867,8 @@ function selectNode(nid, variantId = null, opts = {}) {
   state.mode3d = 'node';
   state.edge3dId = null;
   state.previewEdgeId = null;
+  state.previewOutVar = null;
+  state.pendingGoTransition = null;
   state.comboStepIdx = -1;
   state.playing3d = false;
   state.comboPlaying = false;
@@ -2818,6 +2894,8 @@ function selectCorridor(ckey, opts = {}) {
   state.mode3d = 'node';
   state.edge3dId = null;
   state.previewEdgeId = null;
+  state.previewOutVar = null;
+  state.pendingGoTransition = null;
   state.comboStepIdx = -1;
   state.playing3d = false;
   state.comboPlaying = false;
@@ -2847,6 +2925,8 @@ function selectEdge(eid, autoplay = true, inVar = null, outVar = null, opts = {}
   state.mode3d = 'edge';
   state.edge3dId = eid;
   state.previewEdgeId = null;
+  state.previewOutVar = null;
+  state.pendingGoTransition = null;
   state.comboStepIdx = -1;
   state.comboPlaying = false;
   if (!opts.preserveSlotFlip) state.slotFlipped = false;
@@ -2879,6 +2959,8 @@ function loadComboStep(idx, keepPlaying = false) {
   state.mode3d = 'combo';
   state.edge3dId = st.edge;
   state.previewEdgeId = null;
+  state.previewOutVar = null;
+  state.pendingGoTransition = null;
   state.u3d = 0;
   if (!keepPlaying) {
     let flip = false;
@@ -3039,7 +3121,7 @@ function initUI() {
   });
 
   document.getElementById('btn-3d-play').addEventListener('click', () => {
-    if (!state.edge3dId && !state.previewEdgeId) {
+    if (!state.edge3dId && !(state.previewEdgeId && state.previewOutVar)) {
       let outs = [];
       if (state.selectedType === 'corridor' && state.selectedId) {
         const [f, t] = state.selectedId.split('->');
@@ -3062,6 +3144,7 @@ function initUI() {
   document.getElementById('scrub-3d').addEventListener('input', (e) => {
     state.playing3d = false;
     state.comboPlaying = false;
+    state.pendingGoTransition = null;
     state.u3d = Number(e.target.value) / 100;
     syncPlayBtn();
     render3D();
