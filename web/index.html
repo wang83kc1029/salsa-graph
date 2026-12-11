@@ -107,8 +107,9 @@
       </div>
       <div id="graph-wrap" class="relative flex-1 bg-[var(--background)] overflow-hidden select-none">
         <svg id="graph-svg" class="w-full h-full block"></svg>
+        <div id="graph-popover" class="hidden absolute z-20 w-[276px] max-w-[calc(100%-24px)] max-h-[440px] flex-col rounded-xl bg-[var(--card)] border border-[var(--border)] shadow-xl text-xs overflow-hidden"></div>
         <div id="graph-toast" class="pointer-events-none absolute bottom-3 left-3 px-2.5 py-1 rounded-md bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--muted-foreground)] shadow-sm">
-          點選節點查看四手姿態與可接招式；點選連線直接播放 3D 過渡動畫
+          點選節點開啟變體選單；點選連線開啟招式選單並即時播放 3D
         </div>
       </div>
     </section>
@@ -241,9 +242,12 @@ const state = {
   speed3d: 0.75,
   loop3d: true,
   slotFlipped: false,
-  // Graph viewport
+  // Graph viewport & floating popover
   view: { x: 0, y: 0, scale: 1 },
   nodePos: {},
+  popover: null,            // null | { kind: 'node', id } | { kind: 'corridor', id, edgeId? }
+  corridorAnchors: {},      // ckey -> { x, y } in SVG graph coords
+  edgeAnchors: {},          // eid  -> { x, y } in SVG graph coords
 };
 
 const LEAN_ZH = { none: '中立', left: '微左側傾', right: '微右側傾', forward: '微前傾', back: '微後傾' };
@@ -1561,6 +1565,8 @@ function renderGraph() {
   const NODE_HW = 98, NODE_HH = 34;
   const queuedPaths = [];
   const queuedLabels = [];
+  state.corridorAnchors = {};
+  state.edgeAnchors = {};
 
   const drawSingleArrow = (startPt, endPt, cx, cy, opts) => {
     const priority = opts.isActive ? 2 : (opts.opacity > 0.5 ? 1 : 0);
@@ -1579,6 +1585,12 @@ function renderGraph() {
     const mt = 1 - t;
     const mx = mt * mt * startPt.x + 2 * mt * t * cx + t * t * endPt.x + (opts.labelOffsetX || 0);
     const my = mt * mt * startPt.y + 2 * mt * t * cy + t * t * endPt.y + (opts.labelOffsetY || 0);
+    if (opts.corridorKey && !state.corridorAnchors[opts.corridorKey]) {
+      state.corridorAnchors[opts.corridorKey] = { x: mx, y: my };
+    }
+    if (opts.edgeId) {
+      state.edgeAnchors[opts.edgeId] = { x: mx, y: my };
+    }
     const bw = Math.max(88, textWidthPx(opts.label) + 20);
     const lg = el('g', { class: 'edge-hit', opacity: opts.opacity });
     lg.appendChild(el('rect', {
@@ -1642,7 +1654,9 @@ function renderGraph() {
           label,
           labelT,
           labelOffsetX,
-          onClick: () => selectEdge(eid, true),
+          corridorKey: ckey,
+          edgeId: eid,
+          onClick: () => selectEdge(eid, true, null, null, { openPopover: true }),
         });
       });
     } else {
@@ -1665,19 +1679,19 @@ function renderGraph() {
         const shortName = ae.name.split('（')[0].replace(/→.*/, '').trim();
         const extra = eids.length > 1 ? ` (+${eids.length - 1})` : '';
         label = `${ae.beats} · ${shortName}${extra}`;
-        onClick = () => (eids.length > 1 ? selectCorridor(ckey) : selectEdge(activeEid, true));
+        onClick = () => openCorridorMenu(ckey, activeEid);
         dashed = false;
       } else if (visibleEids.length === 1) {
         const se = GRAPH_DATA.edges[visibleEids[0]];
         const shortName = se.name.split('（')[0].replace(/→.*/, '').trim();
         label = `${se.beats} · ${shortName} (${se.usage_count || 0}x)`;
-        onClick = () => selectEdge(visibleEids[0], true);
+        onClick = () => selectEdge(visibleEids[0], true, state.activeVariantId, null, { openPopover: true });
         dashed = isColdEdge(visibleEids[0]);
       } else {
         const pool = visibleEids.length > 0 ? visibleEids : eids;
         const coldInPool = pool.filter(isColdEdge).length;
         label = `${firstEdge.beats} · ${pool.length} 招${coldInPool > 0 ? ` (${coldInPool}冷)` : ''} ▾`;
-        onClick = () => selectCorridor(ckey);
+        onClick = () => selectCorridor(ckey, { openPopover: true });
         dashed = coldInPool === pool.length && !isActive;
       }
 
@@ -1695,6 +1709,8 @@ function renderGraph() {
         label,
         labelT,
         labelOffsetX,
+        corridorKey: ckey,
+        edgeId: activeEid || (visibleEids.length === 1 ? visibleEids[0] : null),
         onClick,
       });
     }
@@ -1781,7 +1797,10 @@ function renderGraph() {
       const onUp = () => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
-        if (!moved) selectNode(nid);
+        if (!moved) {
+          const keepVar = (state.selectedType === 'node' && state.selectedId === nid) ? state.activeVariantId : null;
+          selectNode(nid, keepVar, { openPopover: true });
+        }
       };
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
@@ -1789,21 +1808,253 @@ function renderGraph() {
 
     nodesLayer.appendChild(ng);
   }
+
+  positionGraphPopover();
 }
 
-// Pan & Zoom SVG background
+// ============================================================
+// 4b. ON-GRAPH FLOATING POPOVER MENU (Node Variants & Edge Moves)
+// ============================================================
+const graphPopoverEl = document.getElementById('graph-popover');
+graphPopoverEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+graphPopoverEl.addEventListener('wheel', (e) => e.stopPropagation());
+
+function closeGraphPopover() {
+  state.popover = null;
+  graphPopoverEl.classList.add('hidden');
+  graphPopoverEl.classList.remove('flex');
+  graphPopoverEl.innerHTML = '';
+}
+
+function openCorridorMenu(ckey, activeEid = null) {
+  state.popover = { kind: 'corridor', id: ckey, edgeId: activeEid };
+  renderGraphPopover();
+}
+
+function positionGraphPopover() {
+  if (!state.popover || graphPopoverEl.classList.contains('hidden')) return;
+  const wrap = document.getElementById('graph-wrap');
+  const wrapW = wrap.clientWidth || 720;
+  const wrapH = wrap.clientHeight || 560;
+  const popW = graphPopoverEl.offsetWidth || 276;
+  const popH = graphPopoverEl.offsetHeight || 220;
+
+  let sx = 0, sy = 0;
+  let isNode = false;
+  if (state.popover.kind === 'node') {
+    const p = state.nodePos[state.popover.id];
+    if (!p) { closeGraphPopover(); return; }
+    sx = p.x; sy = p.y;
+    isNode = true;
+  } else if (state.popover.kind === 'corridor') {
+    const anc = (state.popover.edgeId && state.edgeAnchors[state.popover.edgeId])
+      || state.corridorAnchors[state.popover.id];
+    if (!anc) { closeGraphPopover(); return; }
+    sx = anc.x; sy = anc.y;
+  }
+
+  const px = state.view.x + sx * state.view.scale;
+  const py = state.view.y + sy * state.view.scale;
+  const pad = 10;
+
+  let left, top;
+  if (isNode) {
+    const nodeHalfW = 98 * state.view.scale;
+    const nodeHalfH = 34 * state.view.scale;
+    // Prefer right side of node, flip to left if it overflows right edge, else below/above
+    if (px + nodeHalfW + 12 + popW <= wrapW - pad) {
+      left = px + nodeHalfW + 12;
+      top = py - popH * 0.35;
+    } else if (px - nodeHalfW - 12 - popW >= pad) {
+      left = px - nodeHalfW - 12 - popW;
+      top = py - popH * 0.35;
+    } else {
+      left = px - popW * 0.5;
+      top = (py + nodeHalfH + 12 + popH <= wrapH - pad) ? (py + nodeHalfH + 12) : (py - nodeHalfH - 12 - popH);
+    }
+  } else {
+    left = px - popW * 0.5;
+    // Prefer slightly below edge pill, flip above if near bottom
+    if (py + 20 + popH <= wrapH - pad) {
+      top = py + 20;
+    } else {
+      top = py - 20 - popH;
+    }
+  }
+
+  left = clamp(left, pad, Math.max(pad, wrapW - popW - pad));
+  top  = clamp(top,  pad, Math.max(pad, wrapH - popH - pad));
+  graphPopoverEl.style.left = `${Math.round(left)}px`;
+  graphPopoverEl.style.top  = `${Math.round(top)}px`;
+}
+
+function renderGraphPopover() {
+  if (!state.popover) {
+    closeGraphPopover();
+    return;
+  }
+
+  if (state.popover.kind === 'node') {
+    const nid = state.popover.id;
+    const node = GRAPH_DATA.nodes[nid];
+    if (!node) { closeGraphPopover(); return; }
+    const variants = node.variants || {};
+    const vKeys = Object.keys(variants);
+    const isPre1 = node.phase === 'pre_1';
+    const allOut = Object.values(GRAPH_DATA.edges).filter(e => e.from === nid);
+    const cleanName = node.name.replace(/\s*\(pre_[15]\)/, '').trim();
+
+    graphPopoverEl.innerHTML = `
+      <div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] bg-[var(--background)] shrink-0">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="px-1.5 py-0.5 rounded font-mono text-[11px] font-semibold shrink-0" style="background:${isPre1 ? 'color-mix(in srgb, var(--warning) 18%, transparent)' : 'color-mix(in srgb, var(--primary) 18%, transparent)'}; color:${isPre1 ? 'var(--warning)' : 'var(--primary)'}">${node.phase}</span>
+          <span class="font-bold truncate">${cleanName}</span>
+        </div>
+        <button data-pop-close class="px-1.5 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)]" title="關閉 (Esc)">✕</button>
+      </div>
+      <div class="px-2.5 pt-2 pb-1 text-[11px] text-[var(--muted-foreground)] shrink-0">選擇手位 / Prep 變體（即時更新 3D 與可接招式）</div>
+      <div class="p-2 pt-1 space-y-1 overflow-y-auto scrollbar-thin">
+        <button data-pop-node-var="" class="w-full text-left px-2.5 py-1.5 rounded-lg border transition flex items-center justify-between gap-2 ${!state.activeVariantId ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)] font-semibold' : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]'}">
+          <span>全部變體（顯示所有出路）</span>
+          <span class="font-mono text-[11px] opacity-80 shrink-0">${allOut.length} 招</span>
+        </button>
+        ${vKeys.map(vk => {
+          const v = variants[vk];
+          const isOn = state.activeVariantId === vk;
+          const cnt = allOut.filter(e => getEdgeAllowedIn(e).includes(vk)).length;
+          const isDef = vk === node.default_variant;
+          return `<button data-pop-node-var="${vk}" class="w-full text-left px-2.5 py-1.5 rounded-lg border transition ${isOn ? 'border-amber-500 bg-amber-500/15' : 'border-[var(--border)] bg-[var(--background)] hover:border-amber-500/60'}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono font-bold ${isOn ? 'text-amber-500' : ''}">${vk}${isDef ? ' ★' : ''}</span>
+              <span class="font-mono text-[11px] ${cnt > 0 ? 'text-[var(--muted-foreground)]' : 'text-[var(--muted-foreground)] opacity-50'} shrink-0">${cnt} 招</span>
+            </div>
+            <div class="text-[11px] text-[var(--muted-foreground)] truncate mt-0.5">${v.label || ''}</div>
+          </button>`;
+        }).join('')}
+      </div>
+    `;
+
+    graphPopoverEl.querySelector('[data-pop-close]').addEventListener('click', closeGraphPopover);
+    graphPopoverEl.querySelectorAll('[data-pop-node-var]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeVariantId = btn.dataset.popNodeVar || null;
+        renderGraph();
+        renderInspector();
+        render3D();
+        renderGraphPopover();
+      });
+    });
+  } else if (state.popover.kind === 'corridor') {
+    const ckey = state.popover.id;
+    const [fromId, toId] = ckey.split('->');
+    const fromNode = GRAPH_DATA.nodes[fromId];
+    const toNode = GRAPH_DATA.nodes[toId];
+    const eids = Object.keys(GRAPH_DATA.edges)
+      .filter(eid => GRAPH_DATA.edges[eid].from === fromId && GRAPH_DATA.edges[eid].to === toId)
+      .sort((a, b) => coldScore(b) - coldScore(a));
+    if (!eids.length) { closeGraphPopover(); return; }
+    const first = GRAPH_DATA.edges[eids[0]];
+    const is123 = first.beats === '123';
+    const fShort = fromNode.name.replace(/\s*\(pre_[15]\)/, '').trim();
+    const tShort = toNode.name.replace(/\s*\(pre_[15]\)/, '').trim();
+    const activeEid = (state.selectedType === 'edge' && eids.includes(state.selectedId)) ? state.selectedId : null;
+    const activeEdge = activeEid ? GRAPH_DATA.edges[activeEid] : null;
+
+    // Optional inline output-variant switcher footer when an edge in this corridor is active
+    let outFooterHTML = '';
+    if (activeEdge && state.mode3d !== 'combo') {
+      const allowedOut = getEdgeAllowedOut(activeEdge);
+      const allToVars = Object.keys(GRAPH_DATA.nodes[activeEdge.to]?.variants || {});
+      if (allToVars.length > 1) {
+        const { outVar } = getCurrentEdgeVariants(activeEdge);
+        outFooterHTML = `
+          <div class="px-2.5 py-2 border-t border-[var(--border)] bg-[var(--background)] shrink-0 space-y-1">
+            <div class="text-[11px] font-semibold text-[var(--muted-foreground)]">收手變體（點選即時預覽 3D）</div>
+            <div class="flex flex-wrap gap-1">
+              ${allToVars.map(v => {
+                const ok = allowedOut.includes(v);
+                if (!ok) {
+                  return `<span class="px-1.5 py-0.5 rounded border border-dashed border-[var(--border)] font-mono text-[10px] text-[var(--muted-foreground)] opacity-45 line-through" title="此招禁止以此變體結束">🚫 ${v}</span>`;
+                }
+                const on = outVar === v;
+                const isDef = v === activeEdge.default_out;
+                return `<button data-pop-out-var="${v}" class="px-1.5 py-0.5 rounded border font-mono text-[11px] transition ${on ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold' : 'border-amber-500/40 bg-[var(--card)] text-amber-500 hover:bg-amber-500/10'}">${v}${isDef ? '★' : ''}</button>`;
+              }).join('')}
+            </div>
+          </div>`;
+      }
+    }
+
+    graphPopoverEl.innerHTML = `
+      <div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] bg-[var(--background)] shrink-0">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="px-1.5 py-0.5 rounded font-mono text-[11px] font-semibold shrink-0" style="background:${is123 ? 'color-mix(in srgb, var(--warning) 18%, transparent)' : 'color-mix(in srgb, var(--primary) 18%, transparent)'}; color:${is123 ? 'var(--warning)' : 'var(--primary)'}">${first.beats}</span>
+          <span class="font-bold truncate">${fShort} → ${tShort}</span>
+        </div>
+        <button data-pop-close class="px-1.5 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)]" title="關閉 (Esc)">✕</button>
+      </div>
+      <div class="px-2.5 pt-2 pb-1 text-[11px] text-[var(--muted-foreground)] shrink-0">共 ${eids.length} 個招式（點選直接播放 3D）</div>
+      <div class="p-2 pt-1 space-y-1 overflow-y-auto scrollbar-thin">
+        ${eids.map(eid => {
+          const e = GRAPH_DATA.edges[eid];
+          const isSel = activeEid === eid;
+          const cold = isColdEdge(eid);
+          const reqIn = (e.require_in || ['any']).join(', ');
+          return `<button data-pop-edge="${eid}" class="w-full text-left px-2.5 py-1.5 rounded-lg border transition ${isSel ? 'border-red-500 bg-red-500/10' : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]'}">
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="font-semibold truncate ${isSel ? 'text-red-500' : ''}">${e.name}</span>
+              <span class="font-mono text-[10px] shrink-0 ${cold ? 'text-amber-500' : 'text-[var(--muted-foreground)]'}">${cold ? '❄ ' : ''}${e.usage_count || 0}x</span>
+            </div>
+            <div class="text-[10px] font-mono text-[var(--muted-foreground)] truncate mt-0.5">入: [${reqIn}] → 預設 ${e.default_out}</div>
+          </button>`;
+        }).join('')}
+      </div>
+      ${outFooterHTML}
+    `;
+
+    graphPopoverEl.querySelector('[data-pop-close]').addEventListener('click', closeGraphPopover);
+    graphPopoverEl.querySelectorAll('[data-pop-edge]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const eid = btn.dataset.popEdge;
+        selectEdge(eid, true, null, null, { openPopover: true });
+      });
+    });
+    graphPopoverEl.querySelectorAll('[data-pop-out-var]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (state.mode3d === 'combo') return;
+        state.edgeOutVariant = btn.dataset.popOutVar;
+        renderInspector();
+        render3D();
+        renderGraphPopover();
+      });
+    });
+  }
+
+  graphPopoverEl.classList.remove('hidden');
+  graphPopoverEl.classList.add('flex');
+  positionGraphPopover();
+}
+
+// Pan & Zoom SVG background (blank click dismisses popover)
 let panBg = null;
 svg.addEventListener('pointerdown', (e) => {
   if (e.target !== svg) return;
-  panBg = { x: e.clientX, y: e.clientY, vx: state.view.x, vy: state.view.y };
+  panBg = { x: e.clientX, y: e.clientY, vx: state.view.x, vy: state.view.y, moved: false };
 });
 window.addEventListener('pointermove', (e) => {
   if (!panBg) return;
+  if (Math.hypot(e.clientX - panBg.x, e.clientY - panBg.y) > 4) panBg.moved = true;
   state.view.x = panBg.vx + (e.clientX - panBg.x);
   state.view.y = panBg.vy + (e.clientY - panBg.y);
   renderGraph();
 });
-window.addEventListener('pointerup', () => { panBg = null; });
+window.addEventListener('pointerup', () => {
+  if (panBg && !panBg.moved) closeGraphPopover();
+  panBg = null;
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeGraphPopover();
+});
 svg.addEventListener('wheel', (e) => {
   e.preventDefault();
   const rect = svg.getBoundingClientRect();
@@ -2120,6 +2371,7 @@ function renderInspector() {
       renderGraph();
       renderInspector();
       render3D();
+      if (state.popover) renderGraphPopover();
     });
   });
   box.querySelectorAll('[data-edge-in-var]').forEach(btn => {
@@ -2128,6 +2380,7 @@ function renderInspector() {
       state.edgeInVariant = btn.dataset.edgeInVar;
       renderInspector();
       render3D();
+      if (state.popover) renderGraphPopover();
     });
   });
   box.querySelectorAll('[data-edge-out-var]').forEach(btn => {
@@ -2136,6 +2389,7 @@ function renderInspector() {
       state.edgeOutVariant = btn.dataset.edgeOutVar;
       renderInspector();
       render3D();
+      if (state.popover) renderGraphPopover();
     });
   });
   box.querySelectorAll('[data-goto-node]').forEach(btn => {
@@ -2150,6 +2404,7 @@ function renderInspector() {
       saveFamiliarity(state.familiarity);
       renderGraph();
       renderInspector();
+      if (state.popover) renderGraphPopover();
     });
   });
 }
@@ -2157,7 +2412,7 @@ function renderInspector() {
 // ============================================================
 // 6. SELECTION, COMBO REPLAY & CONTROLS
 // ============================================================
-function selectNode(nid, variantId = null) {
+function selectNode(nid, variantId = null, opts = {}) {
   state.selectedType = 'node';
   state.selectedId = nid;
   state.activeVariantId = variantId;
@@ -2172,9 +2427,15 @@ function selectNode(nid, variantId = null) {
   renderGraph();
   renderInspector();
   render3D();
+  if (opts.openPopover) {
+    state.popover = { kind: 'node', id: nid };
+    renderGraphPopover();
+  } else {
+    closeGraphPopover();
+  }
 }
 
-function selectCorridor(ckey) {
+function selectCorridor(ckey, opts = {}) {
   state.selectedType = 'corridor';
   state.selectedId = ckey;
   state.activeVariantId = null;
@@ -2189,9 +2450,15 @@ function selectCorridor(ckey) {
   renderGraph();
   renderInspector();
   render3D();
+  if (opts.openPopover) {
+    state.popover = { kind: 'corridor', id: ckey, edgeId: null };
+    renderGraphPopover();
+  } else {
+    closeGraphPopover();
+  }
 }
 
-function selectEdge(eid, autoplay = true, inVar = null, outVar = null) {
+function selectEdge(eid, autoplay = true, inVar = null, outVar = null, opts = {}) {
   const e = GRAPH_DATA.edges[eid];
   const ins = getEdgeAllowedIn(e);
   const outs = getEdgeAllowedOut(e);
@@ -2212,9 +2479,16 @@ function selectEdge(eid, autoplay = true, inVar = null, outVar = null) {
   renderGraph();
   renderInspector();
   render3D();
+  if (opts.openPopover) {
+    state.popover = { kind: 'corridor', id: `${e.from}->${e.to}`, edgeId: eid };
+    renderGraphPopover();
+  } else {
+    closeGraphPopover();
+  }
 }
 
 function loadComboStep(idx, keepPlaying = false) {
+  closeGraphPopover();
   const combo = GRAPH_DATA.combos[state.activeComboId];
   if (!combo) return;
   const st = combo.steps[idx];
