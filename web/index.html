@@ -101,6 +101,8 @@
           <span id="combo-step-label" class="font-mono font-semibold px-1 text-[11px]">1/8</span>
           <button id="btn-next-step" class="px-1.5 py-0.5 rounded hover:bg-[var(--background)] cursor-pointer" title="Next step">▶</button>
         </div>
+        <!-- Top-Right: Beat Counter during Node move preview -->
+        <div id="preview-beat-pills" class="hidden pointer-events-none absolute top-2.5 right-3 z-20 items-center gap-1"></div>
         <!-- Floating Command Panel (Node: 2-stage menu | Edge: Go to start/end pose | Combo: Select this move) -->
         <div id="stage-cmd-panel" class="pointer-events-auto absolute left-4 top-12 bottom-8 z-10 flex flex-col"></div>
         <div class="pointer-events-none absolute bottom-2 left-3 text-[11px] text-[var(--muted-foreground)]">Drag to orbit 360° · Scroll to zoom</div>
@@ -1394,6 +1396,22 @@ const _comboStepperEl = document.getElementById('combo-stepper');
 });
 
 const _beatOverlayEl = document.getElementById('beat-overlay');
+const _previewBeatPillsEl = document.getElementById('preview-beat-pills');
+let _lastPreviewBeatKey = '';
+
+function buildBeatPillsHTML(beats, activeIdx) {
+  const labels = beats === '123' ? ['(8)', '1', '2', '3'] : ['(4)', '5', '6', '7'];
+  return labels.map((lb, idx) => {
+    const on = idx === activeIdx;
+    const isPause = idx === 0;
+    const cls = on
+      ? (isPause
+          ? 'bg-[var(--card)] text-[var(--warning)] border-[var(--warning)] font-bold'
+          : 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold')
+      : 'bg-[var(--card)]/95 text-[var(--muted-foreground)] border-[var(--border)]';
+    return `<span class="px-1.5 py-0.5 rounded font-mono text-[11px] border ${cls}">${lb}</span>`;
+  }).join('');
+}
 
 function syncCmdPanelTop() {
   const h = _beatOverlayEl.offsetHeight || 28;
@@ -1406,7 +1424,6 @@ function updateBeatOverlay(sc) {
   const cap = document.getElementById('stage-caption');
 
   if (state.mode3d === 'node') {
-    _beatOverlayEl.style.paddingRight = '';
     const nid = state.selectedType === 'node' && state.selectedId
       ? state.selectedId
       : (state.selectedType === 'corridor' && state.selectedId ? state.selectedId.split('->')[0] : Object.keys(GRAPH_DATA.nodes)[0]);
@@ -1461,9 +1478,25 @@ function updateBeatOverlay(sc) {
 
     if (sc.isNodePreview && sc.previewEdgeId && GRAPH_DATA.edges[sc.previewEdgeId]) {
       const pEdge = GRAPH_DATA.edges[sc.previewEdgeId];
+      const pBeats = sc.beats || pEdge.beats || '123';
+      const pActiveIdx = state.u3d < 0.25 ? 0 : (state.u3d < 0.50 ? 1 : (state.u3d < 0.75 ? 2 : 3));
+      const pKey = `${pBeats}|${pActiveIdx}`;
+      if (pKey !== _lastPreviewBeatKey) {
+        _lastPreviewBeatKey = pKey;
+        _previewBeatPillsEl.innerHTML = buildBeatPillsHTML(pBeats, pActiveIdx);
+      }
+      _previewBeatPillsEl.classList.remove('hidden');
+      _previewBeatPillsEl.classList.add('inline-flex');
+      _beatOverlayEl.style.paddingRight = '132px';
+
       cap.textContent = `Preview: ${pEdge.name} → ${state.previewOutVar}`;
       cap.classList.remove('hidden');
     } else {
+      _previewBeatPillsEl.classList.add('hidden');
+      _previewBeatPillsEl.classList.remove('inline-flex');
+      _lastPreviewBeatKey = '';
+      _beatOverlayEl.style.paddingRight = '';
+
       cap.textContent = '';
       cap.classList.add('hidden');
     }
@@ -1472,13 +1505,17 @@ function updateBeatOverlay(sc) {
     return;
   }
 
+  // Hide top-right preview beat counter outside Node preview
+  _previewBeatPillsEl.classList.add('hidden');
+  _previewBeatPillsEl.classList.remove('inline-flex');
+  _lastPreviewBeatKey = '';
+
   // Edge or Combo mode: Move name FIRST on the left, followed by beat counter
   const edge = GRAPH_DATA.edges[state.edge3dId];
   const isCombo = state.mode3d === 'combo';
   _beatOverlayEl.style.paddingRight = isCombo ? '168px' : '';
 
   const beats = sc.beats || '123';
-  const labels = beats === '123' ? ['(8)', '1', '2', '3'] : ['(4)', '5', '6', '7'];
   const activeIdx = state.u3d < 0.25 ? 0 : (state.u3d < 0.50 ? 1 : (state.u3d < 0.75 ? 2 : 3));
   const bKey = `${state.edge3dId || ''}|${beats}|${activeIdx}`;
   if (bKey !== _lastBeatKey) {
@@ -1488,17 +1525,7 @@ function updateBeatOverlay(sc) {
     const moveBadge = edge
       ? `<span title="${edge.name}" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[var(--card)]/95 border border-[var(--border)] text-xs font-bold text-[var(--foreground)] max-w-[240px] truncate"><span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol}"></span><span class="truncate">${edge.name}</span></span>`
       : '';
-    const beatSpans = labels.map((lb, idx) => {
-      const on = idx === activeIdx;
-      const isPause = idx === 0;
-      const cls = on
-        ? (isPause
-            ? 'bg-[var(--card)] text-[var(--warning)] border-[var(--warning)] font-bold'
-            : 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold')
-        : 'bg-[var(--card)]/95 text-[var(--muted-foreground)] border-[var(--border)]';
-      return `<span class="px-1.5 py-0.5 rounded font-mono text-[11px] border ${cls}">${lb}</span>`;
-    }).join('');
-    wrap.innerHTML = moveBadge + beatSpans;
+    wrap.innerHTML = moveBadge + buildBeatPillsHTML(beats, activeIdx);
   }
 
   const vKey = `edge|${state.edge3dId}|${sc.inVar || ''}|${sc.outVar || ''}|${isCombo ? '1' : '0'}`;
