@@ -7,26 +7,26 @@
 phases:
   pre_1:
     next_beats: "123"
-    description: "剛跳完 5-6-7（第 8 拍停頓後），下一步踩 1-2-3；標準 On2 Leader 重心在右腳、Follower 在左腳"
+    description: "After completing 5-6-7 (pause on 8), ready for beats 1-2-3; standard On2 weight: Leader on R, Follower on L"
   pre_5:
     next_beats: "567"
-    description: "剛跳完 1-2-3（第 4 拍停頓後），下一步踩 5-6-7；標準 On2 Leader 重心在左腳、Follower 在右腳"
+    description: "After completing 1-2-3 (pause on 4), ready for beats 5-6-7; standard On2 weight: Leader on L, Follower on R"
 
 rel_enums:
   facing:
-    - face_to_face   # 面對面
-    - shadow         # 同向（前後重疊）
-    - side_by_side   # 並肩同向
-    - back_to_back   # 背對背
-    - open_slot      # Leader 開 90 度讓出軌道
+    - face_to_face
+    - shadow
+    - side_by_side
+    - back_to_back
+    - open_slot
   distance:
-    - close          # 近身框架（Closed / Hammerlock 近距離）
-    - medium         # 標準開位手臂距離
-    - far            # 拉開張力距離
+    - close
+    - medium
+    - far
   slot_offset:
-    - on_slot        # 兩人在同一條 Slot 線上
-    - L_off_left     # Leader 讓到 Slot 左側
-    - L_off_right    # Leader 讓到 Slot 右側
+    - on_slot
+    - L_off_left
+    - L_off_right
 
 foot_weights: [L, R, both]
 
@@ -75,30 +75,30 @@ anchors:
     - F.neck_back
     - F.head_above
   free:
-    - free_low       # 自由手垂放／腰部高度
-    - free_mid       # 自由手胸口高度
-    - free_high      # 自由手頭側／高位造型
+    - free_low
+    - free_mid
+    - free_high
 
 # Extra spatial places for joined hand-holds floating between dancers
 between_places:
-  - between_low      # 兩人中間、腰部低位
-  - between_mid      # 兩人中間、胸口中位
-  - between_high     # 兩人中間、額頭／頭頂高位
+  - between_low
+  - between_mid
+  - between_high
 
 # Single hand-hold grip styles
 grips:
-  L_under_F: "L 掌心朝上在下、F 手掌在下壓在上（標準開位指鉤握）"
-  L_over_F: "L 手掌壓在 F 手背上方"
-  handshake: "握手式（手掌立起掌心相對，常見於 R-R / L-L）"
-  palm_to_palm: "掌心對掌心對推"
-  L_holds_F_wrist: "L 握住 F 手腕"
-  reverse_thumb: "反手握（大拇指朝下）"
+  L_under_F: "Leader palm up underneath, Follower fingers lightly resting on top (standard hook)"
+  L_over_F: "Leader palm resting over Follower's hand"
+  handshake: "Handshake hold (palms vertical facing each other, common for R-R / L-L)"
+  palm_to_palm: "Palm-to-palm connection"
+  L_holds_F_wrist: "Leader holds Follower's wrist"
+  reverse_thumb: "Reverse grip (thumb down)"
 
 # Two-hand arm layering when both pairs are connected
 crossings:
-  none: "平行未交叉，或僅單手牽手"
-  L_R_over_L_L: "Leader 右臂在左臂上方（例：右上左下交叉手）"
-  L_L_over_L_R: "Leader 左臂在右臂上方（例：左上右下交叉手）"
+  none: "Parallel / uncrossed, or single-hand hold"
+  L_R_over_L_L: "Leader right arm over left arm (Right-over-Left)"
+  L_L_over_L_R: "Leader left arm over right arm (Left-over-Right)"
 
 # Reusable 3-beat Salsa On2 (Eddie Torres / NY On2) footwork templates
 footwork_presets:

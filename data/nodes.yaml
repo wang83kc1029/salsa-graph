@@ -20,7 +20,7 @@ nodes:
     default_variant: standard
     variants:
       standard:
-        label: "標準 Closed Position（CBL 準備框）"
+        label: "Standard Closed Frame (CBL Prep)"
         overrides: {}
 
   open_pre1:
@@ -40,10 +40,10 @@ nodes:
     default_variant: LR
     variants:
       LR:
-        label: "單手 L-R（左手接右手）"
+        label: "Single Hand L-R (Leader Left to Follower Right)"
         overrides: {}
       RL:
-        label: "單手右手接左手（L.R-F.L）"
+        label: "Single Hand R-L (Leader Right to Follower Left)"
         overrides:
           hands:
             slots: { L.L: free_low, L.R: F.L_hand, F.L: L.R_hand, F.R: free_low }
@@ -51,7 +51,7 @@ nodes:
               - { pair: [L.R, F.L], place: between_mid, grip: L_under_F }
             crossing: none
       RR:
-        label: "單手右手接右手（R-R 握手式）"
+        label: "Single Hand R-R (Handshake Hold)"
         overrides:
           hands:
             slots: { L.L: free_low, L.R: F.R_hand, F.L: free_low, F.R: L.R_hand }
@@ -59,7 +59,7 @@ nodes:
               - { pair: [L.R, F.R], place: between_mid, grip: handshake }
             crossing: none
       both:
-        label: "雙手平行（L.L-F.R + L.R-F.L）"
+        label: "Open Both Hands (L.L-F.R + L.R-F.L)"
         overrides:
           hands:
             slots: { L.L: F.R_hand, L.R: F.L_hand, F.L: L.R_hand, F.R: L.L_hand }
@@ -68,7 +68,7 @@ nodes:
               - { pair: [L.R, F.L], place: between_mid, grip: L_under_F }
             crossing: none
       both_cbl_R_high:
-        label: "雙手平行＋右手舉高 Outside Turn Prep（L/F 同步左旋 -25° 蓄力）"
+        label: "Both Hands + High Right Outside Turn Prep (CCW -25° Wind-up)"
         overrides:
           rel: { L_yaw_deg: -25, F_yaw_deg: -25 }
           hands:
@@ -78,7 +78,7 @@ nodes:
               - { pair: [L.R, F.L], place: between_high, grip: L_under_F }
             crossing: none
       crossed_R_over_L:
-        label: "右上左下交叉手（R-R 在上 / L-L 在下）"
+        label: "Crossed Hands Right-over-Left (R-R Top / L-L Bottom)"
         overrides:
           hands:
             slots: { L.L: F.L_hand, L.R: F.R_hand, F.L: L.L_hand, F.R: L.R_hand }
@@ -104,10 +104,10 @@ nodes:
     default_variant: LR
     variants:
       LR:
-        label: "單手 L-R（左手接右手）"
+        label: "Single Hand L-R (Leader Left to Follower Right)"
         overrides: {}
       LL:
-        label: "單手 L-L（左手接左手低位）"
+        label: "Single Hand L-L (Low Left-to-Left Hold)"
         overrides:
           hands:
             slots: { L.L: F.L_hand, L.R: free_low, F.L: L.L_hand, F.R: free_low }
@@ -115,7 +115,7 @@ nodes:
               - { pair: [L.L, F.L], place: between_low, grip: L_under_F }
             crossing: none
       RL:
-        label: "單手右手接左手（L.R-F.L）"
+        label: "Single Hand R-L (Leader Right to Follower Left)"
         overrides:
           hands:
             slots: { L.L: free_low, L.R: F.L_hand, F.L: L.R_hand, F.R: free_low }
@@ -123,7 +123,7 @@ nodes:
               - { pair: [L.R, F.L], place: between_mid, grip: L_under_F }
             crossing: none
       both:
-        label: "雙手平行（L.L-F.R + L.R-F.L）"
+        label: "Open Both Hands (L.L-F.R + L.R-F.L)"
         overrides:
           hands:
             slots: { L.L: F.R_hand, L.R: F.L_hand, F.L: L.R_hand, F.R: L.L_hand }
@@ -132,7 +132,7 @@ nodes:
               - { pair: [L.R, F.L], place: between_mid, grip: L_under_F }
             crossing: none
       both_R_high:
-        label: "雙手平行＋右手高位（L.R-F.L 在上、L.L-F.R 在下，準備右手梳頭）"
+        label: "Both Hands + High Right (L.R-F.L High / L.L-F.R Low, Hair-Comb Prep)"
         overrides:
           hands:
             slots: { L.L: F.R_hand, L.R: F.L_hand, F.L: L.R_hand, F.R: L.L_hand }
@@ -141,7 +141,7 @@ nodes:
               - { pair: [L.R, F.L], place: between_high, grip: L_under_F }
             crossing: none
       crossed_L_over_R:
-        label: "左上右下交叉手（L-L 在上 / R-R 在下）"
+        label: "Crossed Hands Left-over-Right (L-L Top / R-R Bottom)"
         overrides:
           hands:
             slots: { L.L: F.L_hand, L.R: F.R_hand, F.L: L.L_hand, F.R: L.R_hand }
@@ -151,7 +151,7 @@ nodes:
             crossing: L_L_over_L_R
 
   hammerlock_FL_pre5:
-    name: "左手 Hammerlock (pre_5)"
+    name: "Left Hammerlock (pre_5)"
     phase: pre_5
     rel: { facing: face_to_face, distance: medium, slot_offset: on_slot }
     feet: { L_weight: L, F_weight: R }
@@ -168,11 +168,11 @@ nodes:
     default_variant: RR_high
     variants:
       RR_high:
-        label: "左手在 F 右腰 Hammerlock + 右手 R-R 在上"
+        label: "L-L Hammerlock at F Right Waist + High R-R Hold"
         overrides: {}
 
   hammerlock_FL_pre1:
-    name: "左手 Hammerlock (pre_1)"
+    name: "Left Hammerlock (pre_1)"
     phase: pre_1
     rel: { facing: face_to_face, distance: close, slot_offset: on_slot }
     feet: { L_weight: R, F_weight: L }
@@ -188,5 +188,5 @@ nodes:
     default_variant: R_Lshoulder
     variants:
       R_Lshoulder:
-        label: "左手在 F 右腰 Hammerlock + 右手搭 F 左肩"
+        label: "L-L Hammerlock at F Right Waist + L.R on F Left Shoulder"
         overrides: {}

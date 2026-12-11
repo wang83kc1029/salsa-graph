@@ -3,11 +3,11 @@
     "phases": {
       "pre_1": {
         "next_beats": "123",
-        "description": "剛跳完 5-6-7（第 8 拍停頓後），下一步踩 1-2-3；標準 On2 Leader 重心在右腳、Follower 在左腳"
+        "description": "After completing 5-6-7 (pause on 8), ready for beats 1-2-3; standard On2 weight: Leader on R, Follower on L"
       },
       "pre_5": {
         "next_beats": "567",
-        "description": "剛跳完 1-2-3（第 4 拍停頓後），下一步踩 5-6-7；標準 On2 Leader 重心在左腳、Follower 在右腳"
+        "description": "After completing 1-2-3 (pause on 4), ready for beats 5-6-7; standard On2 weight: Leader on L, Follower on R"
       }
     },
     "rel_enums": {
@@ -93,17 +93,17 @@
       "between_high"
     ],
     "grips": {
-      "L_under_F": "L 掌心朝上在下、F 手掌在下壓在上（標準開位指鉤握）",
-      "L_over_F": "L 手掌壓在 F 手背上方",
-      "handshake": "握手式（手掌立起掌心相對，常見於 R-R / L-L）",
-      "palm_to_palm": "掌心對掌心對推",
-      "L_holds_F_wrist": "L 握住 F 手腕",
-      "reverse_thumb": "反手握（大拇指朝下）"
+      "L_under_F": "Leader palm up underneath, Follower fingers lightly resting on top (standard hook)",
+      "L_over_F": "Leader palm resting over Follower's hand",
+      "handshake": "Handshake hold (palms vertical facing each other, common for R-R / L-L)",
+      "palm_to_palm": "Palm-to-palm connection",
+      "L_holds_F_wrist": "Leader holds Follower's wrist",
+      "reverse_thumb": "Reverse grip (thumb down)"
     },
     "crossings": {
-      "none": "平行未交叉，或僅單手牽手",
-      "L_R_over_L_L": "Leader 右臂在左臂上方（例：右上左下交叉手）",
-      "L_L_over_L_R": "Leader 左臂在右臂上方（例：左上右下交叉手）"
+      "none": "Parallel / uncrossed, or single-hand hold",
+      "L_R_over_L_L": "Leader right arm over left arm (Right-over-Left)",
+      "L_L_over_L_R": "Leader left arm over right arm (Left-over-Right)"
     },
     "footwork_presets": {
       "et2_basic_123": {
@@ -287,7 +287,7 @@
       "default_variant": "standard",
       "variants": {
         "standard": {
-          "label": "標準 Closed Position（CBL 準備框）",
+          "label": "Standard Closed Frame (CBL Prep)",
           "overrides": {}
         }
       }
@@ -326,11 +326,11 @@
       "default_variant": "LR",
       "variants": {
         "LR": {
-          "label": "單手 L-R（左手接右手）",
+          "label": "Single Hand L-R (Leader Left to Follower Right)",
           "overrides": {}
         },
         "RL": {
-          "label": "單手右手接左手（L.R-F.L）",
+          "label": "Single Hand R-L (Leader Right to Follower Left)",
           "overrides": {
             "hands": {
               "slots": {
@@ -354,7 +354,7 @@
           }
         },
         "RR": {
-          "label": "單手右手接右手（R-R 握手式）",
+          "label": "Single Hand R-R (Handshake Hold)",
           "overrides": {
             "hands": {
               "slots": {
@@ -378,7 +378,7 @@
           }
         },
         "both": {
-          "label": "雙手平行（L.L-F.R + L.R-F.L）",
+          "label": "Open Both Hands (L.L-F.R + L.R-F.L)",
           "overrides": {
             "hands": {
               "slots": {
@@ -410,7 +410,7 @@
           }
         },
         "both_cbl_R_high": {
-          "label": "雙手平行＋右手舉高 Outside Turn Prep（L/F 同步左旋 -25° 蓄力）",
+          "label": "Both Hands + High Right Outside Turn Prep (CCW -25° Wind-up)",
           "overrides": {
             "rel": {
               "L_yaw_deg": -25,
@@ -446,7 +446,7 @@
           }
         },
         "crossed_R_over_L": {
-          "label": "右上左下交叉手（R-R 在上 / L-L 在下）",
+          "label": "Crossed Hands Right-over-Left (R-R Top / L-L Bottom)",
           "overrides": {
             "hands": {
               "slots": {
@@ -513,11 +513,11 @@
       "default_variant": "LR",
       "variants": {
         "LR": {
-          "label": "單手 L-R（左手接右手）",
+          "label": "Single Hand L-R (Leader Left to Follower Right)",
           "overrides": {}
         },
         "LL": {
-          "label": "單手 L-L（左手接左手低位）",
+          "label": "Single Hand L-L (Low Left-to-Left Hold)",
           "overrides": {
             "hands": {
               "slots": {
@@ -541,7 +541,7 @@
           }
         },
         "RL": {
-          "label": "單手右手接左手（L.R-F.L）",
+          "label": "Single Hand R-L (Leader Right to Follower Left)",
           "overrides": {
             "hands": {
               "slots": {
@@ -565,7 +565,7 @@
           }
         },
         "both": {
-          "label": "雙手平行（L.L-F.R + L.R-F.L）",
+          "label": "Open Both Hands (L.L-F.R + L.R-F.L)",
           "overrides": {
             "hands": {
               "slots": {
@@ -597,7 +597,7 @@
           }
         },
         "both_R_high": {
-          "label": "雙手平行＋右手高位（L.R-F.L 在上、L.L-F.R 在下，準備右手梳頭）",
+          "label": "Both Hands + High Right (L.R-F.L High / L.L-F.R Low, Hair-Comb Prep)",
           "overrides": {
             "hands": {
               "slots": {
@@ -629,7 +629,7 @@
           }
         },
         "crossed_L_over_R": {
-          "label": "左上右下交叉手（L-L 在上 / R-R 在下）",
+          "label": "Crossed Hands Left-over-Right (L-L Top / R-R Bottom)",
           "overrides": {
             "hands": {
               "slots": {
@@ -663,7 +663,7 @@
       }
     },
     "hammerlock_FL_pre5": {
-      "name": "左手 Hammerlock (pre_5)",
+      "name": "Left Hammerlock (pre_5)",
       "phase": "pre_5",
       "rel": {
         "facing": "face_to_face",
@@ -704,13 +704,13 @@
       "default_variant": "RR_high",
       "variants": {
         "RR_high": {
-          "label": "左手在 F 右腰 Hammerlock + 右手 R-R 在上",
+          "label": "L-L Hammerlock at F Right Waist + High R-R Hold",
           "overrides": {}
         }
       }
     },
     "hammerlock_FL_pre1": {
-      "name": "左手 Hammerlock (pre_1)",
+      "name": "Left Hammerlock (pre_1)",
       "phase": "pre_1",
       "rel": {
         "facing": "face_to_face",
@@ -743,7 +743,7 @@
       "default_variant": "R_Lshoulder",
       "variants": {
         "R_Lshoulder": {
-          "label": "左手在 F 右腰 Hammerlock + 右手搭 F 左肩",
+          "label": "L-L Hammerlock at F Right Waist + L.R on F Left Shoulder",
           "overrides": {}
         }
       }
@@ -751,7 +751,7 @@
   },
   "edges": {
     "cbl_closed_to_open": {
-      "name": "CBL（Closed → Open）",
+      "name": "Cross Body Lead (Closed → Open)",
       "pattern_type": "cbl",
       "beats": "123",
       "from": "closed_pre1",
@@ -770,7 +770,7 @@
         "F_deg": -180
       },
       "footwork": "et2_cbl_123",
-      "description": "Closed Position 起手，第 1 拍 L 逆時針開 90° 往右讓出軌道，第 2 拍右手送 F 上背沿 Slot 過身，第 3 拍 L 歸位轉滿 -180°；結束回到 Open Position，預設留單手 L-R，亦可依下一招順勢接回雙手或切換手位。",
+      "description": "From Closed Position, Leader opens 90° CCW off-slot to the right on beat 1, leads Follower across the slot on beat 2 with the right hand on her back, and returns to the slot completing -180° on beat 3. Ends in Open Position (defaults to single L-R, or catches both hands / R-L).",
       "allowed_in": [
         "standard"
       ],
@@ -787,7 +787,7 @@
       ]
     },
     "inside_turn_closed_to_open": {
-      "name": "左手 Lead Inside Turn（Closed → Open）",
+      "name": "Inside Turn (Closed → Open)",
       "pattern_type": "inside_turn",
       "beats": "123",
       "from": "closed_pre1",
@@ -806,7 +806,7 @@
         "F_deg": -540
       },
       "footwork": "et2_cbl_inside_turn_123",
-      "description": "Closed Position 起手，L 往右側開軌道送 F 過身並鬆開右手，同時左手（L.L-F.R）舉高引導 F 逆時針完成 1.5 圈 Inside Turn 換邊，結束維持 Open Position（預設單手 L-R，亦可順勢接雙手）。",
+      "description": "From Closed Position, Leader opens off-slot to the right, releases the back frame, and raises the left hand (L.L-F.R) to lead Follower through a 1.5-turn CCW Inside Turn across the slot into Open Position.",
       "allowed_in": [
         "standard"
       ],
@@ -822,7 +822,7 @@
       ]
     },
     "basic_567_open": {
-      "name": "基本步 5-6-7（Open Position）",
+      "name": "Open Basic 5-6-7",
       "pattern_type": "basic",
       "beats": "567",
       "from": "open_pre5",
@@ -840,7 +840,7 @@
         "F_deg": 0
       },
       "footwork": "et2_basic_567",
-      "description": "標準 On2 Open Position 基本步 5-6-7；過程中可依下一招需求順勢調整手位與預備姿態（例如維持單手 L-R、改雙手平行、或舉高右手並同步左旋蓄力進入 Outside Turn Prep）。",
+      "description": "Standard On2 Open Position 5-6-7 basic step. Allows smooth hand transitions or prep wind-ups (such as switching to both hands or raising the right hand with CCW wind-up for an Outside Turn).",
       "allowed_in": [
         "LR",
         "LL",
@@ -863,7 +863,7 @@
       ]
     },
     "hand_switch_crossed_R_over_L": {
-      "name": "換手：右上左下交叉手（R-R 上 / L-L 下）",
+      "name": "Hand Switch: Crossed R-over-L",
       "pattern_type": "hand_switch",
       "beats": "567",
       "from": "open_pre5",
@@ -883,7 +883,7 @@
         "F_deg": 0
       },
       "footwork": "et2_basic_567",
-      "description": "維持基本步 5-6-7，第 5 拍 L 右手以握手式接 F 右手（R-R），第 6 拍 L 左手從下方接住 F 左手（L-L），形成右上左下交叉手；第 7 拍尾微抬 R-R 預備下個八拍。",
+      "description": "During the 5-6-7 basic, Leader catches Follower's right hand in a handshake hold (R-R) on beat 5 and connects left-to-left underneath (L-L) on beat 6, forming a Right-over-Left crossed hold.",
       "allowed_in": [
         "LR",
         "both",
@@ -898,7 +898,7 @@
       ]
     },
     "f_right_turn_crossed_to_hammerlock_FL": {
-      "name": "Follower Right Turn（進左手 Hammerlock）",
+      "name": "Follower Right Turn → Left Hammerlock",
       "pattern_type": "follower_right_turn",
       "beats": "123",
       "from": "open_pre1",
@@ -916,7 +916,7 @@
         "F_deg": 360
       },
       "footwork": "et2_f_right_turn_123",
-      "description": "第 1 拍抬高右手 R-R 預告右轉，第 2-3 拍右手過 F 頭頂順時針帶 F 完成 360° 右轉；左手 L-L 全程維持低位不放手，順著 F 轉身自然繞進 F 右腰後方形成 Hammerlock，結束時右手 R-R 留在上方。",
+      "description": "Leader raises R-R on beat 1 and turns Follower 360° clockwise overhead on beats 2-3 while keeping L-L low and connected, wrapping Follower's left arm behind her right waist into a Left Hammerlock with R-R high.",
       "allowed_in": [
         "crossed_R_over_L"
       ],
@@ -929,7 +929,7 @@
       ]
     },
     "r_haircomb_F_to_hammerlock_FL_R_Lshoulder": {
-      "name": "右手梳 Follower 頭 → 右手搭 F 左肩",
+      "name": "Right Hair-Comb (F) → Shoulder Frame",
       "pattern_type": "follower_hair_comb",
       "beats": "567",
       "from": "hammerlock_FL_pre5",
@@ -947,7 +947,7 @@
         "F_deg": 0
       },
       "footwork": "et2_basic_567",
-      "description": "維持左手在 F 右腰後 Hammerlock 不動；第 5-6 拍 L 踏進縮短距離並把右手 R-R 帶過 F 頭頂後方順勢鬆手（梳 F 頭造型），第 7 拍 L 右手順勢落到 F 左肩前側建立近身框（F 右手自由）。",
+      "description": "Keeping the L-L Hammerlock behind Follower's waist, Leader brings R-R over Follower's head on beats 5-6 so her right hand combs over her crown and down her nape, then places his right hand on Follower's left shoulder on beat 7.",
       "allowed_in": [
         "RR_high"
       ],
@@ -960,7 +960,7 @@
       ]
     },
     "inside_turn_from_hammerlock_FL": {
-      "name": "Inside Turn（左手 Hammerlock 不放手解開）",
+      "name": "Hammerlock Unwrap Inside Turn",
       "pattern_type": "inside_turn",
       "beats": "123",
       "from": "hammerlock_FL_pre1",
@@ -978,7 +978,7 @@
         "F_deg": -540
       },
       "footwork": "et2_cbl_inside_turn_123",
-      "description": "第 1 拍 L 開軌道，第 2 拍右手從 F 左肩送她沿 Slot 過身並鬆開，同時左手 L-L 在 F 右腰後全程不放手、引導 F 逆時針完成 Inside Turn；第 3 拍轉完換邊，L-L 自然從身後解開回低位單手牽手。",
+      "description": "Leader opens off-slot on beat 1, sends Follower across with his right hand from her left shoulder on beat 2, and keeps L-L connected throughout to unwrap the Hammerlock via a CCW Inside Turn into a low L-L hold.",
       "allowed_in": [
         "R_Lshoulder"
       ],
@@ -991,7 +991,7 @@
       ]
     },
     "comb_L_head_to_closed": {
-      "name": "左手梳 L 頭 → 搭 F 背進 Closed",
+      "name": "Left Head-Comb (L) → Closed",
       "pattern_type": "leader_hair_comb",
       "beats": "567",
       "from": "open_pre5",
@@ -1009,7 +1009,7 @@
         "F_deg": 0
       },
       "footwork": "et2_basic_567",
-      "description": "左手仍握著 F 左手（L-L），第 5-6 拍抬起過 L 自己頭頂後順勢鬆手梳頭，同時 L 右手搭上 F 上背建立框架；第 7 拍尾～下一拍 1 前，L 左手自然落下接回 F 右手、F 左手搭上 L 右肩，完成 Closed Position。",
+      "description": "From low L-L, Leader lifts L-L over his own head on beats 5-6, releases to comb behind his occiput and nape while placing his right hand on Follower's back, then reconnects L.L-F.R to finish in Closed Position.",
       "allowed_in": [
         "LL"
       ],
@@ -1022,7 +1022,7 @@
       ]
     },
     "outside_turn_RL_high": {
-      "name": "右手舉高 Outside Turn（途中放左手）",
+      "name": "High-Right Outside Turn",
       "pattern_type": "outside_turn",
       "beats": "123",
       "from": "open_pre1",
@@ -1042,7 +1042,7 @@
         "F_deg": 540
       },
       "footwork": "et2_cbl_outside_turn_123",
-      "description": "由雙手右手舉高＋左旋蓄力 Prep 起手，L 往右側讓出軌道並以右手（L.R-F.L）過頭順時針帶 F 完成 Outside Turn（1.5 圈右轉換邊），途中放掉左手，預設結束留單手右手接左手（L.R-F.L），亦可於尾拍接回雙手。",
+      "description": "Starting from the High-Right CCW wind-up prep, Leader opens off-slot to the right, releases the left hand mid-turn, and leads Follower through a 1.5-turn CW Outside Turn overhead with R-L. Finishes in R-L or catches both hands.",
       "allowed_in": [
         "both_cbl_R_high"
       ],
@@ -1057,7 +1057,7 @@
       ]
     },
     "leader_right_turn_behind_back_RL": {
-      "name": "Leader Right Turn 360°（Behind the Back）",
+      "name": "Leader Right Turn 360° (Behind the Back)",
       "pattern_type": "leader_right_turn_behind_back",
       "beats": "567",
       "from": "open_pre5",
@@ -1077,7 +1077,7 @@
         "F_deg": 0
       },
       "footwork": "et2_l_right_turn_567",
-      "description": "起手為單手右手接左手（L.R-F.L），Leader 順時針右轉 360°：轉身背對時在背後短暫由左手接住 F 左手（L.L-F.L），轉回面向 F 時交回右手接左手（預設留 RL，尾拍亦可順勢補接雙手）。",
+      "description": "From single R-L hold, Leader pivots 360° clockwise, briefly passing Follower's left hand behind his back to his left hand (L.L-F.L) and returning it to his right hand (L.R-F.L) as he faces Follower again.",
       "allowed_in": [
         "RL"
       ],
@@ -1092,7 +1092,7 @@
       ]
     },
     "f_right_turn_RL_to_open_both": {
-      "name": "右手 Lead Follower Right Turn（轉完可接左手）",
+      "name": "Right-Hand Lead Follower Right Turn",
       "pattern_type": "follower_right_turn",
       "beats": "123",
       "from": "open_pre1",
@@ -1114,7 +1114,7 @@
         "F_deg": 360
       },
       "footwork": "et2_f_right_turn_123",
-      "description": "Leader 以右手（L.R-F.L）舉高順時針帶 F 原地右轉 360°，轉完同時 L 左手順勢在低位接回 F 右手（預設落點 both_R_high，亦可落回標準雙手或單手 RL）。",
+      "description": "Leader raises R-L to turn Follower 360° clockwise in place, optionally catching Follower's right hand low with his left hand on the finish (defaulting to Both + High Right hair-comb prep).",
       "allowed_in": [
         "RL",
         "both",
@@ -1131,7 +1131,7 @@
       ]
     },
     "r_haircomb_RL_to_closed": {
-      "name": "右手梳頭 → 順勢接背進 Closed",
+      "name": "Right Hair-Comb (F) → Closed",
       "pattern_type": "follower_hair_comb",
       "beats": "567",
       "from": "open_pre5",
@@ -1150,7 +1150,7 @@
         "F_deg": 0
       },
       "footwork": "et2_basic_567",
-      "description": "左手維持牽著 F 右手（或尾拍接上），右手將 F 左手（L.R-F.L）帶過 F 頭頂梳頭放開，L 右手順勢搭上 F 後背、F 左手搭上 L 肩背，進入 Closed Position（CBL 準備動作）。",
+      "description": "Maintaining or catching L.L-F.R low, Leader brings L.R-F.L over Follower's crown and releases so her left hand combs behind her head and nape, then closes the frame into Closed Position.",
       "allowed_in": [
         "both_R_high",
         "RL"
@@ -1164,7 +1164,7 @@
       ]
     },
     "l_head_comb_shoulder_slide_to_RR": {
-      "name": "L 靠近左旋梳自己頭 → 右肩滑落換單手 R-R",
+      "name": "Leader Head-Comb → Shoulder Slide to R-R",
       "pattern_type": "leader_head_comb_hand_slide",
       "beats": "567",
       "from": "open_pre5",
@@ -1182,7 +1182,7 @@
         "F_deg": 0
       },
       "footwork": "et2_basic_567",
-      "description": "Leader 略微靠近 F 並向左旋轉（CCW）讓右肩貼近 F，同時以左手（L.L-F.R）帶過頭頂梳自己頭後鬆開，讓 F 右手順著 L 靠前的右肩滑落，由 L 右手順勢接住變成單手右手接右手（L.R-F.R 握手式）。",
+      "description": "Leader steps slightly closer and rotates CCW so his right shoulder nears Follower, lifts L.L-F.R over his crown to comb behind his head, and lets Follower's right hand slide down his right shoulder into a handshake R-R catch.",
       "allowed_in": [
         "LR"
       ],
@@ -1195,7 +1195,7 @@
       ]
     },
     "f_right_turn_RR_to_crossed_L_over_R": {
-      "name": "Follower Right Turn（R-R 帶轉 → 左上右下交叉）",
+      "name": "R-R Follower Right Turn → Crossed L-over-R",
       "pattern_type": "follower_right_turn",
       "beats": "123",
       "from": "open_pre1",
@@ -1215,7 +1215,7 @@
         "F_deg": 360
       },
       "footwork": "et2_f_right_turn_123",
-      "description": "Leader 右手（L.R-F.R）帶 F 順時針右轉 360°，轉圈同時左手接上 F 左手（L.L-F.L）並順勢拉過上方，預設形成左上右下交叉手（L-L 上 / R-R 下），亦可放開整理成雙手平行。",
+      "description": "Leader leads a 360° CW Follower Right Turn with R-R handshake hold while catching Follower's left hand on top (L-L), finishing in Crossed Left-over-Right (or opening to both hands).",
       "allowed_in": [
         "RR"
       ],
@@ -1230,7 +1230,7 @@
       ]
     },
     "sombrero_to_closed": {
-      "name": "Sombrero（雙手牽著互梳頭 → 進 Closed）",
+      "name": "Sombrero → Closed",
       "pattern_type": "sombrero",
       "beats": "567",
       "from": "open_pre5",
@@ -1248,7 +1248,7 @@
         "F_deg": 0
       },
       "footwork": "et2_basic_567",
-      "description": "Sombrero：雙手全程維持牽手，L 右手（R-R）過頭梳 F 頭、同時 L 左手（L-L）過頭梳自己頭，結束時順勢收進 Closed Position（L 右手在 F 後背、F 左手在 L 後背，準備接 CBL）。",
+      "description": "Keeping both hands connected throughout, Leader sweeps R-R over Follower's head and nape while simultaneously sweeping L-L over his own head and nape, then settles smoothly into Closed Position.",
       "allowed_in": [
         "crossed_L_over_R"
       ],

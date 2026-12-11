@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,8 +8,6 @@
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; padding: 0; }
-    .edge-cold { stroke-dasharray: 7 5; animation: dashflow 1.4s linear infinite; }
-    @keyframes dashflow { to { stroke-dashoffset: -24; } }
     .node-group { cursor: grab; user-select: none; }
     .node-group:active { cursor: grabbing; }
     .edge-hit { cursor: pointer; }
@@ -45,28 +43,23 @@
       <div class="flex items-center gap-2.5 min-w-0">
         <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-sm shrink-0">S2</div>
         <div class="min-w-0">
-          <div class="font-semibold text-sm leading-tight truncate">Salsa State Machine · On2 節點舞蹈圖譜 &amp; 3D 模擬器</div>
-          <div id="stats-line" class="text-xs text-[var(--muted-foreground)] truncate">Loading...</div>
+          <div class="font-semibold text-sm leading-tight truncate">Salsa State Machine</div>
         </div>
       </div>
 
       <!-- Primary Controls -->
       <div class="flex flex-wrap items-center gap-2 text-xs">
         <select id="combo-select" class="bg-[var(--background)] border border-[var(--border)] rounded-md px-2 py-1.5 text-xs text-[var(--foreground)]">
-          <option value="">選擇 Combo 路徑...</option>
+          <option value="">Select Combo...</option>
         </select>
-        <button id="btn-play-combo" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 transition">
-          ▶ 播放整支 Combo
+        <button id="btn-play-combo" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 transition cursor-pointer">
+          ▶ Play Combo
         </button>
-
-        <button id="btn-cold-mode" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--warning)] transition">
-          ❄ 聚焦冷門邊
-        </button>
-        <button id="btn-random-cold" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] transition">
-          🎲 隨機抽冷門招
+        <button id="btn-random-move" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer">
+          🎲 Random Move
         </button>
         <select id="pattern-filter" class="bg-[var(--background)] border border-[var(--border)] rounded-md px-2 py-1.5 text-xs text-[var(--foreground)]">
-          <option value="">全部招式類型</option>
+          <option value="">All Pattern Types</option>
         </select>
       </div>
     </div>
@@ -75,157 +68,140 @@
   <!-- Main Workspace -->
   <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-0">
 
-    <!-- Left: Interactive Graph Canvas -->
-    <section class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-xl flex flex-col overflow-hidden min-h-[420px] lg:min-h-[680px]">
+    <!-- Left (Large): 3D Pose & Transition Simulator -->
+    <section class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden flex flex-col min-h-[480px] lg:min-h-[680px]">
       <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] text-xs">
-        <div class="flex flex-wrap items-center gap-3">
-          <span class="font-medium">狀態轉換圖（可拖曳節點 / 滾輪縮放）</span>
+        <div class="flex items-center gap-2.5">
+          <span class="font-medium">3D Pose &amp; Transition Simulator</span>
           <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
-            <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: var(--warning)"></span> pre_1 / 123
+            <span class="w-2 h-2 rounded-full inline-block" style="background:#10b981"></span>L (Leader)
           </span>
           <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
-            <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: var(--primary)"></span> pre_5 / 567
-          </span>
-          <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
-            <span class="w-2.5 h-2.5 rounded-full inline-block" style="background: #ef4444"></span> 選中 / 演示中
-          </span>
-          <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]" title="實線＝常用(≥2次)或已標熟練；虛線＝出現≤1次或生疏">
-            <span class="w-4 border-t-2 border-dashed inline-block" style="border-color: var(--muted-foreground)"></span> 虛線=冷門/生疏
+            <span class="w-2 h-2 rounded-full inline-block" style="background:#f43f5e"></span>F (Follower)
           </span>
         </div>
         <div class="flex items-center gap-1">
-          <button id="btn-expand-parallel" class="px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]" title="切換收合走廊 / 展開所有平行邊">⊞ 展開平行邊</button>
-          <button id="btn-zoom-in" class="px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]">＋</button>
-          <button id="btn-zoom-out" class="px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]">－</button>
-          <button id="btn-reset-view" class="px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]">重設視角</button>
+          <button data-cam="iso" class="cam-btn px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">Iso</button>
+          <button data-cam="top" class="cam-btn px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">Top</button>
+          <button data-cam="front" class="cam-btn px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">Front</button>
+          <button data-cam="leader" class="cam-btn px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">Leader View</button>
         </div>
       </div>
-      <div id="graph-wrap" class="relative flex-1 bg-[var(--background)] overflow-hidden select-none">
-        <svg id="graph-svg" class="w-full h-full block"></svg>
-        <div id="graph-popover" class="hidden absolute z-20 w-[276px] max-w-[calc(100%-24px)] max-h-[440px] flex-col rounded-xl bg-[var(--card)] border border-[var(--border)] shadow-xl text-xs overflow-hidden"></div>
-        <div id="graph-toast" class="pointer-events-none absolute bottom-3 left-3 px-2.5 py-1 rounded-md bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--muted-foreground)] shadow-sm">
-          點選節點開啟變體選單；點選連線開啟招式選單並即時播放 3D
+
+      <div class="relative flex-1 w-full min-h-[420px] lg:min-h-[580px] bg-[var(--background)]">
+        <canvas id="stage3d" class="w-full h-full block"></canvas>
+        <!-- Top-Left: Node/Move Name + Beat Counter + Variant Quick Switcher -->
+        <div class="pointer-events-none absolute top-2.5 left-3 right-3 flex flex-wrap items-center gap-1.5 z-10" id="beat-overlay">
+          <div class="pointer-events-none inline-flex items-center gap-1 shrink-0" id="beat-pills"></div>
+          <div class="pointer-events-auto inline-flex flex-wrap items-center gap-1" id="stage-variant-controls"></div>
         </div>
+        <!-- Top-Right: Combo Stepper (shown in Combo mode) -->
+        <div id="combo-stepper" class="hidden pointer-events-auto absolute top-2.5 right-3 z-20 items-center gap-1 bg-[var(--card)]/95 backdrop-blur-sm border border-[var(--border)] shadow-sm rounded-lg px-1.5 py-0.5 text-[11px]">
+          <button id="btn-prev-step" class="px-1.5 py-0.5 rounded hover:bg-[var(--background)] cursor-pointer" title="Previous step">◀</button>
+          <span id="combo-step-label" class="font-mono font-semibold px-1 text-[11px]">1/8</span>
+          <button id="btn-next-step" class="px-1.5 py-0.5 rounded hover:bg-[var(--background)] cursor-pointer" title="Next step">▶</button>
+        </div>
+        <!-- Floating Command Panel (Node: 2-stage menu | Edge: Go to start/end pose | Combo: Select this move) -->
+        <div id="stage-cmd-panel" class="pointer-events-auto absolute left-4 top-12 bottom-8 z-10 flex flex-col"></div>
+        <div class="pointer-events-none absolute bottom-2 left-3 text-[11px] text-[var(--muted-foreground)]">Drag to orbit 360° · Scroll to zoom</div>
+        <div id="stage-caption" class="hidden pointer-events-none absolute bottom-2 right-3 max-w-[54%] text-right px-2 py-0.5 rounded bg-[var(--card)]/95 border border-[var(--border)] text-[var(--muted-foreground)] text-[11px] truncate"></div>
+      </div>
+
+      <!-- 3D Playback Bar -->
+      <div class="px-3 py-2 border-t border-[var(--border)] flex flex-wrap items-center gap-2 text-xs">
+        <button id="btn-3d-play" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium min-w-[74px] cursor-pointer">▶ Play</button>
+        <input id="scrub-3d" type="range" min="0" max="100" value="0" class="flex-1 min-w-[100px] accent-[var(--primary)]" />
+        <select id="speed-3d" class="bg-[var(--background)] border border-[var(--border)] rounded px-1.5 py-1 text-xs text-[var(--foreground)]">
+          <option value="0.45">0.45x Slow</option>
+          <option value="0.75" selected>0.75x Practice</option>
+          <option value="1.0">1.0x Normal</option>
+        </select>
+        <label class="inline-flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer">
+          <input id="chk-loop" type="checkbox" checked class="accent-[var(--primary)]" />
+          Loop
+        </label>
       </div>
     </section>
 
-    <!-- Right: 3D Stage + Detailed Inspector -->
+    <!-- Right: State Transition Graph + Detailed Inspector -->
     <section class="lg:col-span-5 flex flex-col gap-3 min-w-0">
 
-      <!-- 3D Humanoid Stage Card -->
-      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden flex flex-col">
+      <!-- State Transition Graph Card -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl flex flex-col overflow-hidden h-[360px] lg:h-[385px]">
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] text-xs">
-          <div class="flex items-center gap-2">
-            <span class="font-medium">3D 姿態與過渡模擬</span>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="font-medium">State Transition Graph</span>
             <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
-              <span class="w-2 h-2 rounded-full inline-block" style="background:#10b981"></span>L (Leader)
+              <span class="w-2 h-2 rounded-full inline-block" style="background: var(--warning)"></span> pre_1 / 123
             </span>
             <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
-              <span class="w-2 h-2 rounded-full inline-block" style="background:#f43f5e"></span>F (Follower)
+              <span class="w-2 h-2 rounded-full inline-block" style="background: var(--primary)"></span> pre_5 / 567
+            </span>
+            <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
+              <span class="w-2 h-2 rounded-full inline-block" style="background: #ef4444"></span> Active
             </span>
           </div>
           <div class="flex items-center gap-1">
-            <button data-cam="iso" class="cam-btn px-1.5 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]">斜角</button>
-            <button data-cam="top" class="cam-btn px-1.5 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]">俯視</button>
-            <button data-cam="front" class="cam-btn px-1.5 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]">正面</button>
-            <button data-cam="leader" class="cam-btn px-1.5 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)]">L視角</button>
+            <button id="btn-expand-parallel" class="px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer" title="Toggle bundled corridors vs fanned parallel edges">⊞ Expand</button>
+            <button id="btn-zoom-in" class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">+</button>
+            <button id="btn-zoom-out" class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">−</button>
+            <button id="btn-reset-view" class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">Reset</button>
           </div>
         </div>
-
-        <div class="relative w-full h-[325px] sm:h-[360px] bg-[var(--background)]">
-          <canvas id="stage3d" class="w-full h-full block"></canvas>
-          <!-- Top-Left: Live Beat Counter + Start/Node Variant Quick Switcher -->
-          <div class="pointer-events-none absolute top-2 left-2.5 right-2.5 flex flex-wrap items-center gap-1.5 z-10" id="beat-overlay">
-            <div class="pointer-events-none inline-flex items-center gap-1 shrink-0" id="beat-pills"></div>
-            <div class="pointer-events-auto inline-flex flex-wrap items-center gap-1" id="stage-variant-controls"></div>
+        <div id="graph-wrap" class="relative flex-1 bg-[var(--background)] overflow-hidden select-none">
+          <svg id="graph-svg" class="w-full h-full block"></svg>
+          <div id="graph-popover" class="hidden absolute z-20 w-[268px] max-w-[calc(100%-20px)] max-h-[320px] flex-col rounded-xl bg-[var(--card)] border border-[var(--border)] shadow-xl text-xs overflow-hidden"></div>
+          <div id="graph-toast" class="pointer-events-none absolute bottom-2 left-2.5 px-2 py-0.5 rounded-md bg-[var(--card)]/90 border border-[var(--border)] text-[11px] text-[var(--muted-foreground)] shadow-sm">
+            Click a node for pose variants · Click an edge for moves
           </div>
-          <!-- Top-Right: Combo Stepper (shown in Combo mode) -->
-          <div id="combo-stepper" class="hidden pointer-events-auto absolute top-2 right-2.5 z-20 items-center gap-1 bg-[var(--card)]/95 backdrop-blur-sm border border-[var(--border)] shadow-sm rounded-lg px-1.5 py-0.5 text-[11px]">
-            <button id="btn-prev-step" class="px-1.5 py-0.5 rounded hover:bg-[var(--background)] cursor-pointer" title="上一步">◀</button>
-            <span id="combo-step-label" class="font-mono font-semibold px-1 text-[11px]">1/8</span>
-            <button id="btn-next-step" class="px-1.5 py-0.5 rounded hover:bg-[var(--background)] cursor-pointer" title="下一步">▶</button>
-          </div>
-          <!-- Floating RPG Command Panel (Pick next move / Pick end pose / Select this move) -->
-          <div id="stage-cmd-panel" class="pointer-events-auto absolute left-5 top-11 bottom-8 z-10 flex flex-col"></div>
-          <div class="pointer-events-none absolute bottom-2 left-2.5 text-[11px] text-[var(--muted-foreground)]">拖曳旋轉 360° · 滾輪縮放</div>
-          <div id="stage-caption" class="hidden pointer-events-none absolute bottom-2 right-2.5 max-w-[54%] text-right px-2 py-0.5 rounded bg-[var(--card)]/95 border border-[var(--border)] text-[var(--muted-foreground)] text-[11px] truncate"></div>
-        </div>
-
-        <!-- 3D Playback Bar -->
-        <div class="px-3 py-2 border-t border-[var(--border)] flex flex-wrap items-center gap-2 text-xs">
-          <button id="btn-3d-play" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium min-w-[64px]">▶ 播放</button>
-          <input id="scrub-3d" type="range" min="0" max="100" value="0" class="flex-1 min-w-[100px] accent-[var(--primary)]" />
-          <select id="speed-3d" class="bg-[var(--background)] border border-[var(--border)] rounded px-1.5 py-1 text-xs text-[var(--foreground)]">
-            <option value="0.45">0.45x 慢動作</option>
-            <option value="0.75" selected>0.75x 練習速</option>
-            <option value="1.0">1.0x 原速</option>
-          </select>
-          <label class="inline-flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer">
-            <input id="chk-loop" type="checkbox" checked class="accent-[var(--primary)]" />
-            循環
-          </label>
         </div>
       </div>
 
       <!-- Inspector Panel -->
-      <div id="inspector" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-3 overflow-y-auto scrollbar-thin max-h-[540px]">
+      <div id="inspector" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-3 overflow-y-auto scrollbar-thin flex-1 max-h-[340px] lg:max-h-[420px]">
         <!-- Dynamic Content -->
       </div>
     </section>
   </main>
 
 <script>
-const GRAPH_DATA = {"primitives": {"phases": {"pre_1": {"next_beats": "123", "description": "剛跳完 5-6-7（第 8 拍停頓後），下一步踩 1-2-3；標準 On2 Leader 重心在右腳、Follower 在左腳"}, "pre_5": {"next_beats": "567", "description": "剛跳完 1-2-3（第 4 拍停頓後），下一步踩 5-6-7；標準 On2 Leader 重心在左腳、Follower 在右腳"}}, "rel_enums": {"facing": ["face_to_face", "shadow", "side_by_side", "back_to_back", "open_slot"], "distance": ["close", "medium", "far"], "slot_offset": ["on_slot", "L_off_left", "L_off_right"]}, "foot_weights": ["L", "R", "both"], "anchors": {"hands": ["L.L_hand", "L.R_hand", "F.L_hand", "F.R_hand"], "shoulders": ["L.L_shoulder_front", "L.L_shoulder_back", "L.R_shoulder_front", "L.R_shoulder_back", "F.L_shoulder_front", "F.L_shoulder_back", "F.R_shoulder_front", "F.R_shoulder_back"], "back": ["L.L_upper_back", "L.R_upper_back", "L.C_upper_back", "L.L_lower_back", "L.R_lower_back", "L.C_lower_back", "F.L_upper_back", "F.R_upper_back", "F.C_upper_back", "F.L_lower_back", "F.R_lower_back", "F.C_lower_back"], "waist": ["L.L_waist_front", "L.L_waist_back", "L.R_waist_front", "L.R_waist_back", "F.L_waist_front", "F.L_waist_back", "F.R_waist_front", "F.R_waist_back"], "head_neck": ["L.neck_back", "L.head_above", "F.neck_back", "F.head_above"], "free": ["free_low", "free_mid", "free_high"]}, "between_places": ["between_low", "between_mid", "between_high"], "grips": {"L_under_F": "L 掌心朝上在下、F 手掌在下壓在上（標準開位指鉤握）", "L_over_F": "L 手掌壓在 F 手背上方", "handshake": "握手式（手掌立起掌心相對，常見於 R-R / L-L）", "palm_to_palm": "掌心對掌心對推", "L_holds_F_wrist": "L 握住 F 手腕", "reverse_thumb": "反手握（大拇指朝下）"}, "crossings": {"none": "平行未交叉，或僅單手牽手", "L_R_over_L_L": "Leader 右臂在左臂上方（例：右上左下交叉手）", "L_L_over_L_R": "Leader 左臂在右臂上方（例：左上右下交叉手）"}, "footwork_presets": {"et2_basic_123": {"beats": "123", "L": ["L_in_place", "R_break_back", "L_recover_fwd"], "F": ["R_in_place", "L_break_fwd", "R_recover_back"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}}, "et2_basic_567": {"beats": "567", "L": ["R_step_fwd", "L_break_fwd", "R_recover_back"], "F": ["L_step_back", "R_break_back", "L_recover_fwd"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}}, "et2_cbl_123": {"beats": "123", "L": ["L_open_slot_ccw90", "R_break_back", "L_pivot_ccw90"], "F": ["R_step_fwd", "L_cross_slot", "R_turn_ccw180"], "slot_swap": true, "turn": {"L_deg": -180, "F_deg": -180}}, "et2_f_right_turn_123": {"beats": "123", "L": ["L_in_place", "R_break_back", "L_recover_fwd"], "F": ["R_fwd_prep", "L_break_fwd_cw180", "R_finish_cw180"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 360}}, "et2_cbl_inside_turn_123": {"beats": "123", "L": ["L_open_slot_ccw90", "R_break_back", "L_pivot_ccw90"], "F": ["R_step_fwd", "L_cross_spin_ccw360", "R_finish_ccw180"], "slot_swap": true, "turn": {"L_deg": -180, "F_deg": -540}}, "et2_cbl_outside_turn_123": {"beats": "123", "L": ["L_open_slot_ccw90", "R_break_back", "L_pivot_ccw90"], "F": ["R_step_fwd", "L_cross_spin_cw180", "R_finish_cw360"], "slot_swap": true, "turn": {"L_deg": -180, "F_deg": 540}}, "et2_l_right_turn_567": {"beats": "567", "L": ["R_fwd_prep", "L_pivot_cw180", "R_finish_cw180"], "F": ["L_step_back", "R_break_back", "L_recover_fwd"], "slot_swap": false, "turn": {"L_deg": 360, "F_deg": 0}}, "et2_l_left_turn_567": {"beats": "567", "L": ["R_fwd_prep", "L_pivot_ccw180", "R_finish_ccw180"], "F": ["L_step_back", "R_break_back", "L_recover_fwd"], "slot_swap": false, "turn": {"L_deg": -360, "F_deg": 0}}}}, "nodes": {"closed_pre1": {"name": "Closed Position (pre_1)", "phase": "pre_1", "rel": {"facing": "face_to_face", "distance": "close", "slot_offset": "on_slot"}, "feet": {"L_weight": "R", "F_weight": "L"}, "hands": {"slots": {"L.L": "F.R_hand", "L.R": "F.L_upper_back", "F.L": "L.R_shoulder_back", "F.R": "L.L_hand"}, "holds": [{"pair": ["L.L", "F.R"], "place": "between_mid", "grip": "L_under_F"}], "crossing": "none"}, "default_variant": "standard", "variants": {"standard": {"label": "標準 Closed Position（CBL 準備框）", "overrides": {}}}}, "open_pre1": {"name": "Open Position (pre_1)", "phase": "pre_1", "rel": {"facing": "face_to_face", "distance": "medium", "slot_offset": "on_slot"}, "feet": {"L_weight": "R", "F_weight": "L"}, "hands": {"slots": {"L.L": "F.R_hand", "L.R": "free_low", "F.L": "free_low", "F.R": "L.L_hand"}, "holds": [{"pair": ["L.L", "F.R"], "place": "between_mid", "grip": "L_under_F"}], "crossing": "none"}, "default_variant": "LR", "variants": {"LR": {"label": "單手 L-R（左手接右手）", "overrides": {}}, "RL": {"label": "單手右手接左手（L.R-F.L）", "overrides": {"hands": {"slots": {"L.L": "free_low", "L.R": "F.L_hand", "F.L": "L.R_hand", "F.R": "free_low"}, "holds": [{"pair": ["L.R", "F.L"], "place": "between_mid", "grip": "L_under_F"}], "crossing": "none"}}}, "RR": {"label": "單手右手接右手（R-R 握手式）", "overrides": {"hands": {"slots": {"L.L": "free_low", "L.R": "F.R_hand", "F.L": "free_low", "F.R": "L.R_hand"}, "holds": [{"pair": ["L.R", "F.R"], "place": "between_mid", "grip": "handshake"}], "crossing": "none"}}}, "both": {"label": "雙手平行（L.L-F.R + L.R-F.L）", "overrides": {"hands": {"slots": {"L.L": "F.R_hand", "L.R": "F.L_hand", "F.L": "L.R_hand", "F.R": "L.L_hand"}, "holds": [{"pair": ["L.L", "F.R"], "place": "between_mid", "grip": "L_under_F"}, {"pair": ["L.R", "F.L"], "place": "between_mid", "grip": "L_under_F"}], "crossing": "none"}}}, "both_cbl_R_high": {"label": "雙手平行＋右手舉高 Outside Turn Prep（L/F 同步左旋 -25° 蓄力）", "overrides": {"rel": {"L_yaw_deg": -25, "F_yaw_deg": -25}, "hands": {"slots": {"L.L": "F.R_hand", "L.R": "F.L_hand", "F.L": "L.R_hand", "F.R": "L.L_hand"}, "holds": [{"pair": ["L.L", "F.R"], "place": "between_mid", "grip": "L_under_F"}, {"pair": ["L.R", "F.L"], "place": "between_high", "grip": "L_under_F"}], "crossing": "none"}}}, "crossed_R_over_L": {"label": "右上左下交叉手（R-R 在上 / L-L 在下）", "overrides": {"hands": {"slots": {"L.L": "F.L_hand", "L.R": "F.R_hand", "F.L": "L.L_hand", "F.R": "L.R_hand"}, "holds": [{"pair": ["L.R", "F.R"], "place": "between_mid", "grip": "handshake"}, {"pair": ["L.L", "F.L"], "place": "between_low", "grip": "L_under_F"}], "crossing": "L_R_over_L_L"}}}}}, "open_pre5": {"name": "Open Position (pre_5)", "phase": "pre_5", "rel": {"facing": "face_to_face", "distance": "medium", "slot_offset": "on_slot"}, "feet": {"L_weight": "L", "F_weight": "R"}, "hands": {"slots": {"L.L": "F.R_hand", "L.R": "free_low", "F.L": "free_low", "F.R": "L.L_hand"}, "holds": [{"pair": ["L.L", "F.R"], "place": "between_mid", "grip": "L_under_F"}], "crossing": "none"}, "default_variant": "LR", "variants": {"LR": {"label": "單手 L-R（左手接右手）", "overrides": {}}, "LL": {"label": "單手 L-L（左手接左手低位）", "overrides": {"hands": {"slots": {"L.L": "F.L_hand", "L.R": "free_low", "F.L": "L.L_hand", "F.R": "free_low"}, "holds": [{"pair": ["L.L", "F.L"], "place": "between_low", "grip": "L_under_F"}], "crossing": "none"}}}, "RL": {"label": "單手右手接左手（L.R-F.L）", "overrides": {"hands": {"slots": {"L.L": "free_low", "L.R": "F.L_hand", "F.L": "L.R_hand", "F.R": "free_low"}, "holds": [{"pair": ["L.R", "F.L"], "place": "between_mid", "grip": "L_under_F"}], "crossing": "none"}}}, "both": {"label": "雙手平行（L.L-F.R + L.R-F.L）", "overrides": {"hands": {"slots": {"L.L": "F.R_hand", "L.R": "F.L_hand", "F.L": "L.R_hand", "F.R": "L.L_hand"}, "holds": [{"pair": ["L.L", "F.R"], "place": "between_mid", "grip": "L_under_F"}, {"pair": ["L.R", "F.L"], "place": "between_mid", "grip": "L_under_F"}], "crossing": "none"}}}, "both_R_high": {"label": "雙手平行＋右手高位（L.R-F.L 在上、L.L-F.R 在下，準備右手梳頭）", "overrides": {"hands": {"slots": {"L.L": "F.R_hand", "L.R": "F.L_hand", "F.L": "L.R_hand", "F.R": "L.L_hand"}, "holds": [{"pair": ["L.L", "F.R"], "place": "between_low", "grip": "L_under_F"}, {"pair": ["L.R", "F.L"], "place": "between_high", "grip": "L_under_F"}], "crossing": "none"}}}, "crossed_L_over_R": {"label": "左上右下交叉手（L-L 在上 / R-R 在下）", "overrides": {"hands": {"slots": {"L.L": "F.L_hand", "L.R": "F.R_hand", "F.L": "L.L_hand", "F.R": "L.R_hand"}, "holds": [{"pair": ["L.L", "F.L"], "place": "between_mid", "grip": "L_under_F"}, {"pair": ["L.R", "F.R"], "place": "between_low", "grip": "handshake"}], "crossing": "L_L_over_L_R"}}}}}, "hammerlock_FL_pre5": {"name": "左手 Hammerlock (pre_5)", "phase": "pre_5", "rel": {"facing": "face_to_face", "distance": "medium", "slot_offset": "on_slot"}, "feet": {"L_weight": "L", "F_weight": "R"}, "hands": {"slots": {"L.L": "F.L_hand", "L.R": "F.R_hand", "F.L": "L.L_hand", "F.R": "L.R_hand"}, "holds": [{"pair": ["L.L", "F.L"], "place": "F.R_waist_back", "grip": "L_under_F"}, {"pair": ["L.R", "F.R"], "place": "between_high", "grip": "handshake"}], "crossing": "none"}, "default_variant": "RR_high", "variants": {"RR_high": {"label": "左手在 F 右腰 Hammerlock + 右手 R-R 在上", "overrides": {}}}}, "hammerlock_FL_pre1": {"name": "左手 Hammerlock (pre_1)", "phase": "pre_1", "rel": {"facing": "face_to_face", "distance": "close", "slot_offset": "on_slot"}, "feet": {"L_weight": "R", "F_weight": "L"}, "hands": {"slots": {"L.L": "F.L_hand", "L.R": "F.L_shoulder_front", "F.L": "L.L_hand", "F.R": "free_mid"}, "holds": [{"pair": ["L.L", "F.L"], "place": "F.R_waist_back", "grip": "L_under_F"}], "crossing": "none"}, "default_variant": "R_Lshoulder", "variants": {"R_Lshoulder": {"label": "左手在 F 右腰 Hammerlock + 右手搭 F 左肩", "overrides": {}}}}}, "edges": {"cbl_closed_to_open": {"name": "CBL（Closed → Open）", "pattern_type": "cbl", "beats": "123", "from": "closed_pre1", "require_in": ["standard"], "to": "open_pre5", "default_out": "LR", "prohibit_out": ["LL", "crossed_L_over_R"], "slot_swap": true, "turn": {"L_deg": -180, "F_deg": -180}, "footwork": "et2_cbl_123", "description": "Closed Position 起手，第 1 拍 L 逆時針開 90° 往右讓出軌道，第 2 拍右手送 F 上背沿 Slot 過身，第 3 拍 L 歸位轉滿 -180°；結束回到 Open Position，預設留單手 L-R，亦可依下一招順勢接回雙手或切換手位。", "allowed_in": ["standard"], "allowed_out": ["LR", "RL", "both", "both_R_high"], "usage_count": 3, "combos": ["IMG_9259", "IMG_0023"]}, "inside_turn_closed_to_open": {"name": "左手 Lead Inside Turn（Closed → Open）", "pattern_type": "inside_turn", "beats": "123", "from": "closed_pre1", "require_in": ["standard"], "to": "open_pre5", "default_out": "LR", "prohibit_out": ["LL", "crossed_L_over_R"], "slot_swap": true, "turn": {"L_deg": -180, "F_deg": -540}, "footwork": "et2_cbl_inside_turn_123", "description": "Closed Position 起手，L 往右側開軌道送 F 過身並鬆開右手，同時左手（L.L-F.R）舉高引導 F 逆時針完成 1.5 圈 Inside Turn 換邊，結束維持 Open Position（預設單手 L-R，亦可順勢接雙手）。", "allowed_in": ["standard"], "allowed_out": ["LR", "RL", "both", "both_R_high"], "usage_count": 1, "combos": ["IMG_0023"]}, "basic_567_open": {"name": "基本步 5-6-7（Open Position）", "pattern_type": "basic", "beats": "567", "from": "open_pre5", "require_in": ["any"], "to": "open_pre1", "default_out": "LR", "prohibit_out": ["crossed_R_over_L"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}, "footwork": "et2_basic_567", "description": "標準 On2 Open Position 基本步 5-6-7；過程中可依下一招需求順勢調整手位與預備姿態（例如維持單手 L-R、改雙手平行、或舉高右手並同步左旋蓄力進入 Outside Turn Prep）。", "allowed_in": ["LR", "LL", "RL", "both", "both_R_high", "crossed_L_over_R"], "allowed_out": ["LR", "RL", "RR", "both", "both_cbl_R_high"], "usage_count": 2, "combos": ["IMG_9259", "IMG_0023"]}, "hand_switch_crossed_R_over_L": {"name": "換手：右上左下交叉手（R-R 上 / L-L 下）", "pattern_type": "hand_switch", "beats": "567", "from": "open_pre5", "require_in": ["LR", "both", "RL"], "to": "open_pre1", "default_out": "crossed_R_over_L", "allow_out": ["crossed_R_over_L"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}, "footwork": "et2_basic_567", "description": "維持基本步 5-6-7，第 5 拍 L 右手以握手式接 F 右手（R-R），第 6 拍 L 左手從下方接住 F 左手（L-L），形成右上左下交叉手；第 7 拍尾微抬 R-R 預備下個八拍。", "allowed_in": ["LR", "both", "RL"], "allowed_out": ["crossed_R_over_L"], "usage_count": 1, "combos": ["IMG_9259"]}, "f_right_turn_crossed_to_hammerlock_FL": {"name": "Follower Right Turn（進左手 Hammerlock）", "pattern_type": "follower_right_turn", "beats": "123", "from": "open_pre1", "require_in": ["crossed_R_over_L"], "to": "hammerlock_FL_pre5", "default_out": "RR_high", "allow_out": ["RR_high"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 360}, "footwork": "et2_f_right_turn_123", "description": "第 1 拍抬高右手 R-R 預告右轉，第 2-3 拍右手過 F 頭頂順時針帶 F 完成 360° 右轉；左手 L-L 全程維持低位不放手，順著 F 轉身自然繞進 F 右腰後方形成 Hammerlock，結束時右手 R-R 留在上方。", "allowed_in": ["crossed_R_over_L"], "allowed_out": ["RR_high"], "usage_count": 1, "combos": ["IMG_9259"]}, "r_haircomb_F_to_hammerlock_FL_R_Lshoulder": {"name": "右手梳 Follower 頭 → 右手搭 F 左肩", "pattern_type": "follower_hair_comb", "beats": "567", "from": "hammerlock_FL_pre5", "require_in": ["RR_high"], "to": "hammerlock_FL_pre1", "default_out": "R_Lshoulder", "allow_out": ["R_Lshoulder"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}, "footwork": "et2_basic_567", "description": "維持左手在 F 右腰後 Hammerlock 不動；第 5-6 拍 L 踏進縮短距離並把右手 R-R 帶過 F 頭頂後方順勢鬆手（梳 F 頭造型），第 7 拍 L 右手順勢落到 F 左肩前側建立近身框（F 右手自由）。", "allowed_in": ["RR_high"], "allowed_out": ["R_Lshoulder"], "usage_count": 1, "combos": ["IMG_9259"]}, "inside_turn_from_hammerlock_FL": {"name": "Inside Turn（左手 Hammerlock 不放手解開）", "pattern_type": "inside_turn", "beats": "123", "from": "hammerlock_FL_pre1", "require_in": ["R_Lshoulder"], "to": "open_pre5", "default_out": "LL", "allow_out": ["LL"], "slot_swap": true, "turn": {"L_deg": -180, "F_deg": -540}, "footwork": "et2_cbl_inside_turn_123", "description": "第 1 拍 L 開軌道，第 2 拍右手從 F 左肩送她沿 Slot 過身並鬆開，同時左手 L-L 在 F 右腰後全程不放手、引導 F 逆時針完成 Inside Turn；第 3 拍轉完換邊，L-L 自然從身後解開回低位單手牽手。", "allowed_in": ["R_Lshoulder"], "allowed_out": ["LL"], "usage_count": 1, "combos": ["IMG_9259"]}, "comb_L_head_to_closed": {"name": "左手梳 L 頭 → 搭 F 背進 Closed", "pattern_type": "leader_hair_comb", "beats": "567", "from": "open_pre5", "require_in": ["LL"], "to": "closed_pre1", "default_out": "standard", "allow_out": ["standard"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}, "footwork": "et2_basic_567", "description": "左手仍握著 F 左手（L-L），第 5-6 拍抬起過 L 自己頭頂後順勢鬆手梳頭，同時 L 右手搭上 F 上背建立框架；第 7 拍尾～下一拍 1 前，L 左手自然落下接回 F 右手、F 左手搭上 L 右肩，完成 Closed Position。", "allowed_in": ["LL"], "allowed_out": ["standard"], "usage_count": 1, "combos": ["IMG_9259"]}, "outside_turn_RL_high": {"name": "右手舉高 Outside Turn（途中放左手）", "pattern_type": "outside_turn", "beats": "123", "from": "open_pre1", "require_in": ["both_cbl_R_high"], "to": "open_pre5", "default_out": "RL", "allow_out": ["RL", "both", "both_R_high"], "slot_swap": true, "turn": {"L_deg": -180, "F_deg": 540}, "footwork": "et2_cbl_outside_turn_123", "description": "由雙手右手舉高＋左旋蓄力 Prep 起手，L 往右側讓出軌道並以右手（L.R-F.L）過頭順時針帶 F 完成 Outside Turn（1.5 圈右轉換邊），途中放掉左手，預設結束留單手右手接左手（L.R-F.L），亦可於尾拍接回雙手。", "allowed_in": ["both_cbl_R_high"], "allowed_out": ["RL", "both", "both_R_high"], "usage_count": 1, "combos": ["IMG_0023"]}, "leader_right_turn_behind_back_RL": {"name": "Leader Right Turn 360°（Behind the Back）", "pattern_type": "leader_right_turn_behind_back", "beats": "567", "from": "open_pre5", "require_in": ["RL"], "to": "open_pre1", "default_out": "RL", "allow_out": ["RL", "both", "both_cbl_R_high"], "slot_swap": false, "turn": {"L_deg": 360, "F_deg": 0}, "footwork": "et2_l_right_turn_567", "description": "起手為單手右手接左手（L.R-F.L），Leader 順時針右轉 360°：轉身背對時在背後短暫由左手接住 F 左手（L.L-F.L），轉回面向 F 時交回右手接左手（預設留 RL，尾拍亦可順勢補接雙手）。", "allowed_in": ["RL"], "allowed_out": ["RL", "both", "both_cbl_R_high"], "usage_count": 1, "combos": ["IMG_0023"]}, "f_right_turn_RL_to_open_both": {"name": "右手 Lead Follower Right Turn（轉完可接左手）", "pattern_type": "follower_right_turn", "beats": "123", "from": "open_pre1", "require_in": ["RL", "both", "both_cbl_R_high"], "to": "open_pre5", "default_out": "both_R_high", "allow_out": ["both_R_high", "both", "RL"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 360}, "footwork": "et2_f_right_turn_123", "description": "Leader 以右手（L.R-F.L）舉高順時針帶 F 原地右轉 360°，轉完同時 L 左手順勢在低位接回 F 右手（預設落點 both_R_high，亦可落回標準雙手或單手 RL）。", "allowed_in": ["RL", "both", "both_cbl_R_high"], "allowed_out": ["RL", "both", "both_R_high"], "usage_count": 1, "combos": ["IMG_0023"]}, "r_haircomb_RL_to_closed": {"name": "右手梳頭 → 順勢接背進 Closed", "pattern_type": "follower_hair_comb", "beats": "567", "from": "open_pre5", "require_in": ["both_R_high", "RL"], "to": "closed_pre1", "default_out": "standard", "allow_out": ["standard"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}, "footwork": "et2_basic_567", "description": "左手維持牽著 F 右手（或尾拍接上），右手將 F 左手（L.R-F.L）帶過 F 頭頂梳頭放開，L 右手順勢搭上 F 後背、F 左手搭上 L 肩背，進入 Closed Position（CBL 準備動作）。", "allowed_in": ["both_R_high", "RL"], "allowed_out": ["standard"], "usage_count": 1, "combos": ["IMG_0023"]}, "l_head_comb_shoulder_slide_to_RR": {"name": "L 靠近左旋梳自己頭 → 右肩滑落換單手 R-R", "pattern_type": "leader_head_comb_hand_slide", "beats": "567", "from": "open_pre5", "require_in": ["LR"], "to": "open_pre1", "default_out": "RR", "allow_out": ["RR"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}, "footwork": "et2_basic_567", "description": "Leader 略微靠近 F 並向左旋轉（CCW）讓右肩貼近 F，同時以左手（L.L-F.R）帶過頭頂梳自己頭後鬆開，讓 F 右手順著 L 靠前的右肩滑落，由 L 右手順勢接住變成單手右手接右手（L.R-F.R 握手式）。", "allowed_in": ["LR"], "allowed_out": ["RR"], "usage_count": 1, "combos": ["IMG_0023"]}, "f_right_turn_RR_to_crossed_L_over_R": {"name": "Follower Right Turn（R-R 帶轉 → 左上右下交叉）", "pattern_type": "follower_right_turn", "beats": "123", "from": "open_pre1", "require_in": ["RR"], "to": "open_pre5", "default_out": "crossed_L_over_R", "allow_out": ["crossed_L_over_R", "both", "both_R_high"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 360}, "footwork": "et2_f_right_turn_123", "description": "Leader 右手（L.R-F.R）帶 F 順時針右轉 360°，轉圈同時左手接上 F 左手（L.L-F.L）並順勢拉過上方，預設形成左上右下交叉手（L-L 上 / R-R 下），亦可放開整理成雙手平行。", "allowed_in": ["RR"], "allowed_out": ["both", "both_R_high", "crossed_L_over_R"], "usage_count": 1, "combos": ["IMG_0023"]}, "sombrero_to_closed": {"name": "Sombrero（雙手牽著互梳頭 → 進 Closed）", "pattern_type": "sombrero", "beats": "567", "from": "open_pre5", "require_in": ["crossed_L_over_R"], "to": "closed_pre1", "default_out": "standard", "allow_out": ["standard"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}, "footwork": "et2_basic_567", "description": "Sombrero：雙手全程維持牽手，L 右手（R-R）過頭梳 F 頭、同時 L 左手（L-L）過頭梳自己頭，結束時順勢收進 Closed Position（L 右手在 F 後背、F 左手在 L 後背，準備接 CBL）。", "allowed_in": ["crossed_L_over_R"], "allowed_out": ["standard"], "usage_count": 1, "combos": ["IMG_0023"]}}, "combos": {"IMG_9259": {"title": "Hammerlock Hair-Comb → Inside Turn → Leader Head-Comb", "source_file": "IMG_9259.MOV", "recorded_at": "2026-03-07T18:08:28+08:00", "style": "salsa_on2_et2", "perspective": "leader", "bpm_approx": 150, "steps": [{"bar": 1, "beats": "123", "t": [0.0, 1.2], "edge": "cbl_closed_to_open", "resolved_in": "standard", "resolved_out": "LR"}, {"bar": 1, "beats": "567", "t": [1.6, 2.7], "edge": "hand_switch_crossed_R_over_L", "resolved_in": "LR", "resolved_out": "crossed_R_over_L"}, {"bar": 2, "beats": "123", "t": [3.1, 4.3], "edge": "f_right_turn_crossed_to_hammerlock_FL", "resolved_in": "crossed_R_over_L", "resolved_out": "RR_high"}, {"bar": 2, "beats": "567", "t": [4.8, 6.0], "edge": "r_haircomb_F_to_hammerlock_FL_R_Lshoulder", "resolved_in": "RR_high", "resolved_out": "R_Lshoulder"}, {"bar": 3, "beats": "123", "t": [6.4, 8.3], "edge": "inside_turn_from_hammerlock_FL", "resolved_in": "R_Lshoulder", "resolved_out": "LL"}, {"bar": 3, "beats": "567", "t": [8.5, 9.9], "edge": "comb_L_head_to_closed", "resolved_in": "LL", "resolved_out": "standard"}, {"bar": 4, "beats": "123", "t": [10.0, 11.0], "edge": "cbl_closed_to_open", "resolved_in": "standard", "resolved_out": "LR"}, {"bar": 4, "beats": "567", "t": [11.1, 12.4], "edge": "basic_567_open", "resolved_in": "LR", "resolved_out": "LR"}]}, "IMG_0023": {"title": "R-L Outside Turn → Behind-the-Back → Shoulder Slide → Sombrero", "source_file": "IMG_0023.MOV", "recorded_at": "2026-05-23T18:12:51+08:00", "style": "salsa_on2_et2", "perspective": "leader", "bpm_approx": 155, "steps": [{"bar": 1, "beats": "567", "t": [0.0, 1.0], "edge": "basic_567_open", "in_variant": "both", "resolved_in": "both", "resolved_out": "both_cbl_R_high"}, {"bar": 2, "beats": "123", "t": [1.1, 2.7], "edge": "outside_turn_RL_high", "resolved_in": "both_cbl_R_high", "resolved_out": "RL"}, {"bar": 2, "beats": "567", "t": [2.9, 4.4], "edge": "leader_right_turn_behind_back_RL", "resolved_in": "RL", "resolved_out": "RL"}, {"bar": 3, "beats": "123", "t": [4.6, 5.9], "edge": "f_right_turn_RL_to_open_both", "resolved_in": "RL", "resolved_out": "both_R_high"}, {"bar": 3, "beats": "567", "t": [6.0, 7.8], "edge": "r_haircomb_RL_to_closed", "resolved_in": "both_R_high", "resolved_out": "standard"}, {"bar": 4, "beats": "123", "t": [7.9, 9.2], "edge": "inside_turn_closed_to_open", "resolved_in": "standard", "resolved_out": "LR"}, {"bar": 4, "beats": "567", "t": [9.3, 10.8], "edge": "l_head_comb_shoulder_slide_to_RR", "resolved_in": "LR", "resolved_out": "RR"}, {"bar": 5, "beats": "123", "t": [10.9, 12.2], "edge": "f_right_turn_RR_to_crossed_L_over_R", "resolved_in": "RR", "resolved_out": "crossed_L_over_R"}, {"bar": 5, "beats": "567", "t": [12.3, 13.8], "edge": "sombrero_to_closed", "resolved_in": "crossed_L_over_R", "resolved_out": "standard"}, {"bar": 6, "beats": "123", "t": [13.9, 14.4], "edge": "cbl_closed_to_open", "partial": true, "resolved_in": "standard", "resolved_out": "LR"}]}}};
+const GRAPH_DATA = {"primitives": {"phases": {"pre_1": {"next_beats": "123", "description": "After completing 5-6-7 (pause on 8), ready for beats 1-2-3; standard On2 weight: Leader on R, Follower on L"}, "pre_5": {"next_beats": "567", "description": "After completing 1-2-3 (pause on 4), ready for beats 5-6-7; standard On2 weight: Leader on L, Follower on R"}}, "rel_enums": {"facing": ["face_to_face", "shadow", "side_by_side", "back_to_back", "open_slot"], "distance": ["close", "medium", "far"], "slot_offset": ["on_slot", "L_off_left", "L_off_right"]}, "foot_weights": ["L", "R", "both"], "anchors": {"hands": ["L.L_hand", "L.R_hand", "F.L_hand", "F.R_hand"], "shoulders": ["L.L_shoulder_front", "L.L_shoulder_back", "L.R_shoulder_front", "L.R_shoulder_back", "F.L_shoulder_front", "F.L_shoulder_back", "F.R_shoulder_front", "F.R_shoulder_back"], "back": ["L.L_upper_back", "L.R_upper_back", "L.C_upper_back", "L.L_lower_back", "L.R_lower_back", "L.C_lower_back", "F.L_upper_back", "F.R_upper_back", "F.C_upper_back", "F.L_lower_back", "F.R_lower_back", "F.C_lower_back"], "waist": ["L.L_waist_front", "L.L_waist_back", "L.R_waist_front", "L.R_waist_back", "F.L_waist_front", "F.L_waist_back", "F.R_waist_front", "F.R_waist_back"], "head_neck": ["L.neck_back", "L.head_above", "F.neck_back", "F.head_above"], "free": ["free_low", "free_mid", "free_high"]}, "between_places": ["between_low", "between_mid", "between_high"], "grips": {"L_under_F": "Leader palm up underneath, Follower fingers lightly resting on top (standard hook)", "L_over_F": "Leader palm resting over Follower's hand", "handshake": "Handshake hold (palms vertical facing each other, common for R-R / L-L)", "palm_to_palm": "Palm-to-palm connection", "L_holds_F_wrist": "Leader holds Follower's wrist", "reverse_thumb": "Reverse grip (thumb down)"}, "crossings": {"none": "Parallel / uncrossed, or single-hand hold", "L_R_over_L_L": "Leader right arm over left arm (Right-over-Left)", "L_L_over_L_R": "Leader left arm over right arm (Left-over-Right)"}, "footwork_presets": {"et2_basic_123": {"beats": "123", "L": ["L_in_place", "R_break_back", "L_recover_fwd"], "F": ["R_in_place", "L_break_fwd", "R_recover_back"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}}, "et2_basic_567": {"beats": "567", "L": ["R_step_fwd", "L_break_fwd", "R_recover_back"], "F": ["L_step_back", "R_break_back", "L_recover_fwd"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}}, "et2_cbl_123": {"beats": "123", "L": ["L_open_slot_ccw90", "R_break_back", "L_pivot_ccw90"], "F": ["R_step_fwd", "L_cross_slot", "R_turn_ccw180"], "slot_swap": true, "turn": {"L_deg": -180, "F_deg": -180}}, "et2_f_right_turn_123": {"beats": "123", "L": ["L_in_place", "R_break_back", "L_recover_fwd"], "F": ["R_fwd_prep", "L_break_fwd_cw180", "R_finish_cw180"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 360}}, "et2_cbl_inside_turn_123": {"beats": "123", "L": ["L_open_slot_ccw90", "R_break_back", "L_pivot_ccw90"], "F": ["R_step_fwd", "L_cross_spin_ccw360", "R_finish_ccw180"], "slot_swap": true, "turn": {"L_deg": -180, "F_deg": -540}}, "et2_cbl_outside_turn_123": {"beats": "123", "L": ["L_open_slot_ccw90", "R_break_back", "L_pivot_ccw90"], "F": ["R_step_fwd", "L_cross_spin_cw180", "R_finish_cw360"], "slot_swap": true, "turn": {"L_deg": -180, "F_deg": 540}}, "et2_l_right_turn_567": {"beats": "567", "L": ["R_fwd_prep", "L_pivot_cw180", "R_finish_cw180"], "F": ["L_step_back", "R_break_back", "L_recover_fwd"], "slot_swap": false, "turn": {"L_deg": 360, "F_deg": 0}}, "et2_l_left_turn_567": {"beats": "567", "L": ["R_fwd_prep", "L_pivot_ccw180", "R_finish_ccw180"], "F": ["L_step_back", "R_break_back", "L_recover_fwd"], "slot_swap": false, "turn": {"L_deg": -360, "F_deg": 0}}}}, "nodes": {"closed_pre1": {"name": "Closed Position (pre_1)", "phase": "pre_1", "rel": {"facing": "face_to_face", "distance": "close", "slot_offset": "on_slot"}, "feet": {"L_weight": "R", "F_weight": "L"}, "hands": {"slots": {"L.L": "F.R_hand", "L.R": "F.L_upper_back", "F.L": "L.R_shoulder_back", "F.R": "L.L_hand"}, "holds": [{"pair": ["L.L", "F.R"], "place": "between_mid", "grip": "L_under_F"}], "crossing": "none"}, "default_variant": "standard", "variants": {"standard": {"label": "Standard Closed Frame (CBL Prep)", "overrides": {}}}}, "open_pre1": {"name": "Open Position (pre_1)", "phase": "pre_1", "rel": {"facing": "face_to_face", "distance": "medium", "slot_offset": "on_slot"}, "feet": {"L_weight": "R", "F_weight": "L"}, "hands": {"slots": {"L.L": "F.R_hand", "L.R": "free_low", "F.L": "free_low", "F.R": "L.L_hand"}, "holds": [{"pair": ["L.L", "F.R"], "place": "between_mid", "grip": "L_under_F"}], "crossing": "none"}, "default_variant": "LR", "variants": {"LR": {"label": "Single Hand L-R (Leader Left to Follower Right)", "overrides": {}}, "RL": {"label": "Single Hand R-L (Leader Right to Follower Left)", "overrides": {"hands": {"slots": {"L.L": "free_low", "L.R": "F.L_hand", "F.L": "L.R_hand", "F.R": "free_low"}, "holds": [{"pair": ["L.R", "F.L"], "place": "between_mid", "grip": "L_under_F"}], "crossing": "none"}}}, "RR": {"label": "Single Hand R-R (Handshake Hold)", "overrides": {"hands": {"slots": {"L.L": "free_low", "L.R": "F.R_hand", "F.L": "free_low", "F.R": "L.R_hand"}, "holds": [{"pair": ["L.R", "F.R"], "place": "between_mid", "grip": "handshake"}], "crossing": "none"}}}, "both": {"label": "Open Both Hands (L.L-F.R + L.R-F.L)", "overrides": {"hands": {"slots": {"L.L": "F.R_hand", "L.R": "F.L_hand", "F.L": "L.R_hand", "F.R": "L.L_hand"}, "holds": [{"pair": ["L.L", "F.R"], "place": "between_mid", "grip": "L_under_F"}, {"pair": ["L.R", "F.L"], "place": "between_mid", "grip": "L_under_F"}], "crossing": "none"}}}, "both_cbl_R_high": {"label": "Both Hands + High Right Outside Turn Prep (CCW -25° Wind-up)", "overrides": {"rel": {"L_yaw_deg": -25, "F_yaw_deg": -25}, "hands": {"slots": {"L.L": "F.R_hand", "L.R": "F.L_hand", "F.L": "L.R_hand", "F.R": "L.L_hand"}, "holds": [{"pair": ["L.L", "F.R"], "place": "between_mid", "grip": "L_under_F"}, {"pair": ["L.R", "F.L"], "place": "between_high", "grip": "L_under_F"}], "crossing": "none"}}}, "crossed_R_over_L": {"label": "Crossed Hands Right-over-Left (R-R Top / L-L Bottom)", "overrides": {"hands": {"slots": {"L.L": "F.L_hand", "L.R": "F.R_hand", "F.L": "L.L_hand", "F.R": "L.R_hand"}, "holds": [{"pair": ["L.R", "F.R"], "place": "between_mid", "grip": "handshake"}, {"pair": ["L.L", "F.L"], "place": "between_low", "grip": "L_under_F"}], "crossing": "L_R_over_L_L"}}}}}, "open_pre5": {"name": "Open Position (pre_5)", "phase": "pre_5", "rel": {"facing": "face_to_face", "distance": "medium", "slot_offset": "on_slot"}, "feet": {"L_weight": "L", "F_weight": "R"}, "hands": {"slots": {"L.L": "F.R_hand", "L.R": "free_low", "F.L": "free_low", "F.R": "L.L_hand"}, "holds": [{"pair": ["L.L", "F.R"], "place": "between_mid", "grip": "L_under_F"}], "crossing": "none"}, "default_variant": "LR", "variants": {"LR": {"label": "Single Hand L-R (Leader Left to Follower Right)", "overrides": {}}, "LL": {"label": "Single Hand L-L (Low Left-to-Left Hold)", "overrides": {"hands": {"slots": {"L.L": "F.L_hand", "L.R": "free_low", "F.L": "L.L_hand", "F.R": "free_low"}, "holds": [{"pair": ["L.L", "F.L"], "place": "between_low", "grip": "L_under_F"}], "crossing": "none"}}}, "RL": {"label": "Single Hand R-L (Leader Right to Follower Left)", "overrides": {"hands": {"slots": {"L.L": "free_low", "L.R": "F.L_hand", "F.L": "L.R_hand", "F.R": "free_low"}, "holds": [{"pair": ["L.R", "F.L"], "place": "between_mid", "grip": "L_under_F"}], "crossing": "none"}}}, "both": {"label": "Open Both Hands (L.L-F.R + L.R-F.L)", "overrides": {"hands": {"slots": {"L.L": "F.R_hand", "L.R": "F.L_hand", "F.L": "L.R_hand", "F.R": "L.L_hand"}, "holds": [{"pair": ["L.L", "F.R"], "place": "between_mid", "grip": "L_under_F"}, {"pair": ["L.R", "F.L"], "place": "between_mid", "grip": "L_under_F"}], "crossing": "none"}}}, "both_R_high": {"label": "Both Hands + High Right (L.R-F.L High / L.L-F.R Low, Hair-Comb Prep)", "overrides": {"hands": {"slots": {"L.L": "F.R_hand", "L.R": "F.L_hand", "F.L": "L.R_hand", "F.R": "L.L_hand"}, "holds": [{"pair": ["L.L", "F.R"], "place": "between_low", "grip": "L_under_F"}, {"pair": ["L.R", "F.L"], "place": "between_high", "grip": "L_under_F"}], "crossing": "none"}}}, "crossed_L_over_R": {"label": "Crossed Hands Left-over-Right (L-L Top / R-R Bottom)", "overrides": {"hands": {"slots": {"L.L": "F.L_hand", "L.R": "F.R_hand", "F.L": "L.L_hand", "F.R": "L.R_hand"}, "holds": [{"pair": ["L.L", "F.L"], "place": "between_mid", "grip": "L_under_F"}, {"pair": ["L.R", "F.R"], "place": "between_low", "grip": "handshake"}], "crossing": "L_L_over_L_R"}}}}}, "hammerlock_FL_pre5": {"name": "Left Hammerlock (pre_5)", "phase": "pre_5", "rel": {"facing": "face_to_face", "distance": "medium", "slot_offset": "on_slot"}, "feet": {"L_weight": "L", "F_weight": "R"}, "hands": {"slots": {"L.L": "F.L_hand", "L.R": "F.R_hand", "F.L": "L.L_hand", "F.R": "L.R_hand"}, "holds": [{"pair": ["L.L", "F.L"], "place": "F.R_waist_back", "grip": "L_under_F"}, {"pair": ["L.R", "F.R"], "place": "between_high", "grip": "handshake"}], "crossing": "none"}, "default_variant": "RR_high", "variants": {"RR_high": {"label": "L-L Hammerlock at F Right Waist + High R-R Hold", "overrides": {}}}}, "hammerlock_FL_pre1": {"name": "Left Hammerlock (pre_1)", "phase": "pre_1", "rel": {"facing": "face_to_face", "distance": "close", "slot_offset": "on_slot"}, "feet": {"L_weight": "R", "F_weight": "L"}, "hands": {"slots": {"L.L": "F.L_hand", "L.R": "F.L_shoulder_front", "F.L": "L.L_hand", "F.R": "free_mid"}, "holds": [{"pair": ["L.L", "F.L"], "place": "F.R_waist_back", "grip": "L_under_F"}], "crossing": "none"}, "default_variant": "R_Lshoulder", "variants": {"R_Lshoulder": {"label": "L-L Hammerlock at F Right Waist + L.R on F Left Shoulder", "overrides": {}}}}}, "edges": {"cbl_closed_to_open": {"name": "Cross Body Lead (Closed → Open)", "pattern_type": "cbl", "beats": "123", "from": "closed_pre1", "require_in": ["standard"], "to": "open_pre5", "default_out": "LR", "prohibit_out": ["LL", "crossed_L_over_R"], "slot_swap": true, "turn": {"L_deg": -180, "F_deg": -180}, "footwork": "et2_cbl_123", "description": "From Closed Position, Leader opens 90° CCW off-slot to the right on beat 1, leads Follower across the slot on beat 2 with the right hand on her back, and returns to the slot completing -180° on beat 3. Ends in Open Position (defaults to single L-R, or catches both hands / R-L).", "allowed_in": ["standard"], "allowed_out": ["LR", "RL", "both", "both_R_high"], "usage_count": 3, "combos": ["IMG_9259", "IMG_0023"]}, "inside_turn_closed_to_open": {"name": "Inside Turn (Closed → Open)", "pattern_type": "inside_turn", "beats": "123", "from": "closed_pre1", "require_in": ["standard"], "to": "open_pre5", "default_out": "LR", "prohibit_out": ["LL", "crossed_L_over_R"], "slot_swap": true, "turn": {"L_deg": -180, "F_deg": -540}, "footwork": "et2_cbl_inside_turn_123", "description": "From Closed Position, Leader opens off-slot to the right, releases the back frame, and raises the left hand (L.L-F.R) to lead Follower through a 1.5-turn CCW Inside Turn across the slot into Open Position.", "allowed_in": ["standard"], "allowed_out": ["LR", "RL", "both", "both_R_high"], "usage_count": 1, "combos": ["IMG_0023"]}, "basic_567_open": {"name": "Open Basic 5-6-7", "pattern_type": "basic", "beats": "567", "from": "open_pre5", "require_in": ["any"], "to": "open_pre1", "default_out": "LR", "prohibit_out": ["crossed_R_over_L"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}, "footwork": "et2_basic_567", "description": "Standard On2 Open Position 5-6-7 basic step. Allows smooth hand transitions or prep wind-ups (such as switching to both hands or raising the right hand with CCW wind-up for an Outside Turn).", "allowed_in": ["LR", "LL", "RL", "both", "both_R_high", "crossed_L_over_R"], "allowed_out": ["LR", "RL", "RR", "both", "both_cbl_R_high"], "usage_count": 2, "combos": ["IMG_9259", "IMG_0023"]}, "hand_switch_crossed_R_over_L": {"name": "Hand Switch: Crossed R-over-L", "pattern_type": "hand_switch", "beats": "567", "from": "open_pre5", "require_in": ["LR", "both", "RL"], "to": "open_pre1", "default_out": "crossed_R_over_L", "allow_out": ["crossed_R_over_L"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}, "footwork": "et2_basic_567", "description": "During the 5-6-7 basic, Leader catches Follower's right hand in a handshake hold (R-R) on beat 5 and connects left-to-left underneath (L-L) on beat 6, forming a Right-over-Left crossed hold.", "allowed_in": ["LR", "both", "RL"], "allowed_out": ["crossed_R_over_L"], "usage_count": 1, "combos": ["IMG_9259"]}, "f_right_turn_crossed_to_hammerlock_FL": {"name": "Follower Right Turn → Left Hammerlock", "pattern_type": "follower_right_turn", "beats": "123", "from": "open_pre1", "require_in": ["crossed_R_over_L"], "to": "hammerlock_FL_pre5", "default_out": "RR_high", "allow_out": ["RR_high"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 360}, "footwork": "et2_f_right_turn_123", "description": "Leader raises R-R on beat 1 and turns Follower 360° clockwise overhead on beats 2-3 while keeping L-L low and connected, wrapping Follower's left arm behind her right waist into a Left Hammerlock with R-R high.", "allowed_in": ["crossed_R_over_L"], "allowed_out": ["RR_high"], "usage_count": 1, "combos": ["IMG_9259"]}, "r_haircomb_F_to_hammerlock_FL_R_Lshoulder": {"name": "Right Hair-Comb (F) → Shoulder Frame", "pattern_type": "follower_hair_comb", "beats": "567", "from": "hammerlock_FL_pre5", "require_in": ["RR_high"], "to": "hammerlock_FL_pre1", "default_out": "R_Lshoulder", "allow_out": ["R_Lshoulder"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}, "footwork": "et2_basic_567", "description": "Keeping the L-L Hammerlock behind Follower's waist, Leader brings R-R over Follower's head on beats 5-6 so her right hand combs over her crown and down her nape, then places his right hand on Follower's left shoulder on beat 7.", "allowed_in": ["RR_high"], "allowed_out": ["R_Lshoulder"], "usage_count": 1, "combos": ["IMG_9259"]}, "inside_turn_from_hammerlock_FL": {"name": "Hammerlock Unwrap Inside Turn", "pattern_type": "inside_turn", "beats": "123", "from": "hammerlock_FL_pre1", "require_in": ["R_Lshoulder"], "to": "open_pre5", "default_out": "LL", "allow_out": ["LL"], "slot_swap": true, "turn": {"L_deg": -180, "F_deg": -540}, "footwork": "et2_cbl_inside_turn_123", "description": "Leader opens off-slot on beat 1, sends Follower across with his right hand from her left shoulder on beat 2, and keeps L-L connected throughout to unwrap the Hammerlock via a CCW Inside Turn into a low L-L hold.", "allowed_in": ["R_Lshoulder"], "allowed_out": ["LL"], "usage_count": 1, "combos": ["IMG_9259"]}, "comb_L_head_to_closed": {"name": "Left Head-Comb (L) → Closed", "pattern_type": "leader_hair_comb", "beats": "567", "from": "open_pre5", "require_in": ["LL"], "to": "closed_pre1", "default_out": "standard", "allow_out": ["standard"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}, "footwork": "et2_basic_567", "description": "From low L-L, Leader lifts L-L over his own head on beats 5-6, releases to comb behind his occiput and nape while placing his right hand on Follower's back, then reconnects L.L-F.R to finish in Closed Position.", "allowed_in": ["LL"], "allowed_out": ["standard"], "usage_count": 1, "combos": ["IMG_9259"]}, "outside_turn_RL_high": {"name": "High-Right Outside Turn", "pattern_type": "outside_turn", "beats": "123", "from": "open_pre1", "require_in": ["both_cbl_R_high"], "to": "open_pre5", "default_out": "RL", "allow_out": ["RL", "both", "both_R_high"], "slot_swap": true, "turn": {"L_deg": -180, "F_deg": 540}, "footwork": "et2_cbl_outside_turn_123", "description": "Starting from the High-Right CCW wind-up prep, Leader opens off-slot to the right, releases the left hand mid-turn, and leads Follower through a 1.5-turn CW Outside Turn overhead with R-L. Finishes in R-L or catches both hands.", "allowed_in": ["both_cbl_R_high"], "allowed_out": ["RL", "both", "both_R_high"], "usage_count": 1, "combos": ["IMG_0023"]}, "leader_right_turn_behind_back_RL": {"name": "Leader Right Turn 360° (Behind the Back)", "pattern_type": "leader_right_turn_behind_back", "beats": "567", "from": "open_pre5", "require_in": ["RL"], "to": "open_pre1", "default_out": "RL", "allow_out": ["RL", "both", "both_cbl_R_high"], "slot_swap": false, "turn": {"L_deg": 360, "F_deg": 0}, "footwork": "et2_l_right_turn_567", "description": "From single R-L hold, Leader pivots 360° clockwise, briefly passing Follower's left hand behind his back to his left hand (L.L-F.L) and returning it to his right hand (L.R-F.L) as he faces Follower again.", "allowed_in": ["RL"], "allowed_out": ["RL", "both", "both_cbl_R_high"], "usage_count": 1, "combos": ["IMG_0023"]}, "f_right_turn_RL_to_open_both": {"name": "Right-Hand Lead Follower Right Turn", "pattern_type": "follower_right_turn", "beats": "123", "from": "open_pre1", "require_in": ["RL", "both", "both_cbl_R_high"], "to": "open_pre5", "default_out": "both_R_high", "allow_out": ["both_R_high", "both", "RL"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 360}, "footwork": "et2_f_right_turn_123", "description": "Leader raises R-L to turn Follower 360° clockwise in place, optionally catching Follower's right hand low with his left hand on the finish (defaulting to Both + High Right hair-comb prep).", "allowed_in": ["RL", "both", "both_cbl_R_high"], "allowed_out": ["RL", "both", "both_R_high"], "usage_count": 1, "combos": ["IMG_0023"]}, "r_haircomb_RL_to_closed": {"name": "Right Hair-Comb (F) → Closed", "pattern_type": "follower_hair_comb", "beats": "567", "from": "open_pre5", "require_in": ["both_R_high", "RL"], "to": "closed_pre1", "default_out": "standard", "allow_out": ["standard"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}, "footwork": "et2_basic_567", "description": "Maintaining or catching L.L-F.R low, Leader brings L.R-F.L over Follower's crown and releases so her left hand combs behind her head and nape, then closes the frame into Closed Position.", "allowed_in": ["both_R_high", "RL"], "allowed_out": ["standard"], "usage_count": 1, "combos": ["IMG_0023"]}, "l_head_comb_shoulder_slide_to_RR": {"name": "Leader Head-Comb → Shoulder Slide to R-R", "pattern_type": "leader_head_comb_hand_slide", "beats": "567", "from": "open_pre5", "require_in": ["LR"], "to": "open_pre1", "default_out": "RR", "allow_out": ["RR"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}, "footwork": "et2_basic_567", "description": "Leader steps slightly closer and rotates CCW so his right shoulder nears Follower, lifts L.L-F.R over his crown to comb behind his head, and lets Follower's right hand slide down his right shoulder into a handshake R-R catch.", "allowed_in": ["LR"], "allowed_out": ["RR"], "usage_count": 1, "combos": ["IMG_0023"]}, "f_right_turn_RR_to_crossed_L_over_R": {"name": "R-R Follower Right Turn → Crossed L-over-R", "pattern_type": "follower_right_turn", "beats": "123", "from": "open_pre1", "require_in": ["RR"], "to": "open_pre5", "default_out": "crossed_L_over_R", "allow_out": ["crossed_L_over_R", "both", "both_R_high"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 360}, "footwork": "et2_f_right_turn_123", "description": "Leader leads a 360° CW Follower Right Turn with R-R handshake hold while catching Follower's left hand on top (L-L), finishing in Crossed Left-over-Right (or opening to both hands).", "allowed_in": ["RR"], "allowed_out": ["both", "both_R_high", "crossed_L_over_R"], "usage_count": 1, "combos": ["IMG_0023"]}, "sombrero_to_closed": {"name": "Sombrero → Closed", "pattern_type": "sombrero", "beats": "567", "from": "open_pre5", "require_in": ["crossed_L_over_R"], "to": "closed_pre1", "default_out": "standard", "allow_out": ["standard"], "slot_swap": false, "turn": {"L_deg": 0, "F_deg": 0}, "footwork": "et2_basic_567", "description": "Keeping both hands connected throughout, Leader sweeps R-R over Follower's head and nape while simultaneously sweeping L-L over his own head and nape, then settles smoothly into Closed Position.", "allowed_in": ["crossed_L_over_R"], "allowed_out": ["standard"], "usage_count": 1, "combos": ["IMG_0023"]}}, "combos": {"IMG_9259": {"title": "Hammerlock Hair-Comb → Inside Turn → Leader Head-Comb", "source_file": "IMG_9259.MOV", "recorded_at": "2026-03-07T18:08:28+08:00", "style": "salsa_on2_et2", "perspective": "leader", "bpm_approx": 150, "steps": [{"bar": 1, "beats": "123", "t": [0.0, 1.2], "edge": "cbl_closed_to_open", "resolved_in": "standard", "resolved_out": "LR"}, {"bar": 1, "beats": "567", "t": [1.6, 2.7], "edge": "hand_switch_crossed_R_over_L", "resolved_in": "LR", "resolved_out": "crossed_R_over_L"}, {"bar": 2, "beats": "123", "t": [3.1, 4.3], "edge": "f_right_turn_crossed_to_hammerlock_FL", "resolved_in": "crossed_R_over_L", "resolved_out": "RR_high"}, {"bar": 2, "beats": "567", "t": [4.8, 6.0], "edge": "r_haircomb_F_to_hammerlock_FL_R_Lshoulder", "resolved_in": "RR_high", "resolved_out": "R_Lshoulder"}, {"bar": 3, "beats": "123", "t": [6.4, 8.3], "edge": "inside_turn_from_hammerlock_FL", "resolved_in": "R_Lshoulder", "resolved_out": "LL"}, {"bar": 3, "beats": "567", "t": [8.5, 9.9], "edge": "comb_L_head_to_closed", "resolved_in": "LL", "resolved_out": "standard"}, {"bar": 4, "beats": "123", "t": [10.0, 11.0], "edge": "cbl_closed_to_open", "resolved_in": "standard", "resolved_out": "LR"}, {"bar": 4, "beats": "567", "t": [11.1, 12.4], "edge": "basic_567_open", "resolved_in": "LR", "resolved_out": "LR"}]}, "IMG_0023": {"title": "R-L Outside Turn → Behind-the-Back → Shoulder Slide → Sombrero", "source_file": "IMG_0023.MOV", "recorded_at": "2026-05-23T18:12:51+08:00", "style": "salsa_on2_et2", "perspective": "leader", "bpm_approx": 155, "steps": [{"bar": 1, "beats": "567", "t": [0.0, 1.0], "edge": "basic_567_open", "in_variant": "both", "resolved_in": "both", "resolved_out": "both_cbl_R_high"}, {"bar": 2, "beats": "123", "t": [1.1, 2.7], "edge": "outside_turn_RL_high", "resolved_in": "both_cbl_R_high", "resolved_out": "RL"}, {"bar": 2, "beats": "567", "t": [2.9, 4.4], "edge": "leader_right_turn_behind_back_RL", "resolved_in": "RL", "resolved_out": "RL"}, {"bar": 3, "beats": "123", "t": [4.6, 5.9], "edge": "f_right_turn_RL_to_open_both", "resolved_in": "RL", "resolved_out": "both_R_high"}, {"bar": 3, "beats": "567", "t": [6.0, 7.8], "edge": "r_haircomb_RL_to_closed", "resolved_in": "both_R_high", "resolved_out": "standard"}, {"bar": 4, "beats": "123", "t": [7.9, 9.2], "edge": "inside_turn_closed_to_open", "resolved_in": "standard", "resolved_out": "LR"}, {"bar": 4, "beats": "567", "t": [9.3, 10.8], "edge": "l_head_comb_shoulder_slide_to_RR", "resolved_in": "LR", "resolved_out": "RR"}, {"bar": 5, "beats": "123", "t": [10.9, 12.2], "edge": "f_right_turn_RR_to_crossed_L_over_R", "resolved_in": "RR", "resolved_out": "crossed_L_over_R"}, {"bar": 5, "beats": "567", "t": [12.3, 13.8], "edge": "sombrero_to_closed", "resolved_in": "crossed_L_over_R", "resolved_out": "standard"}, {"bar": 6, "beats": "123", "t": [13.9, 14.4], "edge": "cbl_closed_to_open", "partial": true, "resolved_in": "standard", "resolved_out": "LR"}]}}};
 
 // ============================================================
-// 1. STATE & FAMILIARITY STORAGE
+// 1. STATE & ENGLISH LABELS
 // ============================================================
-const FAM_KEY = 'salsa_graph_familiarity_v1';
-const FAM_LEVELS = ['unfamiliar', 'normal', 'familiar'];
-const FAM_META = {
-  unfamiliar: { label: '生疏', cls: 'border-amber-500/60 text-amber-500 bg-amber-500/10' },
-  normal:     { label: '普通', cls: 'border-[var(--border)] text-[var(--muted-foreground)] bg-[var(--background)]' },
-  familiar:   { label: '熟練', cls: 'border-emerald-500/60 text-emerald-500 bg-emerald-500/10' },
+const ANCHOR_EN = {
+  'L.L_hand': 'L Left Hand', 'L.R_hand': 'L Right Hand', 'F.L_hand': 'F Left Hand', 'F.R_hand': 'F Right Hand',
+  'L.L_shoulder_front': 'L Left Shoulder (Front)', 'L.L_shoulder_back': 'L Left Shoulder (Back)',
+  'L.R_shoulder_front': 'L Right Shoulder (Front)', 'L.R_shoulder_back': 'L Right Shoulder (Back)',
+  'F.L_shoulder_front': 'F Left Shoulder (Front)', 'F.L_shoulder_back': 'F Left Shoulder (Back)',
+  'F.R_shoulder_front': 'F Right Shoulder (Front)', 'F.R_shoulder_back': 'F Right Shoulder (Back)',
+  'L.L_upper_back': 'L Upper Back (Left)', 'L.R_upper_back': 'L Upper Back (Right)', 'L.C_upper_back': 'L Upper Back (Center)',
+  'F.L_upper_back': 'F Upper Back (Left)', 'F.R_upper_back': 'F Upper Back (Right)', 'F.C_upper_back': 'F Upper Back (Center)',
+  'F.L_lower_back': 'F Lower Back (Left)', 'F.R_lower_back': 'F Lower Back (Right)', 'F.C_lower_back': 'F Lower Back (Center)',
+  'F.L_waist_front': 'F Left Waist (Front)', 'F.L_waist_back': 'F Left Waist (Back)',
+  'F.R_waist_front': 'F Right Waist (Front)', 'F.R_waist_back': 'F Right Waist (Hammerlock)',
+  'L.L_waist_front': 'L Left Waist (Front)', 'L.L_waist_back': 'L Left Waist (Back)',
+  'L.R_waist_front': 'L Right Waist (Front)', 'L.R_waist_back': 'L Right Waist (Back)',
+  'L.neck_back': 'L Back of Neck', 'L.head_above': 'Above L Head',
+  'F.neck_back': 'F Back of Neck', 'F.head_above': 'Above F Head',
+  'free_low': 'Free (Low)', 'free_mid': 'Free (Chest)', 'free_high': 'Free (High)',
+  'between_low': 'Between (Low)', 'between_mid': 'Between (Mid)', 'between_high': 'Between (High)',
 };
-
-const ANCHOR_ZH = {
-  'L.L_hand': 'L 左手', 'L.R_hand': 'L 右手', 'F.L_hand': 'F 左手', 'F.R_hand': 'F 右手',
-  'L.L_shoulder_front': 'L 左肩前', 'L.L_shoulder_back': 'L 左肩後',
-  'L.R_shoulder_front': 'L 右肩前', 'L.R_shoulder_back': 'L 右肩後',
-  'F.L_shoulder_front': 'F 左肩前', 'F.L_shoulder_back': 'F 左肩後',
-  'F.R_shoulder_front': 'F 右肩前', 'F.R_shoulder_back': 'F 右肩後',
-  'L.L_upper_back': 'L 左上背', 'L.R_upper_back': 'L 右上背', 'L.C_upper_back': 'L 中上背',
-  'F.L_upper_back': 'F 左上背', 'F.R_upper_back': 'F 右上背', 'F.C_upper_back': 'F 中上背',
-  'F.L_lower_back': 'F 左下背', 'F.R_lower_back': 'F 右下背', 'F.C_lower_back': 'F 中下背',
-  'F.L_waist_front': 'F 左腰前', 'F.L_waist_back': 'F 左腰後',
-  'F.R_waist_front': 'F 右腰前', 'F.R_waist_back': 'F 右腰後（Hammerlock）',
-  'L.L_waist_front': 'L 左腰前', 'L.L_waist_back': 'L 左腰後',
-  'L.R_waist_front': 'L 右腰前', 'L.R_waist_back': 'L 右腰後',
-  'L.neck_back': 'L 後頸', 'L.head_above': 'L 頭頂上方',
-  'F.neck_back': 'F 後頸', 'F.head_above': 'F 頭頂上方',
-  'free_low': '自由（低位）', 'free_mid': '自由（胸高）', 'free_high': '自由（高位）',
-  'between_low': '兩人中間（低）', 'between_mid': '兩人中間（中）', 'between_high': '兩人中間（高）',
+const GRIP_EN = {
+  L_under_F: 'Standard Hook (L under F)',
+  L_over_F: 'L over F',
+  handshake: 'Handshake',
+  palm_to_palm: 'Palm-to-Palm',
+  L_holds_F_wrist: 'Wrist Hold',
+  reverse_thumb: 'Reverse Thumb',
 };
-const GRIP_ZH = {
-  L_under_F: 'L 在下 / F 在上（標準握）',
-  L_over_F: 'L 壓在 F 上方',
-  handshake: '握手式',
-  palm_to_palm: '掌心對推',
-  L_holds_F_wrist: 'L 握 F 手腕',
-  reverse_thumb: '反手握',
+const CROSS_EN = {
+  none: 'Uncrossed',
+  L_R_over_L_L: 'Crossed (R over L)',
+  L_L_over_L_R: 'Crossed (L over R)',
 };
-const CROSS_ZH = {
-  none: '無交叉',
-  L_R_over_L_L: '右上左下交叉（L 右臂在上）',
-  L_L_over_L_R: '左上右下交叉（L 左臂在上）',
-};
-
-function loadFamiliarity() {
-  try { return JSON.parse(localStorage.getItem(FAM_KEY) || '{}'); } catch { return {}; }
-}
-function saveFamiliarity(map) {
-  try { localStorage.setItem(FAM_KEY, JSON.stringify(map)); } catch {}
-}
+const LEAN_EN = { none: 'Neutral', left: 'Lean Left', right: 'Lean Right', forward: 'Lean Forward', back: 'Lean Back' };
 
 const state = {
   selectedType: 'node',     // 'node' | 'edge' | 'corridor'
@@ -237,15 +213,12 @@ const state = {
   activeComboId: '',
   comboStepIdx: -1,
   comboPlaying: false,
-  coldMode: false,
   patternFilter: '',
-  familiarity: loadFamiliarity(),
   // 3D playback
   mode3d: 'node',           // 'node' | 'edge' | 'combo'
   edge3dId: null,
   previewEdgeId: null,      // Stage 1 chosen next-move while on a Node
   previewOutVar: null,      // Stage 2 chosen end-pose while on a Node (preview plays only when both set)
-  pendingGoTransition: null,// { edgeId, fromVar, toNode, toVar, slotSwap } during one-shot Go playback
   u3d: 0,                   // 0..1 progress inside current edge
   playing3d: false,
   speed3d: 0.75,
@@ -258,8 +231,6 @@ const state = {
   corridorAnchors: {},      // ckey -> { x, y } in SVG graph coords
   edgeAnchors: {},          // eid  -> { x, y } in SVG graph coords
 };
-
-const LEAN_ZH = { none: '中立', left: '微左側傾', right: '微右側傾', forward: '微前傾', back: '微後傾' };
 
 function normPairKey(pair) {
   return [...pair].sort().join('|');
@@ -348,23 +319,6 @@ function leanToMeters(lean) {
   if (lean === 'left') return -0.10;
   if (lean === 'right') return 0.10;
   return 0;
-}
-
-function getFam(edgeId) {
-  return state.familiarity[edgeId] || 'normal';
-}
-function isColdEdge(edgeId) {
-  const e = GRAPH_DATA.edges[edgeId];
-  const fam = getFam(edgeId);
-  if (fam === 'unfamiliar') return true;
-  if (fam === 'familiar') return false;
-  return (e.usage_count || 0) <= 1;
-}
-function coldScore(edgeId) {
-  const e = GRAPH_DATA.edges[edgeId];
-  const fam = getFam(edgeId);
-  const famBonus = fam === 'unfamiliar' ? 100 : (fam === 'normal' ? 20 : 0);
-  return famBonus + (10 / ((e.usage_count || 0) + 1));
 }
 
 // ============================================================
@@ -593,53 +547,53 @@ function computeFeetForStep(basis, role, beats, u, isCBL) {
 // ============================================================
 function getEdgeSynthesisSummary(edge) {
   const rules = [];
-  const { inVar, outVar, chainedToNext } = getCurrentEdgeVariants(edge);
+  const { inVar, outVar } = getCurrentEdgeVariants(edge);
   const fromLbl = `${edge.from}[${inVar || 'default'}]`;
   const toLbl = `${edge.to}[${outVar || edge.default_out}]`;
-  rules.push(`當前模擬邊界：${fromLbl} → ${toLbl}${chainedToNext ? `（自動對齊下一步：${chainedToNext.nextEdgeName}）` : ''}`);
+  rules.push(`Active boundary: ${fromLbl} → ${toLbl}`);
   rules.push(edge.slot_swap
-    ? `換邊軌跡 (slot_swap=true · L 錨定原點)：第 1 拍 L 由 (0,0) 往右側跨出讓道並轉 -90°；第 2 拍 L 穩住側身讓 F 沿 Slot 穿過中心；第 3 拍 F 抵達對側，L 跨回 (0,0) 轉滿 ${edge.turn.L_deg}°`
-    : `原地軌跡 (slot_swap=false · L 錨定原點)：L 守住 Slot 中心 (0,0) 搭配自然重心前後 Rock，F 於對側完成距離與旋轉轉換`);
+    ? `Slot swap (Leader anchored at origin): Beat 1 opens off-slot right -90°; Beat 2 holds off-slot while Follower crosses; Beat 3 returns to (0,0) completing ${edge.turn.L_deg}°`
+    : `In-place trajectory (Leader anchored at origin): Leader stays centered at (0,0) with natural rock step while Follower completes turns and distance adjustments`);
   if (edge.turn.F_deg !== 0 || edge.turn.L_deg !== 0) {
-    rules.push(`旋轉積分：L=${edge.turn.L_deg}°，F=${edge.turn.F_deg}°（隨 1-2-3 / 5-6-7 踩點平滑完成）`);
+    rules.push(`Rotation: Leader=${edge.turn.L_deg}°, Follower=${edge.turn.F_deg}° (blended across 1-2-3 / 5-6-7)`);
   }
   const pt = edge.pattern_type;
   if (pt === 'follower_right_turn') {
     if (edge.to === 'hammerlock_FL_pre5') {
-      rules.push('語意弧線 [follower_right_turn → Hammerlock]：R-R 舉過 F 頭頂順時針畫圈，L-L 保持低位繞進 F 右腰後 Hammerlock');
+      rules.push('Arc [Follower Right Turn → Hammerlock]: R-R lifts overhead CW while L-L stays low and wraps behind Follower right waist');
     } else if (inVar === 'RR') {
-      rules.push(`語意弧線 [follower_right_turn · R-R Lead]：右手 R-R 過頭順時針帶轉 360°，尾拍依輸出變體 [${outVar}] 接左手（交叉或開雙手）`);
+      rules.push(`Arc [Follower Right Turn · R-R Lead]: R-R leads 360° CW overhead, finishing into [${outVar}]`);
     } else {
-      rules.push(`語意弧線 [follower_right_turn · R-L Lead]：右手 L.R-F.L 過頭順時針帶轉 360°，尾拍依輸出變體 [${outVar}] 決定是否補接左手`);
+      rules.push(`Arc [Follower Right Turn · R-L Lead]: L.R-F.L leads 360° CW overhead, catching left hand as required for [${outVar}]`);
     }
   } else if (pt === 'outside_turn') {
-    rules.push(`語意弧線 [outside_turn]：由 both_cbl_R_high（L/F 同步左旋 -25° 蓄力）起手，右手 L.R-F.L 過頭帶 F 順時針 1.5 圈換邊，尾拍收至 [${outVar}]`);
+    rules.push(`Arc [Outside Turn]: Starts from CCW -25° wind-up, releases left hand mid-turn while R-L leads 1.5-turn CW across slot into [${outVar}]`);
   } else if (pt === 'leader_right_turn_behind_back') {
-    rules.push(`語意弧線 [leader_right_turn_behind_back]：L 順時針 360° 右轉，轉至背對時在背後短暫以 L.L-F.L 換手接力，轉正後交回 L.R-F.L 並依輸出變體 [${outVar}] 收尾`);
+    rules.push(`Arc [Leader Right Turn Behind the Back]: Leader turns 360° CW, passing F.L behind the back via L.L-F.L and returning to L.R-F.L into [${outVar}]`);
   } else if (pt === 'follower_hair_comb') {
     if (edge.from === 'open_pre5') {
-      rules.push('語意弧線 [follower_hair_comb → Closed]：左手 L.L-F.R 維持或補接，右手 L.R-F.L 過 F 頭頂梳頭鬆開後，L.R 搭 F 上背、F.L 搭 L 肩進 Closed');
+      rules.push('Arc [Follower Hair-Comb → Closed]: L.L-F.R connects low while L.R-F.L sweeps over crown and behind occiput/nape before closing frame');
     } else {
-      rules.push('語意弧線 [follower_hair_comb]：R-R 上舉過 F 頭頂後放手（F.R 梳後頸），L.R 落至 F 左肩');
+      rules.push('Arc [Follower Hair-Comb]: R-R lifts over crown so F.R combs behind occiput and nape while L.R settles on F left shoulder');
     }
   } else if (pt === 'inside_turn') {
     if (edge.from === 'closed_pre1') {
-      rules.push(`語意弧線 [inside_turn · Closed]：第 1 拍 L 往右開軌道並放開右手框架，左手 L.L-F.R 舉高引導 F 逆時針完成 1.5 圈換邊，尾拍收至 [${outVar}]`);
+      rules.push(`Arc [Inside Turn · Closed]: Leader opens right off-slot and releases back frame; L.L-F.R leads 1.5-turn CCW across slot into [${outVar}]`);
     } else {
-      rules.push('語意弧線 [inside_turn]：L-L 全程保持連接不斷手，隨 F 逆時針旋轉由腰後解開回低位');
+      rules.push('Arc [Inside Turn · Hammerlock Unwrap]: L-L stays connected throughout to unwrap from waist back to low hold');
     }
   } else if (pt === 'leader_hair_comb') {
-    rules.push('語意弧線 [leader_hair_comb]：L-L 於 5-6 拍抬起繞過 L 自己頭頂、7 拍鬆手梳頭並搭 F 背，尾拍順勢接回 Closed');
+    rules.push('Arc [Leader Hair-Comb]: L-L lifts over L crown, releases to comb behind occiput/nape while L.R takes F back into Closed Position');
   } else if (pt === 'leader_head_comb_hand_slide') {
-    rules.push('語意弧線 [leader_head_comb_hand_slide]：L 略微靠近 F 並向左旋轉（CCW -36°）讓右肩貼近 F，以左手 L.L-F.R 梳頭後鬆開，F 右手順著 L 靠前的右肩滑落並由 L 右手接成握手式 R-R');
+    rules.push('Arc [Leader Head-Comb → Shoulder Slide]: Leader approaches and rotates CCW -36°, combs L.L behind head while F.R slides down L right shoulder into R-R handshake');
   } else if (pt === 'sombrero') {
-    rules.push('語意弧線 [sombrero]：雙手全程維持牽手，R-R 過 F 頭頂同時 L-L 過 L 自己頭頂互梳頭，尾拍順勢收進 Closed Position');
+    rules.push('Arc [Sombrero]: Both hands stay connected, sweeping R-R behind F head/nape and L-L behind L head/nape simultaneously into Closed Position');
   } else if (pt === 'hand_switch') {
-    rules.push('語意弧線 [hand_switch]：第 5 拍 L.R 接 F.R（握手），第 6 拍 L.L 從下方接 F.L 成右上左下交叉');
+    rules.push('Arc [Hand Switch]: Beat 5 catches R-R handshake, Beat 6 connects L-L underneath into Right-over-Left crossed hold');
   } else if (pt === 'cbl') {
-    rules.push(`語意弧線 [cbl]：右手送 F 上背過身後放開，尾拍依輸出變體 [${outVar}] 自然切換收手（預設單手 L-R，亦可補接雙手或 RL）`);
+    rules.push(`Arc [Cross Body Lead]: Right hand sends Follower across the slot and releases into [${outVar}]`);
   } else {
-    rules.push(`語意弧線 [basic]：On2 基本步 5-6-7，四手與身體蓄力由 [${inVar}] 平滑轉換至 [${outVar}]`);
+    rules.push(`Arc [Basic]: Standard On2 5-6-7 transitioning hands and prep smoothly from [${inVar}] to [${outVar}]`);
   }
   return rules;
 }
@@ -1171,10 +1125,10 @@ function project3D(p, w, h) {
   const rel = V.sub(p, eye);
   const z = V.dot(rel, fwd);
   if (z < 0.1) return null;
-  const f = Math.min(w, h) * 1.15;
-  let cxRatio = 0.50;
+  const f = Math.min(w, h) * 1.16;
+  let cxRatio = 0.52;
   if (state.mode3d === 'node') {
-    cxRatio = state.previewEdgeId ? 0.72 : 0.62;
+    cxRatio = state.previewEdgeId ? 0.66 : 0.59;
   }
   return {
     x: w * cxRatio + (V.dot(rel, right) / z) * f,
@@ -1464,7 +1418,7 @@ function updateBeatOverlay(sc) {
       _lastBeatKey = bKey;
       const isPre1 = node?.phase === 'pre_1';
       const dotCol = isPre1 ? 'var(--warning)' : 'var(--primary)';
-      wrap.innerHTML = `<span title="${node?.name || nid}" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[var(--card)]/95 border border-[var(--border)] text-xs font-bold text-[var(--foreground)] max-w-[200px] truncate"><span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol}"></span><span class="truncate">${node ? node.name : nid}</span></span>`;
+      wrap.innerHTML = `<span title="${node?.name || nid}" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[var(--card)]/95 border border-[var(--border)] text-xs font-bold text-[var(--foreground)] max-w-[210px] truncate"><span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol}"></span><span class="truncate">${node ? node.name : nid}</span></span>`;
     }
 
     const vKey = `node|${nid}|${activeVid}|${state.activeVariantId || ''}`;
@@ -1488,7 +1442,6 @@ function updateBeatOverlay(sc) {
           const vk = btn.dataset.stageNodeVar;
           state.previewEdgeId = null;
           state.previewOutVar = null;
-          state.pendingGoTransition = null;
           state.playing3d = false;
           state.u3d = 0;
           document.getElementById('scrub-3d').value = '0';
@@ -1508,9 +1461,7 @@ function updateBeatOverlay(sc) {
 
     if (sc.isNodePreview && sc.previewEdgeId && GRAPH_DATA.edges[sc.previewEdgeId]) {
       const pEdge = GRAPH_DATA.edges[sc.previewEdgeId];
-      cap.textContent = state.pendingGoTransition
-        ? `執行：${pEdge.name.split('（')[0]} → ${state.previewOutVar}`
-        : `預覽：${pEdge.name.split('（')[0]} → ${state.previewOutVar}`;
+      cap.textContent = `Preview: ${pEdge.name} → ${state.previewOutVar}`;
       cap.classList.remove('hidden');
     } else {
       cap.textContent = '';
@@ -1534,9 +1485,8 @@ function updateBeatOverlay(sc) {
     _lastBeatKey = bKey;
     const is123 = beats === '123';
     const dotCol = is123 ? 'var(--warning)' : 'var(--primary)';
-    const shortMove = edge ? edge.name.split('（')[0].trim() : '';
     const moveBadge = edge
-      ? `<span title="${edge.name}" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[var(--card)]/95 border border-[var(--border)] text-xs font-bold text-[var(--foreground)] max-w-[205px] truncate"><span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol}"></span><span class="truncate">${shortMove}</span></span>`
+      ? `<span title="${edge.name}" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[var(--card)]/95 border border-[var(--border)] text-xs font-bold text-[var(--foreground)] max-w-[240px] truncate"><span class="w-2 h-2 rounded-full shrink-0" style="background:${dotCol}"></span><span class="truncate">${edge.name}</span></span>`
       : '';
     const beatSpans = labels.map((lb, idx) => {
       const on = idx === activeIdx;
@@ -1556,9 +1506,9 @@ function updateBeatOverlay(sc) {
     _lastStageVarKey = vKey;
     if (isCombo) {
       varWrap.className = 'pointer-events-auto inline-flex flex-wrap items-center gap-1';
-      varWrap.innerHTML = `<span class="px-1.5 py-0.5 rounded bg-[var(--card)]/90 border border-[var(--border)] text-[var(--primary)] font-mono text-[11px] font-semibold">🔗 ${sc.inVar || '?'} → ${sc.outVar || '?'}</span>`;
+      varWrap.innerHTML = `<span class="px-1.5 py-0.5 rounded bg-[var(--card)]/90 border border-[var(--border)] text-[var(--primary)] font-mono text-[11px] font-semibold">${sc.inVar || '?'} → ${sc.outVar || '?'}</span>`;
     } else {
-      // Move mode: TWO STACKED ROWS for Start (row 1) and End (row 2) variants!
+      // Move mode: TWO STACKED ROWS for Start (row 1) and End (row 2) variants
       varWrap.className = 'pointer-events-auto flex flex-col items-start gap-1 w-full';
       const allowedIn = getEdgeAllowedIn(edge);
       const allowedOut = getEdgeAllowedOut(edge);
@@ -1570,7 +1520,7 @@ function updateBeatOverlay(sc) {
         const cls = on
           ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold shadow-xs'
           : 'bg-[var(--card)]/95 text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)] hover:text-[var(--primary)] cursor-pointer';
-        return `<button data-stage-in-var="${v}" title="起點：${fromVars[v]?.label || v}" class="px-1.5 py-0.5 rounded border font-mono text-[11px] leading-tight transition ${cls}">${v}</button>`;
+        return `<button data-stage-in-var="${v}" title="Start: ${fromVars[v]?.label || v}" class="px-1.5 py-0.5 rounded border font-mono text-[11px] leading-tight transition ${cls}">${v}</button>`;
       }).join('');
 
       const outBtns = allowedOut.map(v => {
@@ -1579,16 +1529,16 @@ function updateBeatOverlay(sc) {
         const cls = on
           ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold shadow-xs'
           : 'bg-[var(--card)]/95 text-[var(--foreground)] border-[var(--border)] hover:border-amber-500 hover:text-amber-500 cursor-pointer';
-        return `<button data-stage-out-var="${v}" title="終點：${toVars[v]?.label || v}" class="px-1.5 py-0.5 rounded border font-mono text-[11px] leading-tight transition ${cls}">${v}${isDef ? '★' : ''}</button>`;
+        return `<button data-stage-out-var="${v}" title="End: ${toVars[v]?.label || v}" class="px-1.5 py-0.5 rounded border font-mono text-[11px] leading-tight transition ${cls}">${v}${isDef ? '★' : ''}</button>`;
       }).join('');
 
       varWrap.innerHTML = `
         <div class="inline-flex flex-wrap items-center gap-1">
-          <span class="px-1.5 py-0.5 rounded bg-[var(--card)]/90 border border-[var(--border)] text-[10px] font-semibold text-[var(--primary)] shrink-0">起</span>
+          <span class="px-1.5 py-0.5 rounded bg-[var(--card)]/90 border border-[var(--border)] text-[10px] font-semibold text-[var(--primary)] shrink-0">Start</span>
           ${inBtns}
         </div>
         <div class="inline-flex flex-wrap items-center gap-1">
-          <span class="px-1.5 py-0.5 rounded bg-[var(--card)]/90 border border-[var(--border)] text-[10px] font-semibold text-amber-500 shrink-0">終</span>
+          <span class="px-1.5 py-0.5 rounded bg-[var(--card)]/90 border border-[var(--border)] text-[10px] font-semibold text-amber-500 shrink-0">End</span>
           ${outBtns}
         </div>`;
 
@@ -1622,12 +1572,12 @@ function updateBeatOverlay(sc) {
 function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
   const panel = _stageCmdPanel;
 
-  // 1. Combo playback mode: collapse into single sleek "Select this move" action button
+  // 1. Combo playback mode: single "Select this move" action button
   if (state.mode3d === 'combo' && state.edge3dId) {
     const key = `combo|${state.edge3dId}|${state.comboStepIdx}`;
     if (key === _lastCmdPanelKey) return;
     _lastCmdPanelKey = key;
-    panel.className = 'pointer-events-auto absolute left-5 z-10 flex flex-col';
+    panel.className = 'pointer-events-auto absolute left-4 z-10 flex flex-col';
     panel.style.borderLeft = '';
     panel.innerHTML = `
       <button id="btn-select-combo-move" class="px-2.5 py-1.5 rounded-lg bg-[var(--card)]/92 backdrop-blur-md border border-[var(--primary)] text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] shadow-md text-xs font-semibold transition cursor-pointer flex items-center gap-1.5">
@@ -1649,30 +1599,46 @@ function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
     return;
   }
 
-  // 2. Move mode (selected directly on Graph): NO command panel — dancers loop cleanly at center!
-  if (state.mode3d !== 'node') {
-    const key = 'hidden';
+  // 2. Edge (Move) mode: two quick navigation buttons on the left ("Go to start pose" & "Go to end pose")
+  if (state.mode3d === 'edge' && state.edge3dId) {
+    const edge = GRAPH_DATA.edges[state.edge3dId];
+    if (!edge) return;
+    const { inVar, outVar } = getCurrentEdgeVariants(edge);
+    const key = `edge-nav|${state.edge3dId}|${inVar || ''}|${outVar || ''}`;
     if (key === _lastCmdPanelKey) return;
     _lastCmdPanelKey = key;
-    panel.className = 'hidden';
+    panel.className = 'pointer-events-auto absolute left-4 z-10 flex flex-col gap-1.5';
     panel.style.borderLeft = '';
-    panel.innerHTML = '';
+    panel.innerHTML = `
+      <button id="btn-go-start-pose" title="${edge.from}[${inVar}]" class="px-3 py-1.5 rounded-lg bg-[var(--card)]/92 backdrop-blur-md border border-[var(--primary)] text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] shadow-sm text-xs font-semibold transition cursor-pointer text-left">
+        ← Go to start pose
+      </button>
+      <button id="btn-go-end-pose" title="${edge.to}[${outVar}]" class="px-3 py-1.5 rounded-lg bg-[var(--card)]/92 backdrop-blur-md border border-amber-500 text-amber-500 hover:bg-amber-500 hover:text-slate-950 shadow-sm text-xs font-semibold transition cursor-pointer text-left">
+        Go to end pose →
+      </button>`;
+    panel.querySelector('#btn-go-start-pose').addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      selectNode(edge.from, inVar, { preserveSlotFlip: true });
+    });
+    panel.querySelector('#btn-go-end-pose').addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (edge.slot_swap) state.slotFlipped = !state.slotFlipped;
+      selectNode(edge.to, outVar, { preserveSlotFlip: true });
+    });
     return;
   }
 
-  // 3. Node mode: Two-Stage Floating RPG Command Menu (Stage 1: Pick next move -> Stage 2: End pose + Go)
+  // 3. Node mode: Two-Stage Floating RPG Command Menu (Stage 1: Pick next move -> Stage 2: Pick end pose + Go)
   const nid = nodeId || (state.selectedType === 'node' ? state.selectedId : Object.keys(GRAPH_DATA.nodes)[0]);
   const node = GRAPH_DATA.nodes[nid];
   if (!node) return;
   const activeVid = activeNodeVid || resolveNodeWithVariant(nid, state.activeVariantId).resolvedVariantId;
   const compatEdges = Object.entries(GRAPH_DATA.edges)
-    .filter(([, e]) => e.from === nid && getEdgeAllowedIn(e).includes(activeVid))
-    .sort((a, b) => coldScore(b[0]) - coldScore(a[0]));
+    .filter(([, e]) => e.from === nid && getEdgeAllowedIn(e).includes(activeVid));
 
   if (state.previewEdgeId && !compatEdges.some(([eid]) => eid === state.previewEdgeId)) {
     state.previewEdgeId = null;
     state.previewOutVar = null;
-    state.pendingGoTransition = null;
   }
 
   const pickedEdge = state.previewEdgeId ? GRAPH_DATA.edges[state.previewEdgeId] : null;
@@ -1681,8 +1647,7 @@ function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
     state.previewOutVar = null;
   }
 
-  const isRunningGo = Boolean(state.pendingGoTransition);
-  const key = `node2|${nid}|${activeVid}|${state.previewEdgeId || ''}|${state.previewOutVar || ''}|${isRunningGo ? '1' : '0'}|${compatEdges.map(([id]) => id).join(',')}`;
+  const key = `node2|${nid}|${activeVid}|${state.previewEdgeId || ''}|${state.previewOutVar || ''}|${compatEdges.map(([id]) => id).join(',')}`;
   if (key === _lastCmdPanelKey) return;
   _lastCmdPanelKey = key;
 
@@ -1699,7 +1664,7 @@ function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
 
   // Stage 1: Pick next move
   const stage1HTML = `
-    <div class="w-[172px] h-full flex flex-col rounded-xl bg-[var(--card)]/88 backdrop-blur-md border border-[var(--border)] shadow-lg overflow-hidden" style="border-left: 3px solid ${accentColor}">
+    <div class="w-[186px] h-full flex flex-col rounded-xl bg-[var(--card)]/90 backdrop-blur-md border border-[var(--border)] shadow-lg overflow-hidden" style="border-left: 3px solid ${accentColor}">
       <div class="px-2.5 py-1.5 border-b border-[var(--border)] flex items-center justify-between gap-1 shrink-0 bg-[var(--background)]/65">
         <span class="text-[11px] font-bold tracking-wide flex items-center gap-1" style="color:${accentColor}">
           <span>⚔</span><span>Pick next move</span>
@@ -1708,16 +1673,14 @@ function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
       </div>
       <div class="flex-1 overflow-y-auto scrollbar-thin p-1.5 space-y-1">
         ${compatEdges.length === 0
-          ? `<div class="px-2 py-3 text-[11px] text-[var(--muted-foreground)] text-center leading-relaxed">此變體尚無可接招式<br/>可切換上方姿態試試</div>`
+          ? `<div class="px-2 py-3 text-[11px] text-[var(--muted-foreground)] text-center leading-relaxed">No moves for this variant yet.<br/>Try another pose above.</div>`
           : compatEdges.map(([eid, e]) => {
               const picked = state.previewEdgeId === eid;
-              const cold = isColdEdge(eid);
-              const shortName = e.name.split('（')[0].replace(/→.*/, '').trim();
+              const shortName = e.name.split('(')[0].replace(/→.*/, '').trim();
               const totalNextMoves = getEdgeAllowedOut(e).reduce((acc, outV) => acc + countMovesForPose(e.to, outV), 0);
-              return `<button data-cmd-move="${eid}" title="${e.name}（後續各終點可接招式總和：${totalNextMoves}）" class="w-full text-left px-2 py-1.5 rounded-lg border text-[11px] transition cursor-pointer ${picked ? 'bg-[var(--primary)]/15 border-[var(--primary)] text-[var(--primary)] font-bold shadow-xs' : 'bg-[var(--background)]/75 border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]/70'}">
+              return `<button data-cmd-move="${eid}" title="${e.name} (${totalNextMoves} follow-up moves across all end poses)" class="w-full text-left px-2 py-1.5 rounded-lg border text-[11px] transition cursor-pointer ${picked ? 'bg-[var(--primary)]/15 border-[var(--primary)] text-[var(--primary)] font-bold shadow-xs' : 'bg-[var(--background)]/75 border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]/70'}">
                 <div class="flex items-center justify-between gap-1">
                   <span class="min-w-0 flex items-center gap-0.5"><span class="truncate">${picked ? '▸ ' : ''}${shortName}</span><span class="font-mono text-[10px] shrink-0 ${totalNextMoves > 0 ? 'opacity-80' : 'opacity-45'}">(${totalNextMoves})</span></span>
-                  ${cold ? `<span class="text-[10px] text-amber-500 shrink-0" title="冷門招">❄</span>` : ''}
                 </div>
                 <div class="text-[10px] font-mono text-[var(--muted-foreground)] truncate mt-0.5">→ ${e.to.replace(/_pre[15]$/, '')}</div>
               </button>`;
@@ -1725,13 +1688,13 @@ function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
       </div>
     </div>`;
 
-  // Stage 2 submenu: appears to the right of Stage 1 once a move is picked!
+  // Stage 2 submenu: appears to the right of Stage 1 once a move is picked
   let stage2HTML = '';
   if (pickedEdge) {
     const toVars = GRAPH_DATA.nodes[pickedEdge.to]?.variants || {};
-    const canGo = Boolean(state.previewOutVar) && !isRunningGo;
+    const canGo = Boolean(state.previewOutVar);
     stage2HTML = `
-      <div class="w-[158px] h-full flex flex-col rounded-xl bg-[var(--card)]/90 backdrop-blur-md border border-[var(--border)] shadow-lg overflow-hidden" style="border-left: 3px solid var(--warning)">
+      <div class="w-[168px] h-full flex flex-col rounded-xl bg-[var(--card)]/92 backdrop-blur-md border border-[var(--border)] shadow-lg overflow-hidden" style="border-left: 3px solid var(--warning)">
         <div class="px-2.5 py-1.5 border-b border-[var(--border)] flex items-center justify-between gap-1 shrink-0 bg-[var(--background)]/65">
           <span class="text-[11px] font-bold tracking-wide text-amber-500 flex items-center gap-1">
             <span>✦</span><span>Pick end pose</span>
@@ -1744,7 +1707,7 @@ function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
             const isDef = v === pickedEdge.default_out;
             const lbl = toVars[v]?.label || '';
             const nextCnt = countMovesForPose(pickedEdge.to, v);
-            return `<button data-cmd-end="${v}" title="${lbl}（此終點可接 ${nextCnt} 招）" class="w-full text-left px-2 py-1.5 rounded-lg border text-[11px] transition cursor-pointer ${picked ? 'bg-amber-500/20 border-amber-500 text-amber-500 font-bold shadow-xs' : 'bg-[var(--background)]/75 border-[var(--border)] text-[var(--foreground)] hover:border-amber-500/70'}">
+            return `<button data-cmd-end="${v}" title="${lbl} (${nextCnt} next moves)" class="w-full text-left px-2 py-1.5 rounded-lg border text-[11px] transition cursor-pointer ${picked ? 'bg-amber-500/20 border-amber-500 text-amber-500 font-bold shadow-xs' : 'bg-[var(--background)]/75 border-[var(--border)] text-[var(--foreground)] hover:border-amber-500/70'}">
               <div class="font-mono flex items-center gap-0.5 min-w-0"><span class="truncate">${picked ? '▸ ' : ''}${v}${isDef ? '★' : ''}</span><span class="text-[10px] shrink-0 ${nextCnt > 0 ? 'opacity-80' : 'opacity-45'}">(${nextCnt})</span></div>
               ${lbl ? `<div class="text-[10px] text-[var(--muted-foreground)] truncate mt-0.5 font-normal">${lbl}</div>` : ''}
             </button>`;
@@ -1752,7 +1715,7 @@ function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
         </div>
         <div class="p-1.5 border-t border-[var(--border)] bg-[var(--background)]/65 shrink-0">
           <button id="btn-cmd-go" ${canGo ? '' : 'disabled'} class="w-full py-1.5 rounded-lg text-xs font-bold tracking-wide transition flex items-center justify-center gap-1 ${canGo ? 'bg-amber-500 text-slate-950 hover:opacity-90 cursor-pointer shadow-sm' : 'bg-[var(--background)] text-[var(--muted-foreground)] border border-[var(--border)] opacity-55 cursor-not-allowed'}">
-            <span>${isRunningGo ? '執行中…' : 'Go'}</span><span>▸</span>
+            <span>Go</span><span>▸</span>
           </button>
         </div>
       </div>`;
@@ -1762,12 +1725,11 @@ function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
   panel.style.borderLeft = '';
   panel.innerHTML = stage1HTML + stage2HTML;
 
-  // Bind Stage 1 move selection (opens Stage 2 submenu; does NOT play preview until Stage 2 is picked!)
+  // Bind Stage 1 move selection (opens Stage 2 & highlights corresponding edge + target node on Graph!)
   panel.querySelectorAll('[data-cmd-move]').forEach(btn => {
     btn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       const eid = btn.dataset.cmdMove;
-      state.pendingGoTransition = null;
       if (state.previewEdgeId === eid) {
         state.previewEdgeId = null;
         state.previewOutVar = null;
@@ -1779,15 +1741,15 @@ function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
       state.u3d = 0;
       document.getElementById('scrub-3d').value = '0';
       syncPlayBtn();
+      renderGraph();
       render3D();
     });
   });
 
-  // Bind Stage 2 end pose selection (NOW both move & end pose are selected -> start live preview!)
+  // Bind Stage 2 end pose selection (both move & end pose chosen -> start live preview!)
   panel.querySelectorAll('[data-cmd-end]').forEach(btn => {
     btn.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      state.pendingGoTransition = null;
       state.previewOutVar = btn.dataset.cmdEnd;
       state.u3d = 0;
       state.playing3d = true;
@@ -1797,7 +1759,7 @@ function renderStageCommandPanel(sc, nodeId, activeNodeVid) {
     });
   });
 
-  // Bind Go button: immediately transition to the next Node with chosen end pose (preserving slot swap)!
+  // Bind Go button: immediately transition to the next Node with chosen end pose (preserving slot swap)
   const goBtn = panel.querySelector('#btn-cmd-go');
   if (goBtn) {
     goBtn.addEventListener('click', (ev) => {
@@ -1847,14 +1809,7 @@ function animLoop(ts) {
     // 1 half-bar (4 beats at ~150 BPM) ≈ 1.6s at 1.0x
     state.u3d += (dt * state.speed3d) / 1.65;
     if (state.u3d >= 1.0) {
-      if (state.pendingGoTransition) {
-        const tr = state.pendingGoTransition;
-        state.pendingGoTransition = null;
-        if (tr.slotSwap) state.slotFlipped = !state.slotFlipped;
-        selectNode(tr.toNode, tr.toVar, { preserveSlotFlip: true });
-        requestAnimationFrame(animLoop);
-        return;
-      } else if (state.comboPlaying && state.activeComboId) {
+      if (state.comboPlaying && state.activeComboId) {
         const steps = GRAPH_DATA.combos[state.activeComboId].steps;
         const curEdge = GRAPH_DATA.edges[state.edge3dId];
         if (curEdge.slot_swap) state.slotFlipped = !state.slotFlipped;
@@ -1888,8 +1843,8 @@ function animLoop(ts) {
 }
 
 function syncPlayBtn() {
-  document.getElementById('btn-3d-play').textContent = state.playing3d ? '⏸ 暫停' : '▶ 播放';
-  document.getElementById('btn-play-combo').textContent = state.comboPlaying ? '⏹ 停止 Combo' : '▶ 播放整支 Combo';
+  document.getElementById('btn-3d-play').textContent = state.playing3d ? '⏸ Pause' : '▶ Play';
+  document.getElementById('btn-play-combo').textContent = state.comboPlaying ? '⏹ Stop Combo' : '▶ Play Combo';
 }
 
 // ============================================================
@@ -1957,8 +1912,11 @@ function edgeMatchesFilters(eid, comboEdgeSet) {
   const e = GRAPH_DATA.edges[eid];
   if (state.activeComboId && !comboEdgeSet.has(eid)) return false;
   if (state.patternFilter && e.pattern_type !== state.patternFilter) return false;
-  if (state.coldMode && !isColdEdge(eid)) return false;
-  // When a Macro Node is selected with a specific Variant filter, highlight only compatible outgoing edges!
+  // When a Move is picked on a Node (Stage 1), spotlight ONLY that move and its target node!
+  if (state.mode3d === 'node' && state.previewEdgeId) {
+    return eid === state.previewEdgeId;
+  }
+  // When a Macro Node is selected with a specific Variant filter, highlight compatible outgoing edges
   if (state.selectedType === 'node' && state.selectedId && state.activeVariantId) {
     if (e.from !== state.selectedId) return false;
     if (!getEdgeAllowedIn(e).includes(state.activeVariantId)) return false;
@@ -2008,6 +1966,10 @@ function renderGraph() {
     }
   }
 
+  const previewEid = (state.mode3d === 'node' && state.previewEdgeId && GRAPH_DATA.edges[state.previewEdgeId])
+    ? state.previewEdgeId
+    : null;
+
   // Group edges by directed corridor: "from->to"
   const corridors = {};
   const outCount = {};
@@ -2036,7 +1998,6 @@ function renderGraph() {
     eg.appendChild(el('path', {
       d: pathD, fill: 'none', stroke: opts.stroke, 'stroke-width': opts.strokeWidth,
       'marker-end': opts.marker,
-      class: opts.dashed ? 'edge-cold' : '',
     }));
     eg.addEventListener('click', (ev) => { ev.stopPropagation(); opts.onClick(); });
     queuedPaths.push({ priority, el: eg });
@@ -2091,16 +2052,14 @@ function renderGraph() {
       const spread = isVertical ? 34 : 58;
       eids.forEach((eid, idx) => {
         const e = GRAPH_DATA.edges[eid];
-        const isSelected = (state.selectedType === 'edge' && state.selectedId === eid) || activeComboEdge === eid;
+        const isSelected = (state.selectedType === 'edge' && state.selectedId === eid) || activeComboEdge === eid || previewEid === eid;
         const matches = edgeMatchesFilters(eid, comboEdgeSet);
-        const cold = isColdEdge(eid);
         const off = baseOff + (idx - (eids.length - 1) / 2) * spread;
         const cx = (startPt.x + endPt.x) * 0.5 + nx * off;
         const cy = (startPt.y + endPt.y) * 0.5 + ny * off;
-        const rawShort = e.name.split('（')[0].replace(/→.*/, '').trim();
-        const shortName = rawShort.length > 15 ? rawShort.slice(0, 14) + '…' : rawShort;
-        const label = `${e.beats} · ${shortName} (${e.usage_count || 0}x)`;
-        // On steep/vertical corridors, stagger labelT vertically along each arc & nudge outward so wide pills never collide
+        const rawShort = e.name.split('(')[0].replace(/→.*/, '').trim();
+        const shortName = rawShort.length > 18 ? rawShort.slice(0, 17) + '…' : rawShort;
+        const label = `${e.beats} · ${shortName}`;
         const frac = eids.length > 1 ? idx / (eids.length - 1) : 0.5;
         const labelT = isVertical ? (0.16 + frac * 0.68) : 0.5;
         const labelOffsetX = isVertical ? (nx >= 0 ? 58 : -58) : 0;
@@ -2109,7 +2068,6 @@ function renderGraph() {
           stroke: isSelected ? colActive : baseBeatColor,
           marker: isSelected ? 'url(#arr-active)' : baseMarker,
           strokeWidth: isSelected ? 3.8 : 2.3,
-          dashed: cold && !isSelected,
           isActive: isSelected,
           label,
           labelT,
@@ -2120,12 +2078,12 @@ function renderGraph() {
         });
       });
     } else {
-      // Smart Corridor Bundle mode (clean & scalable to dozens of parallel moves!)
-      const activeEid = eids.find(eid => (state.selectedType === 'edge' && state.selectedId === eid) || activeComboEdge === eid) || null;
+      // Smart Corridor Bundle mode
+      const activeEid = eids.find(eid => (state.selectedType === 'edge' && state.selectedId === eid) || activeComboEdge === eid || previewEid === eid) || null;
       const isCorridorSel = state.selectedType === 'corridor' && state.selectedId === ckey;
       const isActive = Boolean(activeEid || isCorridorSel);
       const matchingEids = eids.filter(eid => edgeMatchesFilters(eid, comboEdgeSet));
-      const anyFilterActive = Boolean(state.activeComboId || state.patternFilter || state.coldMode || (state.selectedType === 'node' && state.activeVariantId));
+      const anyFilterActive = Boolean(state.activeComboId || state.patternFilter || previewEid || (state.selectedType === 'node' && state.activeVariantId));
       const visibleEids = anyFilterActive ? matchingEids : eids;
       const hasVisible = visibleEids.length > 0 || isActive;
 
@@ -2133,30 +2091,27 @@ function renderGraph() {
       const cx = (startPt.x + endPt.x) * 0.5 + nx * off;
       const cy = (startPt.y + endPt.y) * 0.5 + ny * off;
 
-      let label, onClick, dashed;
+      let label, onClick;
       if (activeEid) {
         const ae = GRAPH_DATA.edges[activeEid];
-        const shortName = ae.name.split('（')[0].replace(/→.*/, '').trim();
+        const rawShort = ae.name.split('(')[0].replace(/→.*/, '').trim();
+        const shortName = rawShort.length > 20 ? rawShort.slice(0, 19) + '…' : rawShort;
         const extra = eids.length > 1 ? ` (+${eids.length - 1})` : '';
         label = `${ae.beats} · ${shortName}${extra}`;
         onClick = () => openCorridorMenu(ckey, activeEid);
-        dashed = false;
       } else if (visibleEids.length === 1) {
         const se = GRAPH_DATA.edges[visibleEids[0]];
-        const shortName = se.name.split('（')[0].replace(/→.*/, '').trim();
-        label = `${se.beats} · ${shortName} (${se.usage_count || 0}x)`;
+        const rawShort = se.name.split('(')[0].replace(/→.*/, '').trim();
+        const shortName = rawShort.length > 20 ? rawShort.slice(0, 19) + '…' : rawShort;
+        label = `${se.beats} · ${shortName}`;
         onClick = () => selectEdge(visibleEids[0], true, state.activeVariantId, null, { openPopover: true });
-        dashed = isColdEdge(visibleEids[0]);
       } else {
         const pool = visibleEids.length > 0 ? visibleEids : eids;
-        const coldInPool = pool.filter(isColdEdge).length;
-        label = `${firstEdge.beats} · ${pool.length} 招${coldInPool > 0 ? ` (${coldInPool}冷)` : ''} ▾`;
+        label = `${firstEdge.beats} · ${pool.length} ${pool.length === 1 ? 'move' : 'moves'} ▾`;
         onClick = () => selectCorridor(ckey, { openPopover: true });
-        dashed = coldInPool === pool.length && !isActive;
       }
 
       const strokeWidth = isActive ? 4.0 : Math.min(4.2, 2.2 + Math.min(4, visibleEids.length || 1) * 0.45);
-      // Stagger vertical bidirectional corridors (t=0.35 means upper-left for down arrow, lower-right for up arrow -> zero overlap!)
       const labelT = (hasReverse && isVertical) ? 0.35 : 0.5;
       const labelOffsetX = (hasReverse && isVertical) ? (nx >= 0 ? 18 : -18) : 0;
       drawSingleArrow(startPt, endPt, cx, cy, {
@@ -2164,7 +2119,6 @@ function renderGraph() {
         stroke: isActive ? colActive : baseBeatColor,
         marker: isActive ? 'url(#arr-active)' : baseMarker,
         strokeWidth,
-        dashed,
         isActive,
         label,
         labelT,
@@ -2180,9 +2134,11 @@ function renderGraph() {
   queuedLabels.sort((a, b) => a.priority - b.priority).forEach(q => edgeLabelsLayer.appendChild(q.el));
 
   // 2. Draw Macro Nodes
-  const activeEdgeObj = (state.selectedType === 'edge' && state.selectedId)
-    ? GRAPH_DATA.edges[state.selectedId]
-    : (activeComboEdge ? GRAPH_DATA.edges[activeComboEdge] : null);
+  const activeEdgeObj = previewEid
+    ? GRAPH_DATA.edges[previewEid]
+    : ((state.selectedType === 'edge' && state.selectedId)
+        ? GRAPH_DATA.edges[state.selectedId]
+        : (activeComboEdge ? GRAPH_DATA.edges[activeComboEdge] : null));
   const activeCorridorNodes = (state.selectedType === 'corridor' && state.selectedId)
     ? state.selectedId.split('->')
     : [];
@@ -2201,8 +2157,9 @@ function renderGraph() {
 
     let nodeOpacity = 1.0;
     if (!isHighlighted) {
-      if (state.activeComboId && !comboNodeSet.has(nid)) nodeOpacity = 0.16;
-      else if ((state.patternFilter || state.coldMode || (state.selectedType === 'node' && state.activeVariantId)) && !filteredNodeSet.has(nid)) {
+      if (previewEid) nodeOpacity = 0.16;
+      else if (state.activeComboId && !comboNodeSet.has(nid)) nodeOpacity = 0.16;
+      else if ((state.patternFilter || (state.selectedType === 'node' && state.activeVariantId)) && !filteredNodeSet.has(nid)) {
         nodeOpacity = 0.22;
       }
     }
@@ -2233,7 +2190,7 @@ function renderGraph() {
     ng.appendChild(el('text', { x: -NODE_HW + 16, y: -6, 'font-size': 13.5, 'font-weight': '700', fill: tc.fg }, cleanTitle));
 
     const varCount = Object.keys(node.variants || {}).length;
-    const subParts = [node.phase, `${varCount}變體`, `${branches}出路`];
+    const subParts = [node.phase, `${varCount} ${varCount === 1 ? 'variant' : 'variants'}`, `${branches} ${branches === 1 ? 'move' : 'moves'}`];
     ng.appendChild(el('text', {
       x: -NODE_HW + 16, y: 17, 'font-size': 11, fill: tc.muted,
     }, subParts.join(' · ')));
@@ -2294,10 +2251,10 @@ function openCorridorMenu(ckey, activeEid = null) {
 function positionGraphPopover() {
   if (!state.popover || graphPopoverEl.classList.contains('hidden')) return;
   const wrap = document.getElementById('graph-wrap');
-  const wrapW = wrap.clientWidth || 720;
-  const wrapH = wrap.clientHeight || 560;
-  const popW = graphPopoverEl.offsetWidth || 276;
-  const popH = graphPopoverEl.offsetHeight || 220;
+  const wrapW = wrap.clientWidth || 520;
+  const wrapH = wrap.clientHeight || 340;
+  const popW = graphPopoverEl.offsetWidth || 268;
+  const popH = graphPopoverEl.offsetHeight || 200;
 
   let sx = 0, sy = 0;
   let isNode = false;
@@ -2321,7 +2278,6 @@ function positionGraphPopover() {
   if (isNode) {
     const nodeHalfW = 98 * state.view.scale;
     const nodeHalfH = 34 * state.view.scale;
-    // Prefer right side of node, flip to left if it overflows right edge, else below/above
     if (px + nodeHalfW + 12 + popW <= wrapW - pad) {
       left = px + nodeHalfW + 12;
       top = py - popH * 0.35;
@@ -2334,7 +2290,6 @@ function positionGraphPopover() {
     }
   } else {
     left = px - popW * 0.5;
-    // Prefer slightly below edge pill, flip above if near bottom
     if (py + 20 + popH <= wrapH - pad) {
       top = py + 20;
     } else {
@@ -2370,23 +2325,23 @@ function renderGraphPopover() {
           <span class="px-1.5 py-0.5 rounded font-mono text-[11px] font-semibold shrink-0" style="background:${isPre1 ? 'color-mix(in srgb, var(--warning) 18%, transparent)' : 'color-mix(in srgb, var(--primary) 18%, transparent)'}; color:${isPre1 ? 'var(--warning)' : 'var(--primary)'}">${node.phase}</span>
           <span class="font-bold truncate">${cleanName}</span>
         </div>
-        <button data-pop-close class="px-1.5 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)]" title="關閉 (Esc)">✕</button>
+        <button data-pop-close class="px-1.5 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)] cursor-pointer" title="Close (Esc)">✕</button>
       </div>
-      <div class="px-2.5 pt-2 pb-1 text-[11px] text-[var(--muted-foreground)] shrink-0">選擇手位 / Prep 變體（即時更新 3D 與可接招式）</div>
+      <div class="px-2.5 pt-2 pb-1 text-[11px] text-[var(--muted-foreground)] shrink-0">Select hand / prep variant</div>
       <div class="p-2 pt-1 space-y-1 overflow-y-auto scrollbar-thin">
-        <button data-pop-node-var="" class="w-full text-left px-2.5 py-1.5 rounded-lg border transition flex items-center justify-between gap-2 ${!state.activeVariantId ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)] font-semibold' : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]'}">
-          <span>全部變體（顯示所有出路）</span>
-          <span class="font-mono text-[11px] opacity-80 shrink-0">${allOut.length} 招</span>
+        <button data-pop-node-var="" class="w-full text-left px-2.5 py-1.5 rounded-lg border transition flex items-center justify-between gap-2 cursor-pointer ${!state.activeVariantId ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)] font-semibold' : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]'}">
+          <span>All variants</span>
+          <span class="font-mono text-[11px] opacity-80 shrink-0">${allOut.length} moves</span>
         </button>
         ${vKeys.map(vk => {
           const v = variants[vk];
           const isOn = state.activeVariantId === vk;
           const cnt = allOut.filter(e => getEdgeAllowedIn(e).includes(vk)).length;
           const isDef = vk === node.default_variant;
-          return `<button data-pop-node-var="${vk}" class="w-full text-left px-2.5 py-1.5 rounded-lg border transition ${isOn ? 'border-amber-500 bg-amber-500/15' : 'border-[var(--border)] bg-[var(--background)] hover:border-amber-500/60'}">
+          return `<button data-pop-node-var="${vk}" class="w-full text-left px-2.5 py-1.5 rounded-lg border transition cursor-pointer ${isOn ? 'border-amber-500 bg-amber-500/15' : 'border-[var(--border)] bg-[var(--background)] hover:border-amber-500/60'}">
             <div class="flex items-center justify-between gap-2">
               <span class="font-mono font-bold ${isOn ? 'text-amber-500' : ''}">${vk}${isDef ? ' ★' : ''}</span>
-              <span class="font-mono text-[11px] ${cnt > 0 ? 'text-[var(--muted-foreground)]' : 'text-[var(--muted-foreground)] opacity-50'} shrink-0">${cnt} 招</span>
+              <span class="font-mono text-[11px] ${cnt > 0 ? 'text-[var(--muted-foreground)]' : 'text-[var(--muted-foreground)] opacity-50'} shrink-0">${cnt} ${cnt === 1 ? 'move' : 'moves'}</span>
             </div>
             <div class="text-[11px] text-[var(--muted-foreground)] truncate mt-0.5">${v.label || ''}</div>
           </button>`;
@@ -2398,6 +2353,12 @@ function renderGraphPopover() {
     graphPopoverEl.querySelectorAll('[data-pop-node-var]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.activeVariantId = btn.dataset.popNodeVar || null;
+        state.previewEdgeId = null;
+        state.previewOutVar = null;
+        state.playing3d = false;
+        state.u3d = 0;
+        document.getElementById('scrub-3d').value = '0';
+        syncPlayBtn();
         renderGraph();
         renderInspector();
         render3D();
@@ -2410,8 +2371,7 @@ function renderGraphPopover() {
     const fromNode = GRAPH_DATA.nodes[fromId];
     const toNode = GRAPH_DATA.nodes[toId];
     const eids = Object.keys(GRAPH_DATA.edges)
-      .filter(eid => GRAPH_DATA.edges[eid].from === fromId && GRAPH_DATA.edges[eid].to === toId)
-      .sort((a, b) => coldScore(b) - coldScore(a));
+      .filter(eid => GRAPH_DATA.edges[eid].from === fromId && GRAPH_DATA.edges[eid].to === toId);
     if (!eids.length) { closeGraphPopover(); return; }
     const first = GRAPH_DATA.edges[eids[0]];
     const is123 = first.beats === '123';
@@ -2420,7 +2380,6 @@ function renderGraphPopover() {
     const activeEid = (state.selectedType === 'edge' && eids.includes(state.selectedId)) ? state.selectedId : null;
     const activeEdge = activeEid ? GRAPH_DATA.edges[activeEid] : null;
 
-    // Optional inline output-variant switcher footer when an edge in this corridor is active
     let outFooterHTML = '';
     if (activeEdge && state.mode3d !== 'combo') {
       const allowedOut = getEdgeAllowedOut(activeEdge);
@@ -2429,16 +2388,16 @@ function renderGraphPopover() {
         const { outVar } = getCurrentEdgeVariants(activeEdge);
         outFooterHTML = `
           <div class="px-2.5 py-2 border-t border-[var(--border)] bg-[var(--background)] shrink-0 space-y-1">
-            <div class="text-[11px] font-semibold text-[var(--muted-foreground)]">收手變體（點選即時預覽 3D）</div>
+            <div class="text-[11px] font-semibold text-[var(--muted-foreground)]">End pose variant</div>
             <div class="flex flex-wrap gap-1">
               ${allToVars.map(v => {
                 const ok = allowedOut.includes(v);
                 if (!ok) {
-                  return `<span class="px-1.5 py-0.5 rounded border border-dashed border-[var(--border)] font-mono text-[10px] text-[var(--muted-foreground)] opacity-45 line-through" title="此招禁止以此變體結束">🚫 ${v}</span>`;
+                  return `<span class="px-1.5 py-0.5 rounded border border-dashed border-[var(--border)] font-mono text-[10px] text-[var(--muted-foreground)] opacity-45 line-through" title="Not allowed for this move">🚫 ${v}</span>`;
                 }
                 const on = outVar === v;
                 const isDef = v === activeEdge.default_out;
-                return `<button data-pop-out-var="${v}" class="px-1.5 py-0.5 rounded border font-mono text-[11px] transition ${on ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold' : 'border-amber-500/40 bg-[var(--card)] text-amber-500 hover:bg-amber-500/10'}">${v}${isDef ? '★' : ''}</button>`;
+                return `<button data-pop-out-var="${v}" class="px-1.5 py-0.5 rounded border font-mono text-[11px] transition cursor-pointer ${on ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold' : 'border-amber-500/40 bg-[var(--card)] text-amber-500 hover:bg-amber-500/10'}">${v}${isDef ? '★' : ''}</button>`;
               }).join('')}
             </div>
           </div>`;
@@ -2451,21 +2410,19 @@ function renderGraphPopover() {
           <span class="px-1.5 py-0.5 rounded font-mono text-[11px] font-semibold shrink-0" style="background:${is123 ? 'color-mix(in srgb, var(--warning) 18%, transparent)' : 'color-mix(in srgb, var(--primary) 18%, transparent)'}; color:${is123 ? 'var(--warning)' : 'var(--primary)'}">${first.beats}</span>
           <span class="font-bold truncate">${fShort} → ${tShort}</span>
         </div>
-        <button data-pop-close class="px-1.5 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)]" title="關閉 (Esc)">✕</button>
+        <button data-pop-close class="px-1.5 py-0.5 rounded text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)] cursor-pointer" title="Close (Esc)">✕</button>
       </div>
-      <div class="px-2.5 pt-2 pb-1 text-[11px] text-[var(--muted-foreground)] shrink-0">共 ${eids.length} 個招式（點選直接播放 3D）</div>
+      <div class="px-2.5 pt-2 pb-1 text-[11px] text-[var(--muted-foreground)] shrink-0">${eids.length} ${eids.length === 1 ? 'move' : 'moves'} (click to play in 3D)</div>
       <div class="p-2 pt-1 space-y-1 overflow-y-auto scrollbar-thin">
         ${eids.map(eid => {
           const e = GRAPH_DATA.edges[eid];
           const isSel = activeEid === eid;
-          const cold = isColdEdge(eid);
           const reqIn = (e.require_in || ['any']).join(', ');
-          return `<button data-pop-edge="${eid}" class="w-full text-left px-2.5 py-1.5 rounded-lg border transition ${isSel ? 'border-red-500 bg-red-500/10' : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]'}">
+          return `<button data-pop-edge="${eid}" class="w-full text-left px-2.5 py-1.5 rounded-lg border transition cursor-pointer ${isSel ? 'border-red-500 bg-red-500/10' : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]'}">
             <div class="flex items-center justify-between gap-1.5">
               <span class="font-semibold truncate ${isSel ? 'text-red-500' : ''}">${e.name}</span>
-              <span class="font-mono text-[10px] shrink-0 ${cold ? 'text-amber-500' : 'text-[var(--muted-foreground)]'}">${cold ? '❄ ' : ''}${e.usage_count || 0}x</span>
             </div>
-            <div class="text-[10px] font-mono text-[var(--muted-foreground)] truncate mt-0.5">入: [${reqIn}] → 預設 ${e.default_out}</div>
+            <div class="text-[10px] font-mono text-[var(--muted-foreground)] truncate mt-0.5">In: [${reqIn}] → Default: ${e.default_out}</div>
           </button>`;
         }).join('')}
       </div>
@@ -2531,44 +2488,32 @@ svg.addEventListener('wheel', (e) => {
 // ============================================================
 // 5. INSPECTOR PANEL RENDERING (Node / Corridor / Edge)
 // ============================================================
-function famButtonsHTML(edgeId) {
-  const cur = getFam(edgeId);
-  return `<div class="inline-flex items-center gap-1">` + FAM_LEVELS.map(lv => {
-    const active = cur === lv;
-    const m = FAM_META[lv];
-    return `<button data-fam-edge="${edgeId}" data-fam-lv="${lv}" class="fam-btn px-1.5 py-0.5 rounded border text-xs transition ${active ? m.cls + ' font-semibold' : 'border-[var(--border)] text-[var(--muted-foreground)] opacity-60 hover:opacity-100'}">${m.label}</button>`;
-  }).join('') + `</div>`;
-}
+const comboLabelMap = {};
 
 function edgeCardHTML(eid, e, preferInVar = null) {
-  const cold = isColdEdge(eid);
   const is123 = e.beats === '123';
   const reqIn = (e.require_in || ['any']).join(', ');
   const outRule = Array.isArray(e.allow_out)
-    ? `允許輸出：${e.allow_out.join(', ')}`
-    : (Array.isArray(e.prohibit_out) && e.prohibit_out.length ? `禁止輸出：${e.prohibit_out.join(', ')}` : '任意輸出');
+    ? `Allow out: ${e.allow_out.join(', ')}`
+    : (Array.isArray(e.prohibit_out) && e.prohibit_out.length ? `Prohibit out: ${e.prohibit_out.join(', ')}` : 'Any out');
   const inAttr = preferInVar && getEdgeAllowedIn(e).includes(preferInVar) ? preferInVar : '';
-  return `<div class="rounded-lg border ${cold ? 'border-amber-500/50' : 'border-[var(--border)]'} bg-[var(--background)] p-2.5 space-y-1.5">
+  return `<div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-1.5">
     <div class="flex flex-wrap items-center justify-between gap-1.5">
       <div class="flex flex-wrap items-center gap-1.5 min-w-0">
         <span class="px-1.5 py-0.5 rounded font-mono text-xs font-semibold" style="background:${is123 ? 'color-mix(in srgb, var(--warning) 18%, transparent)' : 'color-mix(in srgb, var(--primary) 18%, transparent)'}; color:${is123 ? 'var(--warning)' : 'var(--primary)'}">${e.beats}</span>
-        ${cold ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 text-xs font-medium">❄ 冷門</span>` : ''}
         <span class="font-semibold text-xs truncate">${e.name}</span>
       </div>
       <span class="text-xs font-mono text-[var(--muted-foreground)]">${e.usage_count || 0}x</span>
     </div>
     <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-[var(--muted-foreground)]">
-      <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)]">入: [${reqIn}]</span>
+      <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)]">In: [${reqIn}]</span>
       <span>→</span>
       <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)]">${outRule}</span>
     </div>
     <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${e.description}</p>
-    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-      ${famButtonsHTML(eid)}
-      <div class="flex items-center gap-1.5">
-        <button data-preview-edge="${eid}" data-preview-in="${inAttr}" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90">▶ 3D 試跳</button>
-        <button data-goto-node="${e.to}" data-goto-variant="${e.default_out || ''}" class="px-2 py-1 rounded border border-[var(--border)] text-xs hover:bg-[var(--card)]">終點 →</button>
-      </div>
+    <div class="flex flex-wrap items-center justify-end gap-1.5 pt-1">
+      <button data-preview-edge="${eid}" data-preview-in="${inAttr}" class="px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90">▶ 3D Preview</button>
+      <button data-goto-node="${e.to}" data-goto-variant="${e.default_out || ''}" class="px-2 py-1 rounded border border-[var(--border)] text-xs hover:bg-[var(--card)]">End Pose →</button>
     </div>
   </div>`;
 }
@@ -2588,40 +2533,39 @@ function renderInspector() {
     const isPre1 = node.phase === 'pre_1';
     const nextBeats = GRAPH_DATA.primitives.phases[node.phase].next_beats;
     const allOutEdges = Object.entries(GRAPH_DATA.edges)
-      .filter(([, e]) => e.from === nid)
-      .sort((a, b) => coldScore(b[0]) - coldScore(a[0]));
+      .filter(([, e]) => e.from === nid);
     const outEdges = state.activeVariantId
       ? allOutEdges.filter(([, e]) => getEdgeAllowedIn(e).includes(state.activeVariantId))
       : allOutEdges;
     const inEdges = Object.entries(GRAPH_DATA.edges).filter(([, e]) => e.to === nid);
 
     const extraRelTags = [];
-    if (node.rel.L_yaw_deg) extraRelTags.push(`L 偏角 ${node.rel.L_yaw_deg}°`);
-    if (node.rel.F_yaw_deg) extraRelTags.push(`F 偏角 ${node.rel.F_yaw_deg}°`);
-    if (node.rel.L_lean && node.rel.L_lean !== 'none') extraRelTags.push(`L ${LEAN_ZH[node.rel.L_lean] || node.rel.L_lean}`);
-    if (node.rel.F_lean && node.rel.F_lean !== 'none') extraRelTags.push(`F ${LEAN_ZH[node.rel.F_lean] || node.rel.F_lean}`);
+    if (node.rel.L_yaw_deg) extraRelTags.push(`L yaw ${node.rel.L_yaw_deg}°`);
+    if (node.rel.F_yaw_deg) extraRelTags.push(`F yaw ${node.rel.F_yaw_deg}°`);
+    if (node.rel.L_lean && node.rel.L_lean !== 'none') extraRelTags.push(`L ${LEAN_EN[node.rel.L_lean] || node.rel.L_lean}`);
+    if (node.rel.F_lean && node.rel.F_lean !== 'none') extraRelTags.push(`F ${LEAN_EN[node.rel.F_lean] || node.rel.F_lean}`);
 
     box.innerHTML = `
       <div class="flex items-start justify-between gap-2">
         <div>
           <div class="flex flex-wrap items-center gap-1.5 mb-1">
-            <span class="px-2 py-0.5 rounded-full text-xs font-mono font-semibold" style="background:${isPre1 ? 'color-mix(in srgb, var(--warning) 18%, transparent)' : 'color-mix(in srgb, var(--primary) 18%, transparent)'}; color:${isPre1 ? 'var(--warning)' : 'var(--primary)'}">${node.phase} · 下一步 ${nextBeats}</span>
+            <span class="px-2 py-0.5 rounded-full text-xs font-mono font-semibold" style="background:${isPre1 ? 'color-mix(in srgb, var(--warning) 18%, transparent)' : 'color-mix(in srgb, var(--primary) 18%, transparent)'}; color:${isPre1 ? 'var(--warning)' : 'var(--primary)'}">${node.phase} · Next ${nextBeats}</span>
             <span class="px-2 py-0.5 rounded-full text-xs border border-[var(--border)] text-[var(--muted-foreground)]">${node.rel.facing} / ${node.rel.distance}</span>
-            <span class="px-2 py-0.5 rounded-full text-xs border border-[var(--border)] text-[var(--muted-foreground)]">重心 L:${node.feet.L_weight} F:${node.feet.F_weight}</span>
+            <span class="px-2 py-0.5 rounded-full text-xs border border-[var(--border)] text-[var(--muted-foreground)]">Weight L:${node.feet.L_weight} F:${node.feet.F_weight}</span>
             ${extraRelTags.map(t => `<span class="px-2 py-0.5 rounded-full text-xs bg-amber-500/15 text-amber-500 border border-amber-500/40 font-medium">⚡ ${t}</span>`).join('')}
           </div>
           <h2 class="text-base font-bold leading-snug">${node.name}</h2>
-          <div class="text-xs font-mono text-[var(--muted-foreground)]">${nid} · 顯示變體：${node.resolvedVariantId}</div>
+          <div class="text-xs font-mono text-[var(--muted-foreground)]">${nid} · Variant: ${node.resolvedVariantId}</div>
         </div>
       </div>
 
       <!-- Pose / Hand Variant Filter & 3D Preview -->
       <div class="rounded-lg border border-amber-500/35 bg-[var(--background)] p-2.5 space-y-1.5">
         <div class="flex items-center justify-between text-xs">
-          <span class="font-semibold text-amber-500">⚡ 手位 / Prep 變體（點選同步篩選可接招式 &amp; 更新 3D）</span>
+          <span class="font-semibold text-amber-500">⚡ Hand / Prep Variants (filter moves &amp; update 3D)</span>
         </div>
         <div class="flex flex-wrap gap-1.5">
-          <button data-select-variant="" class="px-2 py-1 rounded-md border text-xs transition ${!state.activeVariantId ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold' : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]'}">全部變體 (${allOutEdges.length}招)</button>
+          <button data-select-variant="" class="px-2 py-1 rounded-md border text-xs transition ${!state.activeVariantId ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold' : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]'}">All Variants (${allOutEdges.length})</button>
           ${variantKeys.map(vk => {
             const on = state.activeVariantId === vk;
             const cnt = allOutEdges.filter(([, e]) => getEdgeAllowedIn(e).includes(vk)).length;
@@ -2634,8 +2578,8 @@ function renderInspector() {
       <!-- 4-Hand Low-Level State -->
       <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-2">
         <div class="flex items-center justify-between text-xs">
-          <span class="font-semibold">四手低階姿態（${node.resolvedVariantId}）</span>
-          <span class="text-[var(--muted-foreground)]">交叉：${CROSS_ZH[node.hands.crossing] || node.hands.crossing}</span>
+          <span class="font-semibold">4-Hand State (${node.resolvedVariantId})</span>
+          <span class="text-[var(--muted-foreground)]">Crossing: ${CROSS_EN[node.hands.crossing] || node.hands.crossing}</span>
         </div>
         <div class="grid grid-cols-2 gap-1.5 text-xs">
           ${['L.L','L.R','F.L','F.R'].map(k => {
@@ -2643,7 +2587,7 @@ function renderInspector() {
             const isL = k.startsWith('L.');
             return `<div class="rounded border border-[var(--border)] bg-[var(--card)] px-2 py-1.5 flex items-center justify-between gap-1">
               <span class="font-mono font-semibold" style="color:${isL ? '#10b981' : '#f43f5e'}">${k}</span>
-              <span class="text-right truncate" title="${v}">${ANCHOR_ZH[v] || v}</span>
+              <span class="text-right truncate" title="${v}">${ANCHOR_EN[v] || v}</span>
             </div>`;
           }).join('')}
         </div>
@@ -2652,25 +2596,25 @@ function renderInspector() {
             ${node.hands.holds.map(h => `
               <div class="flex flex-wrap items-center justify-between gap-1 text-xs">
                 <span class="font-mono font-semibold text-amber-500">🤝 ${h.pair.join(' ↔ ')}</span>
-                <span>位置：<strong>${ANCHOR_ZH[h.place] || h.place}</strong> · 握法：${GRIP_ZH[h.grip] || h.grip}</span>
+                <span>Place: <strong>${ANCHOR_EN[h.place] || h.place}</strong> · Grip: ${GRIP_EN[h.grip] || h.grip}</span>
               </div>
             `).join('')}
           </div>` : ''}
       </div>
 
-      <!-- Outgoing Patterns -->
+      <!-- Outgoing Moves -->
       <div class="space-y-2">
         <div class="flex items-center justify-between text-xs">
-          <span class="font-semibold">可接的 Pattern（${outEdges.length} 條${state.activeVariantId ? ` · 適用 [${state.activeVariantId}]` : ''} · 冷門優先）</span>
+          <span class="font-semibold">Available Moves (${outEdges.length}${state.activeVariantId ? ` · for [${state.activeVariantId}]` : ''})</span>
         </div>
         ${outEdges.length === 0
-          ? `<div class="text-xs text-[var(--muted-foreground)] p-2 rounded border border-dashed border-[var(--border)]">目前沒有要求 [${state.activeVariantId}] 起手的招式，匯入更多 Combo 後就會長出來！</div>`
+          ? `<div class="text-xs text-[var(--muted-foreground)] p-2 rounded border border-dashed border-[var(--border)]">No moves currently start from [${state.activeVariantId}].</div>`
           : outEdges.map(([eid, e]) => edgeCardHTML(eid, e, state.activeVariantId)).join('')}
       </div>
 
-      <!-- Incoming Patterns -->
+      <!-- Incoming Moves -->
       <details class="text-xs">
-        <summary class="cursor-pointer text-[var(--muted-foreground)] font-medium py-1">可以走到這裡的招式（Incoming: ${inEdges.length}）</summary>
+        <summary class="cursor-pointer text-[var(--muted-foreground)] font-medium py-1">Incoming Moves (${inEdges.length})</summary>
         <div class="mt-1.5 space-y-1">
           ${inEdges.map(([eid, e]) => `
             <button data-preview-edge="${eid}" class="w-full text-left px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] flex items-center justify-between gap-2">
@@ -2686,15 +2630,14 @@ function renderInspector() {
     const fromNode = GRAPH_DATA.nodes[fromId];
     const toNode = GRAPH_DATA.nodes[toId];
     const eids = Object.keys(GRAPH_DATA.edges)
-      .filter(eid => GRAPH_DATA.edges[eid].from === fromId && GRAPH_DATA.edges[eid].to === toId)
-      .sort((a, b) => coldScore(b) - coldScore(a));
+      .filter(eid => GRAPH_DATA.edges[eid].from === fromId && GRAPH_DATA.edges[eid].to === toId);
     const is123 = eids.length && GRAPH_DATA.edges[eids[0]].beats === '123';
 
     box.innerHTML = `
       <div class="space-y-1.5">
         <div class="flex flex-wrap items-center gap-1.5">
-          <span class="px-2 py-0.5 rounded-full font-mono text-xs font-semibold" style="background:${is123 ? 'var(--warning)' : 'var(--primary)'}; color:${is123 ? '#0f172a' : 'var(--primary-foreground)'}">走廊 · 拍點 ${is123 ? '123' : '567'}</span>
-          <span class="px-2 py-0.5 rounded-full border border-[var(--border)] text-xs">共 ${eids.length} 條平行招式</span>
+          <span class="px-2 py-0.5 rounded-full font-mono text-xs font-semibold" style="background:${is123 ? 'var(--warning)' : 'var(--primary)'}; color:${is123 ? '#0f172a' : 'var(--primary-foreground)'}">Corridor · Beats ${is123 ? '123' : '567'}</span>
+          <span class="px-2 py-0.5 rounded-full border border-[var(--border)] text-xs">${eids.length} parallel moves</span>
         </div>
         <h2 class="text-base font-bold leading-snug">${fromNode.name.replace(/\s*\(pre_[15]\)/, '')} → ${toNode.name.replace(/\s*\(pre_[15]\)/, '')}</h2>
         <div class="flex flex-wrap items-center gap-1.5 text-xs">
@@ -2711,10 +2654,9 @@ function renderInspector() {
   } else if (state.selectedType === 'edge' && state.selectedId) {
     const eid = state.selectedId;
     const e = GRAPH_DATA.edges[eid];
-    const cold = isColdEdge(eid);
     const is123 = e.beats === '123';
     const fw = e.footwork ? GRAPH_DATA.primitives.footwork_presets[e.footwork] : null;
-    const { inVar, outVar, chainedToNext } = getCurrentEdgeVariants(e);
+    const { inVar, outVar } = getCurrentEdgeVariants(e);
     const allowedIn = getEdgeAllowedIn(e);
     const allowedOut = getEdgeAllowedOut(e);
     const prohibitedOut = getEdgeProhibitedOut(e);
@@ -2724,19 +2666,16 @@ function renderInspector() {
     const occurrences = [];
     for (const [cid, c] of Object.entries(GRAPH_DATA.combos)) {
       for (const st of c.steps) {
-        if (st.edge === eid) occurrences.push({ cid, combo: c, step: st });
+        if (st.edge === eid) occurrences.push({ cid, label: comboLabelMap[cid] || cid, combo: c, step: st });
       }
     }
 
     box.innerHTML = `
       <div class="space-y-1.5">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span class="px-2 py-0.5 rounded-full font-mono text-xs font-semibold" style="background:${is123 ? 'var(--warning)' : 'var(--primary)'}; color:${is123 ? '#0f172a' : 'var(--primary-foreground)'}">拍點 ${e.beats}</span>
-            <span class="px-2 py-0.5 rounded-full border border-[var(--border)] text-xs">${e.pattern_type}</span>
-            ${cold ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 text-xs font-medium">❄ 冷門邊 (${e.usage_count || 0}x)</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 text-xs">常用 (${e.usage_count || 0}x)</span>`}
-          </div>
-          ${famButtonsHTML(eid)}
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="px-2 py-0.5 rounded-full font-mono text-xs font-semibold" style="background:${is123 ? 'var(--warning)' : 'var(--primary)'}; color:${is123 ? '#0f172a' : 'var(--primary-foreground)'}">Beats ${e.beats}</span>
+          <span class="px-2 py-0.5 rounded-full border border-[var(--border)] text-xs">${e.pattern_type}</span>
+          <span class="px-2 py-0.5 rounded-full border border-[var(--border)] text-xs font-mono text-[var(--muted-foreground)]">${e.usage_count || 0}x</span>
         </div>
         <h2 class="text-base font-bold leading-snug">${e.name}</h2>
         <div class="flex flex-wrap items-center gap-1.5 text-xs">
@@ -2746,15 +2685,10 @@ function renderInspector() {
         </div>
       </div>
 
-      ${chainedToNext ? `
-      <div class="rounded-lg border border-[var(--primary)] bg-[var(--background)] px-2.5 py-2 text-xs text-[var(--foreground)]">
-        🔗 <strong class="text-[var(--primary)]">Combo 自動銜接</strong>：本招輸出已自動鎖定為下一步「${chainedToNext.nextEdgeName}」所需的 <span class="font-mono font-semibold text-[var(--primary)]">${e.to}[${outVar}]</span>！
-      </div>` : ''}
-
-      <!-- Interactive Input / Output Variant Controls (Live 3D Switching!) -->
+      <!-- Interactive Input / Output Variant Controls -->
       <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-2 text-xs">
         <div>
-          <div class="font-semibold mb-1 text-[var(--muted-foreground)]">起手變體 (require_in: [${(e.require_in || ['any']).join(', ')}])${!isComboMode && allowedIn.length > 1 ? ' · 點選切換 3D 起手' : ''}</div>
+          <div class="font-semibold mb-1 text-[var(--muted-foreground)]">Start Variant (require_in: [${(e.require_in || ['any']).join(', ')}])${!isComboMode && allowedIn.length > 1 ? ' · click to switch' : ''}</div>
           <div class="flex flex-wrap gap-1">
             ${allowedIn.map(v => {
               const on = v === inVar;
@@ -2764,7 +2698,7 @@ function renderInspector() {
         </div>
         <div class="pt-1.5 border-t border-[var(--border)]">
           <div class="font-semibold mb-1 text-[var(--muted-foreground)]">
-            輸出變體 (${Array.isArray(e.allow_out) ? '白名單 allow_out' : '黑名單 prohibit_out'})${!isComboMode && allowedOut.length > 1 ? ' · 點選即時預覽不同收手動畫！' : ''}
+            End Variant (${Array.isArray(e.allow_out) ? 'allow_out' : 'prohibit_out'})${!isComboMode && allowedOut.length > 1 ? ' · click to preview ending' : ''}
           </div>
           <div class="flex flex-wrap gap-1">
             ${allowedOut.map(v => {
@@ -2772,40 +2706,40 @@ function renderInspector() {
               const isDef = v === e.default_out;
               return `<button data-edge-out-var="${v}" ${isComboMode ? 'disabled' : ''} class="px-2 py-0.5 rounded border font-mono text-xs transition ${on ? 'bg-amber-500 text-slate-950 border-amber-500 font-semibold' : 'border-amber-500/40 bg-[var(--card)] text-amber-500 hover:bg-amber-500/10'} ${isComboMode ? 'opacity-80 cursor-default' : ''}">${v}${isDef ? '★' : ''}</button>`;
             }).join('')}
-            ${prohibitedOut.map(v => `<span class="px-2 py-0.5 rounded border border-dashed border-[var(--border)] font-mono text-xs text-[var(--muted-foreground)] line-through opacity-55" title="此招禁止結束於 ${v}">🚫 ${v}</span>`).join('')}
+            ${prohibitedOut.map(v => `<span class="px-2 py-0.5 rounded border border-dashed border-[var(--border)] font-mono text-xs text-[var(--muted-foreground)] line-through opacity-55" title="Prohibited end pose: ${v}">🚫 ${v}</span>`).join('')}
           </div>
         </div>
       </div>
 
       <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs leading-relaxed">
-        <div class="font-semibold mb-1">動作過程敘述</div>
+        <div class="font-semibold mb-1">Description</div>
         <p>${e.description}</p>
       </div>
 
       <div class="grid grid-cols-3 gap-2 text-xs">
         <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 text-center">
-          <div class="text-[var(--muted-foreground)]">換邊 (Slot)</div>
-          <div class="font-semibold mt-0.5">${e.slot_swap ? '是 (L 讓道歸位)' : '否 (原地)'}</div>
+          <div class="text-[var(--muted-foreground)]">Slot Swap</div>
+          <div class="font-semibold mt-0.5">${e.slot_swap ? 'Yes (L yields)' : 'No (In place)'}</div>
         </div>
         <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 text-center">
-          <div class="text-[var(--muted-foreground)]">Leader 旋轉</div>
+          <div class="text-[var(--muted-foreground)]">Leader Turn</div>
           <div class="font-mono font-semibold mt-0.5">${e.turn.L_deg}°</div>
         </div>
         <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2 text-center">
-          <div class="text-[var(--muted-foreground)]">Follower 旋轉</div>
+          <div class="text-[var(--muted-foreground)]">Follower Turn</div>
           <div class="font-mono font-semibold mt-0.5">${e.turn.F_deg > 0 ? '+' : ''}${e.turn.F_deg}°</div>
         </div>
       </div>
 
       ${fw ? `
       <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs space-y-1">
-        <div class="font-semibold">腳步模板：<span class="font-mono">${e.footwork}</span></div>
+        <div class="font-semibold">Footwork Preset: <span class="font-mono">${e.footwork}</span></div>
         <div class="font-mono text-[var(--muted-foreground)]">L: ${fw.L.join(' → ')}</div>
         <div class="font-mono text-[var(--muted-foreground)]">F: ${fw.F.join(' → ')}</div>
       </div>` : ''}
 
-      <details class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs" open>
-        <summary class="cursor-pointer font-semibold">⚙ 文字→3D 動作合成邏輯（本條 Edge 如何生成動畫）</summary>
+      <details class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 text-xs">
+        <summary class="cursor-pointer font-semibold">⚙ 3D Motion Synthesis Rules</summary>
         <ul class="mt-1.5 space-y-1 list-disc pl-4 text-[var(--muted-foreground)]">
           ${rules.map(r => `<li>${r}</li>`).join('')}
         </ul>
@@ -2813,11 +2747,11 @@ function renderInspector() {
 
       ${occurrences.length ? `
       <div class="space-y-1 text-xs">
-        <div class="font-semibold">出現在哪些影片</div>
+        <div class="font-semibold">Appears in Combos</div>
         ${occurrences.map(o => `
           <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--background)]">
-            <span>${o.combo.source_file} · Bar ${o.step.bar} (${o.step.beats}) <span class="font-mono text-[var(--muted-foreground)]">[${o.step.resolved_in}→${o.step.resolved_out}]</span>${o.step.partial ? ' <span class="text-[var(--muted-foreground)]">(片段)</span>' : ''}</span>
-            ${o.combo.drive_file_id ? `<a href="https://drive.google.com/file/d/${o.combo.drive_file_id}/view" target="_blank" rel="noopener noreferrer" class="text-[var(--link)] underline shrink-0">開 Drive ↗</a>` : ''}
+            <span>${o.label} · Bar ${o.step.bar} (${o.step.beats}) <span class="font-mono text-[var(--muted-foreground)]">[${o.step.resolved_in}→${o.step.resolved_out}]</span>${o.step.partial ? ' <span class="text-[var(--muted-foreground)]">(partial)</span>' : ''}</span>
+            ${o.combo.drive_file_id ? `<a href="https://drive.google.com/file/d/${o.combo.drive_file_id}/view" target="_blank" rel="noopener noreferrer" class="text-[var(--link)] underline shrink-0">Drive ↗</a>` : ''}
           </div>
         `).join('')}
       </div>` : ''}
@@ -2830,7 +2764,6 @@ function renderInspector() {
       state.activeVariantId = btn.dataset.selectVariant || null;
       state.previewEdgeId = null;
       state.previewOutVar = null;
-      state.pendingGoTransition = null;
       state.playing3d = false;
       state.u3d = 0;
       document.getElementById('scrub-3d').value = '0';
@@ -2865,15 +2798,6 @@ function renderInspector() {
   box.querySelectorAll('[data-preview-edge]').forEach(btn => {
     btn.addEventListener('click', () => selectEdge(btn.dataset.previewEdge, true, btn.dataset.previewIn || null));
   });
-  box.querySelectorAll('.fam-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      state.familiarity[btn.dataset.famEdge] = btn.dataset.famLv;
-      saveFamiliarity(state.familiarity);
-      renderGraph();
-      renderInspector();
-      if (state.popover) renderGraphPopover();
-    });
-  });
 }
 
 // ============================================================
@@ -2887,7 +2811,6 @@ function selectNode(nid, variantId = null, opts = {}) {
   state.edge3dId = null;
   state.previewEdgeId = null;
   state.previewOutVar = null;
-  state.pendingGoTransition = null;
   state.comboStepIdx = -1;
   state.playing3d = false;
   state.comboPlaying = false;
@@ -2914,7 +2837,6 @@ function selectCorridor(ckey, opts = {}) {
   state.edge3dId = null;
   state.previewEdgeId = null;
   state.previewOutVar = null;
-  state.pendingGoTransition = null;
   state.comboStepIdx = -1;
   state.playing3d = false;
   state.comboPlaying = false;
@@ -2945,7 +2867,6 @@ function selectEdge(eid, autoplay = true, inVar = null, outVar = null, opts = {}
   state.edge3dId = eid;
   state.previewEdgeId = null;
   state.previewOutVar = null;
-  state.pendingGoTransition = null;
   state.comboStepIdx = -1;
   state.comboPlaying = false;
   if (!opts.preserveSlotFlip) state.slotFlipped = false;
@@ -2979,7 +2900,6 @@ function loadComboStep(idx, keepPlaying = false) {
   state.edge3dId = st.edge;
   state.previewEdgeId = null;
   state.previewOutVar = null;
-  state.pendingGoTransition = null;
   state.u3d = 0;
   if (!keepPlaying) {
     let flip = false;
@@ -2996,21 +2916,16 @@ function loadComboStep(idx, keepPlaying = false) {
 }
 
 function initUI() {
-  const nCount = Object.keys(GRAPH_DATA.nodes).length;
-  const eCount = Object.keys(GRAPH_DATA.edges).length;
-  const cCount = Object.keys(GRAPH_DATA.combos).length;
-  const coldCount = Object.keys(GRAPH_DATA.edges).filter(isColdEdge).length;
-  const vCount = Object.values(GRAPH_DATA.nodes).reduce((acc, n) => acc + Object.keys(n.variants || {}).length, 0);
-  document.getElementById('stats-line').textContent = `${nCount} 大類節點（${vCount} 手位變體）· ${eCount} 轉換招式（${coldCount} 條冷門）· ${cCount} 支 Combo`;
-
-  // Populate combo selector
+  // Populate combo selector with Combo 1, Combo 2, ...
   const cSel = document.getElementById('combo-select');
-  for (const [cid, c] of Object.entries(GRAPH_DATA.combos)) {
+  Object.keys(GRAPH_DATA.combos).forEach((cid, idx) => {
+    const label = `Combo ${idx + 1}`;
+    comboLabelMap[cid] = label;
     const opt = document.createElement('option');
     opt.value = cid;
-    opt.textContent = `${cid} · ${c.title || c.source_file}`;
+    opt.textContent = label;
     cSel.appendChild(opt);
-  }
+  });
   cSel.value = '';
   state.activeComboId = '';
 
@@ -3050,7 +2965,7 @@ function initUI() {
     if (!state.activeComboId) {
       const cids = Object.keys(GRAPH_DATA.combos);
       if (!cids.length) return;
-      state.activeComboId = cids[cids.length - 1];
+      state.activeComboId = cids[0];
       cSel.value = state.activeComboId;
       const stepper = document.getElementById('combo-stepper');
       stepper.classList.remove('hidden');
@@ -3088,14 +3003,7 @@ function initUI() {
     syncPlayBtn();
   });
 
-  document.getElementById('btn-cold-mode').addEventListener('click', (ev) => {
-    state.coldMode = !state.coldMode;
-    ev.currentTarget.classList.toggle('border-amber-500', state.coldMode);
-    ev.currentTarget.classList.toggle('text-amber-500', state.coldMode);
-    renderGraph();
-  });
-
-  document.getElementById('btn-random-cold').addEventListener('click', () => {
+  document.getElementById('btn-random-move').addEventListener('click', () => {
     const curNode = state.selectedType === 'node'
       ? state.selectedId
       : (state.selectedType === 'edge' && state.selectedId ? GRAPH_DATA.edges[state.selectedId].to : null);
@@ -3106,14 +3014,7 @@ function initUI() {
       return true;
     });
     if (!pool.length) pool = Object.keys(GRAPH_DATA.edges);
-    const weights = pool.map(coldScore);
-    const total = weights.reduce((a, b) => a + b, 0);
-    let r = Math.random() * total;
-    let pick = pool[0];
-    for (let i = 0; i < pool.length; i++) {
-      r -= weights[i];
-      if (r <= 0) { pick = pool[i]; break; }
-    }
+    const pick = pool[Math.floor(Math.random() * pool.length)];
     selectEdge(pick, true, state.activeVariantId);
   });
 
@@ -3124,7 +3025,7 @@ function initUI() {
 
   document.getElementById('btn-expand-parallel').addEventListener('click', (ev) => {
     state.expandParallel = !state.expandParallel;
-    ev.currentTarget.textContent = state.expandParallel ? '⊟ 收合平行邊' : '⊞ 展開平行邊';
+    ev.currentTarget.textContent = state.expandParallel ? '⊟ Bundle' : '⊞ Expand';
     ev.currentTarget.classList.toggle('border-[var(--primary)]', state.expandParallel);
     ev.currentTarget.classList.toggle('text-[var(--primary)]', state.expandParallel);
     fitGraphView();
@@ -3151,7 +3052,6 @@ function initUI() {
           return e.from === state.selectedId && (!state.activeVariantId || getEdgeAllowedIn(e).includes(state.activeVariantId));
         });
       }
-      outs.sort((a, b) => coldScore(b) - coldScore(a));
       if (outs.length) selectEdge(outs[0], true, state.activeVariantId);
       return;
     }
@@ -3163,7 +3063,6 @@ function initUI() {
   document.getElementById('scrub-3d').addEventListener('input', (e) => {
     state.playing3d = false;
     state.comboPlaying = false;
-    state.pendingGoTransition = null;
     state.u3d = Number(e.target.value) / 100;
     syncPlayBtn();
     render3D();
@@ -3180,8 +3079,9 @@ function initUI() {
   new ResizeObserver(() => { render3D(); }).observe(stageCanvas.parentElement);
 
   initGraphLayout();
-  const startNode = GRAPH_DATA.nodes.open_pre5 ? 'open_pre5' : Object.keys(GRAPH_DATA.nodes)[0];
-  selectNode(startNode);
+  const startNode = GRAPH_DATA.nodes.open_pre1 ? 'open_pre1' : Object.keys(GRAPH_DATA.nodes)[0];
+  const startVar = (startNode === 'open_pre1' && GRAPH_DATA.nodes.open_pre1.variants?.both) ? 'both' : null;
+  selectNode(startNode, startVar);
   requestAnimationFrame(animLoop);
 }
 
