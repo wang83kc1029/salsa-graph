@@ -28,6 +28,12 @@ def main() -> int:
         action="store_true",
         help="Strip private metadata (e.g. Google Drive file IDs) for public GitHub Pages publishing.",
     )
+    parser.add_argument(
+        "--artifact-out",
+        type=Path,
+        default=None,
+        help="Optional path to also write an Antigravity artifact HTML (keeps gstatic Tailwind, no :root fallback).",
+    )
     args = parser.parse_args()
 
     # 1. Load & validate dataset + auto-resolve combo variants
@@ -78,7 +84,12 @@ def main() -> int:
         return 1
 
     safe_json = json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/")
-    html = template.replace(MARKER, safe_json, 1).replace(ARTIFACT_TW_SRC, PUBLIC_TW_SRC, 1)
+    artifact_html = template.replace(MARKER, safe_json, 1)
+    if args.artifact_out:
+        args.artifact_out.write_text(artifact_html, encoding="utf-8")
+        print(f"Built artifact {args.artifact_out} ({len(artifact_html):,} bytes)")
+
+    html = artifact_html.replace(ARTIFACT_TW_SRC, PUBLIC_TW_SRC, 1)
 
     standalone_theme = """  <style>
     :root {

@@ -130,6 +130,13 @@ footwork_presets:
     slot_swap: false
     turn: { L_deg: 0, F_deg: 360 }
 
+  et2_f_left_turn_123:
+    beats: "123"
+    L: [L_in_place, R_break_back, L_recover_fwd]
+    F: [R_fwd_prep, L_break_fwd_ccw180, R_finish_ccw180]
+    slot_swap: false
+    turn: { L_deg: 0, F_deg: -360 }
+
   et2_cbl_inside_turn_123:
     beats: "123"
     L: [L_open_slot_ccw90, R_break_back, L_pivot_ccw90]
@@ -143,6 +150,13 @@ footwork_presets:
     F: [R_step_fwd, L_cross_spin_cw180, R_finish_cw360]
     slot_swap: true
     turn: { L_deg: -180, F_deg: 540 }
+
+  et2_apache_outside_turn_123:
+    beats: "123"
+    L: [L_open_slot_left_cw90, R_break_back_left, L_pivot_cw90]
+    F: [R_step_fwd, L_cross_right_side_cw180, R_finish_cw360]
+    slot_swap: true
+    turn: { L_deg: 180, F_deg: 540 }
 
   et2_l_right_turn_567:
     beats: "567"

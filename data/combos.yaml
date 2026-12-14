@@ -5,7 +5,7 @@
 
 combos:
   IMG_9259:
-    title: "Hammerlock Hair-Comb → Inside Turn → Leader Head-Comb"
+    title: "Hammerlock Hair Comb → Inside Turn → Leader Hair Comb"
     source_file: "IMG_9259.MOV"
     drive_file_id: "1Mt1g3IDz-LddOAWN6SSK_BfbWSH_OE21"
     recorded_at: "2026-03-07T18:08:28+08:00"
@@ -16,9 +16,9 @@ combos:
       - { bar: 1, beats: "123", t: [0.0, 1.2], edge: cbl_closed_to_open }
       - { bar: 1, beats: "567", t: [1.6, 2.7], edge: hand_switch_crossed_R_over_L }
       - { bar: 2, beats: "123", t: [3.1, 4.3], edge: f_right_turn_crossed_to_hammerlock_FL }
-      - { bar: 2, beats: "567", t: [4.8, 6.0], edge: r_haircomb_F_to_hammerlock_FL_R_Lshoulder }
-      - { bar: 3, beats: "123", t: [6.4, 8.3], edge: inside_turn_from_hammerlock_FL }
-      - { bar: 3, beats: "567", t: [8.5, 9.9], edge: comb_L_head_to_closed }
+      - { bar: 2, beats: "567", t: [4.8, 6.0], edge: f_hair_comb_RR_hammerlock }
+      - { bar: 3, beats: "123", t: [6.4, 8.3], edge: inside_turn_hammerlock_FL }
+      - { bar: 3, beats: "567", t: [8.5, 9.9], edge: l_hair_comb_LL_to_closed }
       - { bar: 4, beats: "123", t: [10.0, 11.0], edge: cbl_closed_to_open }
       - { bar: 4, beats: "567", t: [11.1, 12.4], edge: basic_567_open }
 
@@ -32,12 +32,76 @@ combos:
     bpm_approx: 155
     steps:
       - { bar: 1, beats: "567", t: [0.0, 1.0],  edge: basic_567_open, in_variant: both }
-      - { bar: 2, beats: "123", t: [1.1, 2.7],  edge: outside_turn_RL_high }
-      - { bar: 2, beats: "567", t: [2.9, 4.4],  edge: leader_right_turn_behind_back_RL }
-      - { bar: 3, beats: "123", t: [4.6, 5.9],  edge: f_right_turn_RL_to_open_both }
-      - { bar: 3, beats: "567", t: [6.0, 7.8],  edge: r_haircomb_RL_to_closed }
+      - { bar: 2, beats: "123", t: [1.1, 2.7],  edge: outside_turn_high_RL }
+      - { bar: 2, beats: "567", t: [2.9, 4.4],  edge: l_right_turn_behind_back_RL }
+      - { bar: 3, beats: "123", t: [4.6, 5.9],  edge: f_right_turn_RL }
+      - { bar: 3, beats: "567", t: [6.0, 7.8],  edge: f_hair_comb_RL_to_closed }
       - { bar: 4, beats: "123", t: [7.9, 9.2],  edge: inside_turn_closed_to_open }
-      - { bar: 4, beats: "567", t: [9.3, 10.8], edge: l_head_comb_shoulder_slide_to_RR }
-      - { bar: 5, beats: "123", t: [10.9, 12.2], edge: f_right_turn_RR_to_crossed_L_over_R }
+      - { bar: 4, beats: "567", t: [9.3, 10.8], edge: l_hair_comb_LR_shoulder_slide_to_RR }
+      - { bar: 5, beats: "123", t: [10.9, 12.2], edge: f_right_turn_RR }
       - { bar: 5, beats: "567", t: [12.3, 13.8], edge: sombrero_to_closed }
       - { bar: 6, beats: "123", t: [13.9, 14.4], edge: cbl_closed_to_open, partial: true }
+
+  IMG_0403:
+    title: "Apache → R-L Shoulder Slide → Pizza Hand Shoulder Slide → Waist R-R Inside Turn"
+    source_file: "IMG_0403.MOV"
+    drive_file_id: "1o51Tf9iBg0Y3AZ2xNE0Rg-shdnWR7Zff"
+    recorded_at: "2026-06-06T18:04:51+08:00"
+    style: salsa_on2_et2
+    perspective: leader
+    bpm_approx: 152
+    steps:
+      - { bar: 1, beats: "123", t: [0.3, 2.0],   edge: cbl_closed_to_open, out_variant: both }
+      - { bar: 1, beats: "567", t: [2.0, 3.6],   edge: basic_567_open }
+      - { bar: 2, beats: "123", t: [3.7, 5.0],   edge: outside_turn_apache_RL }
+      - { bar: 2, beats: "567", t: [5.0, 6.6],   edge: l_hair_comb_RL_shoulder_slide_to_LL }
+      - { bar: 3, beats: "123", t: [6.7, 8.2],   edge: f_right_turn_LL }
+      - { bar: 3, beats: "567", t: [8.2, 9.5],   edge: l_hair_comb_LL_to_closed }
+      - { bar: 4, beats: "123", t: [9.6, 10.8],  edge: inside_turn_closed_to_open }
+      - { bar: 4, beats: "567", t: [11.0, 12.5], edge: l_right_turn_pizza_shoulder_slide_to_RR }
+      - { bar: 5, beats: "123", t: [12.6, 14.0], edge: f_right_turn_RR }
+      - { bar: 5, beats: "567", t: [14.0, 15.4], edge: l_hair_comb_crossed_to_RR_prep }
+      - { bar: 6, beats: "123", t: [15.4, 17.1], edge: inside_turn_waist_RR }
+      - { bar: 6, beats: "567", t: [17.1, 18.4], edge: basic_567_open, out_variant: RR }
+
+  IMG_0445:
+    title: "L-R Outside Turn → Behind-the-Back → High R-R Inside Turn → Pizza Hand (No Slide)"
+    source_file: "IMG_0445.MOV"
+    drive_file_id: "1p_SCxzKYSlb-t8tz2SrDaZ-BTtBktWzz"
+    recorded_at: "2026-06-13T18:05:22+08:00"
+    style: salsa_on2_et2
+    perspective: leader
+    bpm_approx: 145
+    steps:
+      - { bar: 1, beats: "123", t: [3.5, 5.8],   edge: f_left_turn_both }
+      - { bar: 1, beats: "567", t: [15.2, 17.2], edge: basic_567_open, out_variant: LR_cbl_prep }
+      - { bar: 2, beats: "123", t: [17.5, 20.7], edge: outside_turn_LR }
+      - { bar: 2, beats: "567", t: [20.8, 23.2], edge: l_right_turn_behind_back_LR_to_RR }
+      - { bar: 3, beats: "123", t: [35.0, 37.5], edge: f_right_turn_RR }
+      - { bar: 3, beats: "567", t: [37.5, 39.7], edge: l_hair_comb_crossed_to_RR_prep }
+      - { bar: 4, beats: "123", t: [47.0, 49.5], edge: inside_turn_high_RR }
+      - { bar: 4, beats: "567", t: [49.5, 51.7], edge: l_right_turn_pizza_RR }
+      - { bar: 5, beats: "123", t: [51.7, 53.7], edge: f_right_turn_RR }
+      - { bar: 5, beats: "567", t: [53.7, 55.8], edge: f_hair_comb_RR_to_open }
+
+  IMG_0532:
+    title: "Closed Inside Turn → Crossed Hair Comb Switch → Double Pizza Hand → Shoulder-Led Inside Turn"
+    source_file: "IMG_0532.MOV"
+    drive_file_id: "1tAmHR2oGKZoWlhpPML75Vi2b4jHWaprz"
+    recorded_at: "2026-06-20T18:09:13+08:00"
+    style: salsa_on2_et2
+    perspective: leader
+    bpm_approx: 148
+    steps:
+      - { bar: 1, beats: "123", t: [0.0, 1.0],   edge: basic_123_open, in_variant: both, out_variant: both }
+      - { bar: 1, beats: "567", t: [1.0, 2.3],   edge: basic_567_open_to_closed }
+      - { bar: 2, beats: "123", t: [2.3, 4.7],   edge: inside_turn_closed_to_open }
+      - { bar: 2, beats: "567", t: [5.0, 6.8],   edge: l_right_turn_behind_back_LR_to_RR }
+      - { bar: 3, beats: "123", t: [7.0, 9.0],   edge: f_right_turn_RR }
+      - { bar: 3, beats: "567", t: [9.0, 10.7],  edge: basic_567_crossed }
+      - { bar: 4, beats: "123", t: [10.7, 12.7], edge: l_hair_comb_crossed_switch_to_R_over_L }
+      - { bar: 4, beats: "567", t: [12.7, 15.5], edge: l_right_turn_double_pizza_to_LL }
+      - { bar: 5, beats: "123", t: [15.7, 17.7], edge: f_right_turn_LL }
+      - { bar: 5, beats: "567", t: [17.7, 19.7], edge: l_hair_comb_LL_to_closed, out_variant: R_back_only }
+      - { bar: 6, beats: "123", t: [19.7, 22.0], edge: inside_turn_shoulder_lead }
+      - { bar: 6, beats: "567", t: [22.3, 24.0], edge: basic_567_open, out_variant: both }

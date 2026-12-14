@@ -22,6 +22,13 @@ nodes:
       standard:
         label: "Standard Closed Frame (CBL Prep)"
         overrides: {}
+      R_back_only:
+        label: "One-Hand Closed Frame (L.R on F Upper Back, L.L Free)"
+        overrides:
+          hands:
+            slots: { L.L: free_mid, L.R: F.L_upper_back, F.L: L.R_shoulder_back, F.R: free_low }
+            holds: []
+            crossing: none
 
   open_pre1:
     name: "Open Position (pre_1)"
@@ -42,6 +49,31 @@ nodes:
       LR:
         label: "Single Hand L-R (Leader Left to Follower Right)"
         overrides: {}
+      LR_cbl_prep:
+        label: "Single Hand L-R + CBL Prep (L Side-Open CCW -25°)"
+        overrides:
+          rel: { L_yaw_deg: -25 }
+          hands:
+            slots: { L.L: F.R_hand, L.R: free_low, F.L: free_low, F.R: L.L_hand }
+            holds:
+              - { pair: [L.L, F.R], place: between_mid, grip: L_under_F }
+            crossing: none
+      LL:
+        label: "Single Hand L-L (Leader Left to Follower Left)"
+        overrides:
+          hands:
+            slots: { L.L: F.L_hand, L.R: free_low, F.L: L.L_hand, F.R: free_low }
+            holds:
+              - { pair: [L.L, F.L], place: between_mid, grip: L_under_F }
+            crossing: none
+      LL_high:
+        label: "Single Hand L-L at Shoulder Height (High Left-to-Left)"
+        overrides:
+          hands:
+            slots: { L.L: F.L_hand, L.R: free_low, F.L: L.L_hand, F.R: free_low }
+            holds:
+              - { pair: [L.L, F.L], place: between_high, grip: L_under_F }
+            crossing: none
       RL:
         label: "Single Hand R-L (Leader Right to Follower Left)"
         overrides:
@@ -58,6 +90,15 @@ nodes:
             holds:
               - { pair: [L.R, F.R], place: between_mid, grip: handshake }
             crossing: none
+      RR_cbl_prep:
+        label: "Single Hand R-R at Waist Height + CBL Prep (L Side-Open CCW -25°)"
+        overrides:
+          rel: { L_yaw_deg: -25 }
+          hands:
+            slots: { L.L: free_low, L.R: F.R_hand, F.L: free_low, F.R: L.R_hand }
+            holds:
+              - { pair: [L.R, F.R], place: between_low, grip: handshake }
+            crossing: none
       both:
         label: "Open Both Hands (L.L-F.R + L.R-F.L)"
         overrides:
@@ -67,7 +108,7 @@ nodes:
               - { pair: [L.L, F.R], place: between_mid, grip: L_under_F }
               - { pair: [L.R, F.L], place: between_mid, grip: L_under_F }
             crossing: none
-      both_cbl_R_high:
+      both_outside_prep:
         label: "Both Hands + High Right Outside Turn Prep (CCW -25° Wind-up)"
         overrides:
           rel: { L_yaw_deg: -25, F_yaw_deg: -25 }
@@ -75,6 +116,16 @@ nodes:
             slots: { L.L: F.R_hand, L.R: F.L_hand, F.L: L.R_hand, F.R: L.L_hand }
             holds:
               - { pair: [L.L, F.R], place: between_mid, grip: L_under_F }
+              - { pair: [L.R, F.L], place: between_high, grip: L_under_F }
+            crossing: none
+      both_apache_prep:
+        label: "Both Hands at Shoulder Height + Apache Prep (L CW +25°, R Foot Back-Left)"
+        overrides:
+          rel: { L_yaw_deg: 25, F_yaw_deg: 15, slot_offset: L_off_left }
+          hands:
+            slots: { L.L: F.R_hand, L.R: F.L_hand, F.L: L.R_hand, F.R: L.L_hand }
+            holds:
+              - { pair: [L.L, F.R], place: between_high, grip: L_under_F }
               - { pair: [L.R, F.L], place: between_high, grip: L_under_F }
             crossing: none
       crossed_R_over_L:
@@ -86,6 +137,15 @@ nodes:
               - { pair: [L.R, F.R], place: between_mid, grip: handshake }
               - { pair: [L.L, F.L], place: between_low, grip: L_under_F }
             crossing: L_R_over_L_L
+      crossed_L_over_R:
+        label: "Crossed Hands Left-over-Right (L-L Top / R-R Bottom)"
+        overrides:
+          hands:
+            slots: { L.L: F.L_hand, L.R: F.R_hand, F.L: L.L_hand, F.R: L.R_hand }
+            holds:
+              - { pair: [L.L, F.L], place: between_mid, grip: L_under_F }
+              - { pair: [L.R, F.R], place: between_low, grip: handshake }
+            crossing: L_L_over_L_R
 
   open_pre5:
     name: "Open Position (pre_5)"
@@ -122,6 +182,14 @@ nodes:
             holds:
               - { pair: [L.R, F.L], place: between_mid, grip: L_under_F }
             crossing: none
+      RR:
+        label: "Single Hand R-R (Handshake Hold)"
+        overrides:
+          hands:
+            slots: { L.L: free_low, L.R: F.R_hand, F.L: free_low, F.R: L.R_hand }
+            holds:
+              - { pair: [L.R, F.R], place: between_mid, grip: handshake }
+            crossing: none
       both:
         label: "Open Both Hands (L.L-F.R + L.R-F.L)"
         overrides:
@@ -149,6 +217,15 @@ nodes:
               - { pair: [L.L, F.L], place: between_mid, grip: L_under_F }
               - { pair: [L.R, F.R], place: between_low, grip: handshake }
             crossing: L_L_over_L_R
+      crossed_R_over_L:
+        label: "Crossed Hands Right-over-Left (R-R Top / L-L Bottom)"
+        overrides:
+          hands:
+            slots: { L.L: F.L_hand, L.R: F.R_hand, F.L: L.L_hand, F.R: L.R_hand }
+            holds:
+              - { pair: [L.R, F.R], place: between_mid, grip: handshake }
+              - { pair: [L.L, F.L], place: between_low, grip: L_under_F }
+            crossing: L_R_over_L_L
 
   hammerlock_FL_pre5:
     name: "Left Hammerlock (pre_5)"
