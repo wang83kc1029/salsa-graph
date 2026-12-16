@@ -1,16 +1,20 @@
 # Low-level controlled vocabulary & reusable On2 (ET2) footwork presets.
-# Spatial normalization for all Nodes:
-#   - Slot axis runs front/back (+Y = toward partner from Leader's view).
-#   - Leader starts facing +Y (0 deg); Follower starts facing -Y (180 deg) when face_to_face.
+# Spatial normalization:
+#   - Slot axis runs front/back (+X toward partner from Leader's initial view).
+#   - Leader starts facing +X (0 deg); Follower starts facing -X (180 deg) when face_to_face.
 #   - Turn angles: positive (+) = Clockwise (Right Turn), negative (-) = Counter-Clockwise (Left/Inside Turn).
 
-phases:
-  pre_1:
+beats:
+  1:
+    legacy_phase: pre_1
     next_beats: "123"
-    description: "After completing 5-6-7 (pause on 8), ready for beats 1-2-3; standard On2 weight: Leader on R, Follower on L"
-  pre_5:
+    default_weights: { L_weight: R, F_weight: L }
+    description: "End of beat 8 (ready to step beat 1); standard On2 weight: L on R, F on L"
+  5:
+    legacy_phase: pre_5
     next_beats: "567"
-    description: "After completing 1-2-3 (pause on 4), ready for beats 5-6-7; standard On2 weight: Leader on L, Follower on R"
+    default_weights: { L_weight: L, F_weight: R }
+    description: "End of beat 4 (ready to step beat 5); standard On2 weight: L on L, F on R"
 
 rel_enums:
   facing:
@@ -31,7 +35,6 @@ rel_enums:
 foot_weights: [L, R, both]
 
 # Unified Body Anchor Vocabulary ({L|F}.{side}_{part}[_{front|back}])
-# Used for both hand slot targets AND hand-hold spatial placement.
 anchors:
   hands:
     - L.L_hand
@@ -79,13 +82,11 @@ anchors:
     - free_mid
     - free_high
 
-# Extra spatial places for joined hand-holds floating between dancers
 between_places:
   - between_low
   - between_mid
   - between_high
 
-# Single hand-hold grip styles
 grips:
   L_under_F: "Leader palm up underneath, Follower fingers lightly resting on top (standard hook)"
   L_over_F: "Leader palm resting over Follower's hand"
@@ -94,80 +95,98 @@ grips:
   L_holds_F_wrist: "Leader holds Follower's wrist"
   reverse_thumb: "Reverse grip (thumb down)"
 
-# Two-hand arm layering when both pairs are connected
 crossings:
   none: "Parallel / uncrossed, or single-hand hold"
   L_R_over_L_L: "Leader right arm over left arm (Right-over-Left)"
   L_L_over_L_R: "Leader left arm over right arm (Left-over-Right)"
 
 # Reusable 3-beat Salsa On2 (Eddie Torres / NY On2) footwork templates
+# L_stride / F_stride: [beat_1_or_5, beat_2_or_6, beat_3_or_7] forward/back meters in dancer-local frame
 footwork_presets:
   et2_basic_123:
     beats: "123"
+    start_beat: 1
     L: [L_in_place, R_break_back, L_recover_fwd]
     F: [R_in_place, L_break_fwd, R_recover_back]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 0 }
+    L_stride: [-0.12, -0.25, 0.06]
+    F_stride: [0.12, 0.25, -0.06]
 
   et2_basic_567:
     beats: "567"
+    start_beat: 5
     L: [R_step_fwd, L_break_fwd, R_recover_back]
     F: [L_step_back, R_break_back, L_recover_fwd]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 0 }
+    L_stride: [0.14, 0.25, -0.06]
+    F_stride: [-0.13, -0.25, 0.06]
 
   et2_cbl_123:
     beats: "123"
+    start_beat: 1
     L: [L_open_slot_ccw90, R_break_back, L_pivot_ccw90]
     F: [R_step_fwd, L_cross_slot, R_turn_ccw180]
-    slot_swap: true
-    turn: { L_deg: -180, F_deg: -180 }
+    L_stride: [-0.12, -0.25, 0.06]
+    F_stride: [0.16, 0.25, 0.08]
+
+  et2_rev_cbl_123:
+    beats: "123"
+    start_beat: 1
+    L: [L_open_slot_left_cw90, R_break_back_left, L_pivot_cw90]
+    F: [R_step_fwd, L_cross_slot_right, R_turn_cw180]
+    L_stride: [-0.12, -0.25, 0.06]
+    F_stride: [0.16, 0.25, 0.08]
 
   et2_f_right_turn_123:
     beats: "123"
+    start_beat: 1
     L: [L_in_place, R_break_back, L_recover_fwd]
     F: [R_fwd_prep, L_break_fwd_cw180, R_finish_cw180]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 360 }
+    L_stride: [-0.10, -0.22, 0.05]
+    F_stride: [0.12, 0.16, -0.04]
 
   et2_f_left_turn_123:
     beats: "123"
+    start_beat: 1
     L: [L_in_place, R_break_back, L_recover_fwd]
     F: [R_fwd_prep, L_break_fwd_ccw180, R_finish_ccw180]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: -360 }
+    L_stride: [-0.10, -0.22, 0.05]
+    F_stride: [0.12, 0.16, -0.04]
 
   et2_cbl_inside_turn_123:
     beats: "123"
+    start_beat: 1
     L: [L_open_slot_ccw90, R_break_back, L_pivot_ccw90]
     F: [R_step_fwd, L_cross_spin_ccw360, R_finish_ccw180]
-    slot_swap: true
-    turn: { L_deg: -180, F_deg: -540 }
+    L_stride: [-0.12, -0.25, 0.06]
+    F_stride: [0.16, 0.25, 0.08]
 
   et2_cbl_outside_turn_123:
     beats: "123"
+    start_beat: 1
     L: [L_open_slot_ccw90, R_break_back, L_pivot_ccw90]
     F: [R_step_fwd, L_cross_spin_cw180, R_finish_cw360]
-    slot_swap: true
-    turn: { L_deg: -180, F_deg: 540 }
+    L_stride: [-0.12, -0.25, 0.06]
+    F_stride: [0.16, 0.25, 0.08]
 
   et2_apache_outside_turn_123:
     beats: "123"
+    start_beat: 1
     L: [L_open_slot_left_cw90, R_break_back_left, L_pivot_cw90]
     F: [R_step_fwd, L_cross_right_side_cw180, R_finish_cw360]
-    slot_swap: true
-    turn: { L_deg: 180, F_deg: 540 }
+    L_stride: [-0.12, -0.25, 0.06]
+    F_stride: [0.16, 0.25, 0.08]
 
   et2_l_right_turn_567:
     beats: "567"
+    start_beat: 5
     L: [R_fwd_prep, L_pivot_cw180, R_finish_cw180]
     F: [L_step_back, R_break_back, L_recover_fwd]
-    slot_swap: false
-    turn: { L_deg: 360, F_deg: 0 }
+    L_stride: [0.12, 0.16, -0.04]
+    F_stride: [-0.13, -0.25, 0.06]
 
   et2_l_left_turn_567:
     beats: "567"
+    start_beat: 5
     L: [R_fwd_prep, L_pivot_ccw180, R_finish_ccw180]
     F: [L_step_back, R_break_back, L_recover_fwd]
-    slot_swap: false
-    turn: { L_deg: -360, F_deg: 0 }
+    L_stride: [0.12, 0.16, -0.04]
+    F_stride: [-0.13, -0.25, 0.06]

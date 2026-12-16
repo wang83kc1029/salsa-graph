@@ -1,579 +1,1061 @@
-# Reusable half-bar (4-beat: 123 or 567) Pattern Edges between Macro Nodes.
-# Naming convention:
-#   - Edge ID: {role_or_family}_{action}_{hand_or_modifier}[_{target}] (l_ = Leader, f_ = Follower)
-#   - pattern_type: 9 canonical UI filter categories
-#       (basic, cbl, inside_turn, outside_turn, follower_right_turn,
-#        leader_right_turn, hair_comb, sombrero, hand_switch)
-#   - anim_style: specific 3D motion synthesis style
-#   - Input/Output rules: require_in (list or [any]), default_out + EITHER allow_out OR prohibit_out
+# Salsa On2 Move Families & Mid Variants (Orthogonal State Machine Schema)
+#
+# Golden End-Stance Default Rule:
+#   - end_beat == 1 (567 moves): default allowed end stances = [neutral, cbl_prep]
+#     (automatically intersected with End Hand's compatible stances; plus optional extra_end_preps / minus prohibit_end_preps)
+#   - end_beat == 5 (123 moves): default allowed end stances = [neutral]
+#
+# Motion DSL:
+#   Offline LLM-compiled structured parameters from `description`, read directly by the deterministic 3D engine.
 
-edges:
-  cbl_closed_to_open:
-    name: "Cross Body Lead (Closed → Open)"
-    pattern_type: cbl
-    anim_style: cbl
-    beats: "123"
-    from: closed_pre1
-    require_in: [standard]
-    to: open_pre5
-    default_out: LR
-    prohibit_out: [LL, crossed_L_over_R, crossed_R_over_L, RR]
-    slot_swap: true
-    turn: { L_deg: -180, F_deg: -180 }
+families:
+  basic:
+    name: "Basic"
+    has_mid_variants: false
+    description: "In-place On2 footwork keeping current position & hand pairing (may adjust hand height & step-7 stance prep)."
+
+  hand_switch:
+    name: "Hand Switch"
+    has_mid_variants: false
+    description: "Switch hand pairing in Open Position on beat 123 or 567 (may also set step-7 stance prep on 567)."
+
+  change_position:
+    name: "Change Position"
+    has_mid_variants: false
+    description: "Transition relative body distance between Open Position and Closed Position."
+
+  cbl:
+    name: "Cross Body Lead (CBL)"
+    has_mid_variants: true
+    description: "Right-channel CBL (L -180°, F -180° from cbl_prep) and left-channel Reverse CBL (L +180°, F +180° from rev_cbl_prep) in Closed or Open Position."
+
+  inside_turn:
+    name: "Inside Turn"
+    has_mid_variants: true
+    description: "Right-channel slot swap + Follower 1.5-turn CCW spin (L -180°, F -540°). Strictly requires cbl_prep on beat 1."
+
+  outside_turn:
+    name: "Outside Turn"
+    has_mid_variants: true
+    description: "Right-channel slot swap + Follower 1.5-turn CW spin (L -180°, F +540°). Strictly requires open + cbl_prep on beat 1."
+
+  apache:
+    name: "Apache"
+    has_mid_variants: true
+    description: "Reverse left-channel slot swap with Follower 1.5-turn CW spin (L +180°, F +540°). Strictly requires open + rev_cbl_prep on beat 1."
+
+  follower_right_turn:
+    name: "Follower Right Turn"
+    has_mid_variants: true
+    description: "In-place 360° CW Follower turn on beat 123. Strictly requires open + neutral stance."
+
+  follower_left_turn:
+    name: "Follower Left Turn"
+    has_mid_variants: true
+    description: "In-place 360° CCW Follower turn on beat 123. Strictly requires open + neutral stance."
+
+  leader_right_turn:
+    name: "Leader Right Turn"
+    has_mid_variants: true
+    description: "In-place 360° CW Leader turn on beat 567."
+
+  hair_comb:
+    name: "Hair Comb"
+    has_mid_variants: true
+    description: "Leader or Follower hair-comb hand arcs over crown, behind occiput, and down nape."
+
+  sombrero:
+    name: "Sombrero"
+    has_mid_variants: true
+    description: "Simultaneous connected two-hand hair comb over both heads into Closed Position."
+
+moves:
+  # ==================== 1. BASIC ====================
+  basic:
+    family: basic
+    name: "Basic Step"
+    full_name: "Basic"
+    precondition:
+      positions: [open, closed]
+      beats: [1, 5]
+      hands: [any]
+      stances: [any]
+    end_pose:
+      beat_rule: flip
+      position_rule: same
+      hand_rule: same_pairing
+      default_prep: neutral
+    footwork: flip_basic
+    description: "Standard On2 basic step keeping the same body position and hand pairing, while allowing hand height adjustments (e.g., raising hands for prep) and step-7 stance prep (cbl_prep / rev_cbl_prep)."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 0 }
+      style: basic
+
+  # ==================== 2. HAND SWITCH ====================
+  hand_switch:
+    family: hand_switch
+    name: "Hand Switch"
+    full_name: "Hand Switch"
+    precondition:
+      positions: [open]
+      beats: [1, 5]
+      hands: ["LR", "RL", "RR", "RR_L", "LL", "LL_H", "LR+RL", "LR+RL_H", "LR_H+RL_H", "RR/LL", "LL/RR"]
+      stances: [any]
+    end_pose:
+      beat_rule: flip
+      position_rule: same
+      hand_rule: diff_pairing_non_hammerlock
+      default_prep: neutral
+    footwork: flip_basic
+    description: "Switch to a different Open Position hand pairing (single, parallel, or crossed) on beat 123 or 567; on beat 567 may also enter cbl_prep or rev_cbl_prep simultaneously."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 0 }
+      style: hand_switch
+
+  # ==================== 3. CHANGE POSITION ====================
+  change_pos_open_to_closed:
+    family: change_position
+    name: "Open → Closed"
+    full_name: "Change Position (Open → Closed)"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["LR+RL", "LR", "RL"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: closed
+          allow_hands: ["LR+L.R@F.back+F.L@L.Rsh", "L.R@F.back+F.L@L.Rsh"]
+          default_hand: "LR+L.R@F.back+F.L@L.Rsh"
+      default_position: closed
+      default_prep: cbl_prep
+    footwork: et2_basic_567
+    description: "During 5-6-7, Leader closes distance and places his right hand on Follower's upper back (F.L on L's right shoulder), transitioning from Open to Closed Position."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 0 }
+      style: basic
+
+  change_pos_closed_to_open:
+    family: change_position
+    name: "Closed → Open"
+    full_name: "Change Position (Closed → Open)"
+    precondition:
+      positions: [closed]
+      beats: [1, 5]
+      hands: ["LR+L.R@F.back+F.L@L.Rsh", "L.R@F.back+F.L@L.Rsh"]
+      stances: [any]
+    end_pose:
+      beat_rule: flip
+      targets:
+        - position: open
+          allow_hands: ["LR", "LR+RL", "RL"]
+          default_hand: "LR"
+      default_position: open
+      default_prep: neutral
+    footwork: flip_basic
+    description: "Release the back frame and step back to medium distance, transitioning cleanly from Closed Position to Open Position."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 0 }
+      style: basic
+
+  # ==================== 4. CBL ====================
+  cbl_closed:
+    family: cbl
+    name: "Closed Frame"
+    full_name: "CBL · Closed Frame"
+    precondition:
+      positions: [closed]
+      beats: [1]
+      hands: ["LR+L.R@F.back+F.L@L.Rsh"]
+      stances: [cbl_prep]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["LR", "LR+RL", "RL", "LR+RL_H"]
+          default_hand: "LR"
+        - position: closed
+          allow_hands: ["LR+L.R@F.back+F.L@L.Rsh"]
+          default_hand: "LR+L.R@F.back+F.L@L.Rsh"
+      default_position: open
+      default_prep: neutral
     footwork: et2_cbl_123
-    description: "From Closed Position, Leader opens 90° CCW off-slot to the right on beat 1, leads Follower across the slot on beat 2 with the right hand on her back, and returns to the slot completing -180° on beat 3. Ends in Open Position (defaults to single L-R, or catches both hands / R-L)."
+    description: "From Closed Position (cbl_prep), Leader opens 90° CCW off-slot right on beat 1, leads Follower across the slot on beat 2 with his right hand on her back, and completes -180° on beat 3—finishing in Open Position or maintaining Closed Frame."
+    motion:
+      travel: cbl_right
+      turns: { L_deg: -180, F_deg: -180 }
+      style: cbl_closed
 
-  inside_turn_closed_to_open:
-    name: "Inside Turn (Closed L-R)"
-    pattern_type: inside_turn
-    anim_style: inside_turn_closed
-    beats: "123"
-    from: closed_pre1
-    require_in: [standard]
-    to: open_pre5
-    default_out: LR
-    prohibit_out: [LL, crossed_L_over_R, crossed_R_over_L, RR]
-    slot_swap: true
-    turn: { L_deg: -180, F_deg: -540 }
+  cbl_open:
+    family: cbl
+    name: "Open Position"
+    full_name: "CBL · Open Position"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["LR", "RL", "RR", "RR_L", "LL", "LL_H", "LR+RL", "LR+RL_H", "LR_H+RL_H", "RR/LL", "LL/RR"]
+      stances: [cbl_prep]
+    end_pose:
+      beat: 5
+      position_rule: same
+      hand_rule: open_non_hammerlock_keep_default
+      default_prep: neutral
+    footwork: et2_cbl_123
+    description: "From any non-Hammerlock Open hand hold (cbl_prep), Leader opens off-slot to the right and leads Follower straight across the slot (-180° swap), defaulting to the same hand hold or switching to any non-Hammerlock Open hand."
+    motion:
+      travel: cbl_right
+      turns: { L_deg: -180, F_deg: -180 }
+      style: cbl_open
+
+  rev_cbl_closed:
+    family: cbl
+    name: "Reverse · Closed Frame"
+    full_name: "Reverse CBL · Closed Frame"
+    precondition:
+      positions: [closed]
+      beats: [1]
+      hands: ["LR+L.R@F.back+F.L@L.Rsh"]
+      stances: [rev_cbl_prep]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["LR", "LR+RL", "RL", "LR+RL_H"]
+          default_hand: "LR"
+        - position: closed
+          allow_hands: ["LR+L.R@F.back+F.L@L.Rsh"]
+          default_hand: "LR+L.R@F.back+F.L@L.Rsh"
+      default_position: open
+      default_prep: neutral
+    footwork: et2_rev_cbl_123
+    description: "From Closed Position (rev_cbl_prep), Leader opens 90° CW off-slot to his LEFT on beat 1, guides Follower past his right side across the slot on beat 2, and completes +180° on beat 3—finishing in Open Position or maintaining Closed Frame."
+    motion:
+      travel: cbl_left_apache
+      turns: { L_deg: 180, F_deg: 180 }
+      style: rev_cbl_closed
+
+  rev_cbl_open:
+    family: cbl
+    name: "Reverse · Open Position"
+    full_name: "Reverse CBL · Open Position"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["LR", "RL", "RR", "RR_L", "LL", "LL_H", "LR+RL", "LR+RL_H", "LR_H+RL_H", "RR/LL", "LL/RR"]
+      stances: [rev_cbl_prep]
+    end_pose:
+      beat: 5
+      position_rule: same
+      hand_rule: open_non_hammerlock_keep_default
+      default_prep: neutral
+    footwork: et2_rev_cbl_123
+    description: "From any non-Hammerlock Open hand hold (rev_cbl_prep), Leader opens off-slot to his LEFT and leads Follower across his right side (+180° clockwise swap), defaulting to the same hand hold or switching to any non-Hammerlock Open hand."
+    motion:
+      travel: cbl_left_apache
+      turns: { L_deg: 180, F_deg: 180 }
+      style: rev_cbl_open
+
+  # ==================== 5. INSIDE TURN ====================
+  inside_turn_closed_LR:
+    family: inside_turn
+    name: "Closed L-R Overhead"
+    full_name: "Inside Turn · Closed L-R Overhead"
+    precondition:
+      positions: [closed]
+      beats: [1]
+      hands: ["LR+L.R@F.back+F.L@L.Rsh"]
+      stances: [cbl_prep]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["LR", "LR+RL", "RL", "LR+RL_H"]
+          default_hand: "LR"
+      default_position: open
+      default_prep: neutral
     footwork: et2_cbl_inside_turn_123
-    description: "From Closed Position, Leader opens off-slot to the right, releases the back frame, and raises the left hand (L.L-F.R) to lead Follower through a 1.5-turn CCW Inside Turn across the slot into Open Position."
+    description: "From Closed Position (cbl_prep), Leader opens right off-slot, releases the back frame, and lifts L.L-F.R overhead to lead Follower through a 1.5-turn CCW Inside Turn across the slot."
+    motion:
+      travel: cbl_right
+      turns: { L_deg: -180, F_deg: -540 }
+      style: inside_turn_closed
 
-  inside_turn_shoulder_lead:
-    name: "Inside Turn (Shoulder Lead / Free)"
-    pattern_type: inside_turn
-    anim_style: inside_turn_shoulder_lead
-    beats: "123"
-    from: closed_pre1
-    require_in: [R_back_only, standard]
-    to: open_pre5
-    default_out: both
-    allow_out: [both, LR]
-    slot_swap: true
-    turn: { L_deg: -180, F_deg: -540 }
+  inside_turn_shoulder_free:
+    family: inside_turn
+    name: "Shoulder Lead (Free)"
+    full_name: "Inside Turn · Shoulder Lead (Free)"
+    precondition:
+      positions: [closed]
+      beats: [1]
+      hands: ["L.R@F.back+F.L@L.Rsh", "LR+L.R@F.back+F.L@L.Rsh"]
+      stances: [cbl_prep]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["LR+RL", "LR"]
+          default_hand: "LR+RL"
+      default_position: open
+      default_prep: neutral
     footwork: et2_cbl_inside_turn_123
-    description: "From One-Hand Closed Frame (L.R on Follower's upper back), Leader opens off-slot to the right, guides Follower forward with his right hand, and gently touches/pushes Follower's right shoulder with his left hand to launch a free 1.5-turn CCW Inside Turn, catching both hands on the finish."
+    description: "From Closed back frame (cbl_prep), Leader guides Follower forward with his right hand on her back and taps her right shoulder with his left hand to launch a free 1.5-turn CCW Inside Turn, catching Open Position."
+    motion:
+      travel: cbl_right
+      turns: { L_deg: -180, F_deg: -540 }
+      style: inside_turn_shoulder_lead
 
-  inside_turn_hammerlock_FL:
-    name: "Inside Turn (Hammerlock Unwrap L-L)"
-    pattern_type: inside_turn
-    anim_style: inside_turn_hammerlock
-    beats: "123"
-    from: hammerlock_FL_pre1
-    require_in: [R_Lshoulder]
-    to: open_pre5
-    default_out: LL
-    allow_out: [LL]
-    slot_swap: true
-    turn: { L_deg: -180, F_deg: -540 }
+  inside_turn_hammerlock_LL:
+    family: inside_turn
+    name: "Hammerlock Unwrap (L-L)"
+    full_name: "Inside Turn · Hammerlock Unwrap (L-L)"
+    precondition:
+      positions: [closed]
+      beats: [1]
+      hands: ["LL@F.Rwaist_b+L.R@F.Lsh"]
+      stances: [cbl_prep]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["LL"]
+          default_hand: "LL"
+      default_position: open
+      default_prep: neutral
     footwork: et2_cbl_inside_turn_123
-    description: "Leader opens off-slot to the right on beat 1, sends Follower across with his right hand from her left shoulder on beat 2, and keeps L-L connected throughout to unwrap the Hammerlock via a 1.5-turn CCW Inside Turn into a low L-L hold."
+    description: "From close Left Hammerlock (cbl_prep), Leader opens right off-slot, guides Follower across from her left shoulder, and keeps L-L connected throughout to unwrap the Hammerlock via a 1.5-turn CCW Inside Turn."
+    motion:
+      travel: cbl_right
+      turns: { L_deg: -180, F_deg: -540 }
+      style: inside_turn_hammerlock
 
-  inside_turn_waist_RR:
-    name: "Inside Turn (Waist R-R)"
-    pattern_type: inside_turn
-    anim_style: inside_turn_waist_RR
-    beats: "123"
-    from: open_pre1
-    require_in: [RR_cbl_prep, RR]
-    to: open_pre5
-    default_out: RR
-    allow_out: [RR, both, LR]
-    slot_swap: true
-    turn: { L_deg: -180, F_deg: -540 }
+  inside_turn_open_RR_waist:
+    family: inside_turn
+    name: "Waist R-R (Low)"
+    full_name: "Inside Turn · Waist R-R (Low)"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["RR_L", "RR"]
+      stances: [cbl_prep]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["RR", "LR+RL", "LR"]
+          default_hand: "RR"
+      default_position: open
+      default_prep: neutral
     footwork: et2_cbl_inside_turn_123
-    description: "Keeping R-R handshake hold low at waist height (without lifting overhead), Leader opens off-slot to the right and redirects Follower across the slot through a 1.5-turn CCW Inside Turn, finishing in R-R."
+    description: "From Open R-R (cbl_prep), Leader keeps R-R low at waist height without lifting overhead while redirecting Follower across the slot through a 1.5-turn CCW Inside Turn."
+    motion:
+      travel: cbl_right
+      turns: { L_deg: -180, F_deg: -540 }
+      style: inside_turn_waist_RR
 
-  inside_turn_high_RR:
-    name: "Inside Turn (High R-R)"
-    pattern_type: inside_turn
-    anim_style: inside_turn_high_RR
-    beats: "123"
-    from: open_pre1
-    require_in: [RR_cbl_prep, RR]
-    to: open_pre5
-    default_out: RR
-    allow_out: [RR, both, LR]
-    slot_swap: true
-    turn: { L_deg: -180, F_deg: -540 }
+  inside_turn_open_RR_high:
+    family: inside_turn
+    name: "High R-R (Overhead)"
+    full_name: "Inside Turn · High R-R (Overhead)"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["RR_L", "RR"]
+      stances: [cbl_prep]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["RR", "LR+RL", "LR"]
+          default_hand: "RR"
+      default_position: open
+      default_prep: neutral
     footwork: et2_cbl_inside_turn_123
-    description: "From side-open R-R prep, Leader leads Follower forward on beat 1 at waist height, then lifts R-R overhead on beats 2-3 to lead a 1.5-turn CCW Inside Turn across the slot, finishing in R-R."
+    description: "From Open R-R (cbl_prep), Leader sends Follower forward at waist height on beat 1, then lifts R-R overhead on beats 2-3 to lead a 1.5-turn CCW Inside Turn across the slot."
+    motion:
+      travel: cbl_right
+      turns: { L_deg: -180, F_deg: -540 }
+      style: inside_turn_high_RR
 
+  # ==================== 6. OUTSIDE TURN ====================
   outside_turn_LR:
-    name: "Outside Turn (L-R)"
-    pattern_type: outside_turn
-    anim_style: outside_turn_LR
-    beats: "123"
-    from: open_pre1
-    require_in: [LR_cbl_prep, LR]
-    to: open_pre5
-    default_out: LR
-    allow_out: [LR, both]
-    slot_swap: true
-    turn: { L_deg: -180, F_deg: 540 }
+    family: outside_turn
+    name: "Single L-R Overhead"
+    full_name: "Outside Turn · Single L-R Overhead"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["LR"]
+      stances: [cbl_prep]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["LR", "LR+RL"]
+          default_hand: "LR"
+      default_position: open
+      default_prep: neutral
     footwork: et2_cbl_outside_turn_123
-    description: "From single L-R CBL prep, Leader opens off-slot to the right and lifts L.L-F.R overhead to lead Follower across the slot through a 1.5-turn CW Outside Turn, finishing in L-R (or catching both hands)."
+    description: "From Open L-R (cbl_prep), Leader opens right off-slot and lifts L.L-F.R overhead to lead Follower across the slot through a 1.5-turn CW Outside Turn."
+    motion:
+      travel: cbl_right
+      turns: { L_deg: -180, F_deg: 540 }
+      style: outside_turn_LR
 
   outside_turn_high_RL:
-    name: "Outside Turn (High R-L)"
-    pattern_type: outside_turn
-    anim_style: outside_turn_high_RL
-    beats: "123"
-    from: open_pre1
-    require_in: [both_outside_prep]
-    to: open_pre5
-    default_out: RL
-    allow_out: [RL, both, both_R_high]
-    slot_swap: true
-    turn: { L_deg: -180, F_deg: 540 }
+    family: outside_turn
+    name: "High R-L (Release L)"
+    full_name: "Outside Turn · High R-L (Release L)"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["LR+RL_H"]
+      stances: [cbl_prep]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["RL", "LR+RL", "LR+RL_H"]
+          default_hand: "RL"
+      default_position: open
+      default_prep: neutral
     footwork: et2_cbl_outside_turn_123
-    description: "Starting from the High-Right CCW wind-up prep, Leader opens off-slot to the right, releases the left hand mid-turn, and leads Follower through a 1.5-turn CW Outside Turn overhead with R-L. Finishes in R-L or catches both hands."
-
-  outside_turn_apache_RL:
-    name: "Outside Turn · Apache (Reverse R-L)"
-    pattern_type: outside_turn
-    anim_style: apache_outside_turn_RL
-    beats: "123"
-    from: open_pre1
-    require_in: [both_apache_prep]
-    to: open_pre5
-    default_out: RL
-    allow_out: [RL, both, both_R_high]
-    slot_swap: true
-    turn: { L_deg: 180, F_deg: 540 }
-    footwork: et2_apache_outside_turn_123
-    description: "From Apache Prep (both hands at shoulder height, Leader yawed CW with right foot slightly back-left), Leader opens off-slot to his LEFT (opposite side of standard CBL), releases the left hand, and leads Follower across his right side through a 1.5-turn CW Outside Turn with R-L overhead."
+    description: "From Open High-Right (LR+RL_H, cbl_prep), Leader opens right off-slot, releases the left hand mid-turn, and leads a 1.5-turn CW Outside Turn overhead with R-L."
+    motion:
+      travel: cbl_right
+      turns: { L_deg: -180, F_deg: 540 }
+      style: outside_turn_high_RL
 
   outside_turn_high_RR:
-    name: "Outside Turn (High R-R)"
-    pattern_type: outside_turn
-    anim_style: outside_turn_high_RR
-    beats: "123"
-    from: open_pre1
-    require_in: [RR_cbl_prep, RR]
-    to: open_pre5
-    default_out: RR
-    allow_out: [RR, both, LR]
-    slot_swap: true
-    turn: { L_deg: -180, F_deg: 540 }
+    family: outside_turn
+    name: "High R-R (Overhead)"
+    full_name: "Outside Turn · High R-R (Overhead)"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["RR_L", "RR"]
+      stances: [cbl_prep]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["RR", "LR+RL", "LR"]
+          default_hand: "RR"
+      default_position: open
+      default_prep: neutral
     footwork: et2_cbl_outside_turn_123
-    description: "From R-R CBL prep, Leader opens off-slot to the right and lifts the R-R handshake hold high overhead to lead Follower across the slot through a 1.5-turn CW Outside Turn, finishing in R-R."
+    description: "From Open R-R CBL prep (RR_L / RR, cbl_prep), Leader opens right off-slot and lifts the R-R handshake hold high overhead to lead Follower across the slot through a 1.5-turn CW Outside Turn, finishing in R-R."
+    motion:
+      travel: cbl_right
+      turns: { L_deg: -180, F_deg: 540 }
+      style: outside_turn_high_RR
 
-  basic_123_open:
-    name: "Open Basic 1-2-3"
-    pattern_type: basic
-    anim_style: basic
-    beats: "123"
-    from: open_pre1
-    require_in: [any]
-    to: open_pre5
-    default_out: LR
-    prohibit_out: [crossed_L_over_R, crossed_R_over_L]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 0 }
-    footwork: et2_basic_123
-    description: "Standard On2 Open Position 1-2-3 basic step in place, allowing smooth hand holds or resets without slot swap or turns."
+  # ==================== 7. APACHE ====================
+  apache_reverse_outside_RL:
+    family: apache
+    name: "Reverse Outside Turn (R-L)"
+    full_name: "Apache · Reverse Outside Turn (R-L)"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["LR_H+RL_H"]
+      stances: [rev_cbl_prep]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["RL", "LR+RL", "LR+RL_H"]
+          default_hand: "RL"
+      default_position: open
+      default_prep: neutral
+    footwork: et2_apache_outside_turn_123
+    description: "From Rev CBL Prep (LR_H+RL_H, rev_cbl_prep), Leader opens off-slot to his LEFT (CW +180°), releases his left hand, and leads Follower across his right side through a 1.5-turn CW Outside Turn with R-L overhead."
+    motion:
+      travel: cbl_left_apache
+      turns: { L_deg: 180, F_deg: 540 }
+      style: apache_outside_turn_RL
 
-  basic_567_open:
-    name: "Open Basic 5-6-7"
-    pattern_type: basic
-    anim_style: basic
-    beats: "567"
-    from: open_pre5
-    require_in: [any]
-    to: open_pre1
-    default_out: LR
-    prohibit_out: [crossed_R_over_L, crossed_L_over_R]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 0 }
-    footwork: et2_basic_567
-    description: "Standard On2 Open Position 5-6-7 basic step. Allows smooth hand transitions or prep wind-ups (such as switching to both hands, L-R CBL prep, Outside Turn prep, or Apache prep)."
+  # ==================== 8. FOLLOWER RIGHT TURN ====================
+  f_rt_crossed_hammerlock:
+    family: follower_right_turn
+    name: "Crossed → Hammerlock"
+    full_name: "Follower Right Turn · Crossed → Hammerlock"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["RR/LL"]
+      stances: [neutral]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["LL@F.Rwaist_b+RR_H"]
+          default_hand: "LL@F.Rwaist_b+RR_H"
+      default_position: open
+      default_prep: neutral
+    footwork: et2_f_right_turn_123
+    description: "From Crossed Right-over-Left (neutral), Leader raises R-R overhead to turn Follower 360° CW while keeping L-L low to wrap her left arm behind her right waist into a Left Hammerlock."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 360 }
+      style: f_right_turn_hammerlock
 
-  basic_567_open_to_closed:
-    name: "Open Basic 5-6-7 → Closed"
-    pattern_type: basic
-    anim_style: basic
-    beats: "567"
-    from: open_pre5
-    require_in: [both, LR, RL]
-    to: closed_pre1
-    default_out: standard
-    allow_out: [standard, R_back_only]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 0 }
-    footwork: et2_basic_567
-    description: "During the 5-6-7 basic, Leader closes distance and places his right hand on Follower's upper back (with Follower's left hand on Leader's right shoulder), transitioning cleanly into Closed Position."
+  f_rt_RL:
+    family: follower_right_turn
+    name: "R-L Overhead"
+    full_name: "Follower Right Turn · R-L Overhead"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["RL", "LR+RL", "LR+RL_H"]
+      stances: [neutral]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["LR+RL_H", "LR+RL", "RL"]
+          default_hand: "LR+RL_H"
+      default_position: open
+      default_prep: neutral
+    footwork: et2_f_right_turn_123
+    description: "From R-L or Both Hands (neutral), Leader raises R-L overhead to lead a 360° CW Follower Right Turn in place, optionally catching Follower's right hand low on the finish."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 360 }
+      style: f_right_turn_RL
 
-  basic_567_crossed:
-    name: "Crossed Basic 5-6-7"
-    pattern_type: basic
-    anim_style: basic
-    beats: "567"
-    from: open_pre5
-    require_in: [crossed_L_over_R, crossed_R_over_L]
-    to: open_pre1
-    default_out: crossed_L_over_R
-    allow_out: [crossed_L_over_R, crossed_R_over_L]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 0 }
-    footwork: et2_basic_567
-    description: "In-place 5-6-7 basic maintaining the two-hand crossed hold (Left-over-Right or Right-over-Left) with relaxed shoulders."
+  f_rt_RR_single:
+    family: follower_right_turn
+    name: "R-R Single (No Cross Catch)"
+    full_name: "Follower Right Turn · R-R Single"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["RR"]
+      stances: [neutral]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["RR", "LR+RL", "LR+RL_H"]
+          default_hand: "RR"
+      default_position: open
+      default_prep: neutral
+    footwork: et2_f_right_turn_123
+    description: "From R-R handshake (neutral), Leader raises R-R overhead for a clean 360° CW Follower Right Turn in place without catching crossed L-L, finishing in R-R or opening to both hands."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 360 }
+      style: f_right_turn_RR_single
 
-  hand_switch_crossed_R_over_L:
-    name: "Hand Switch (Crossed R-over-L)"
-    pattern_type: hand_switch
-    anim_style: hand_switch_crossed
-    beats: "567"
-    from: open_pre5
-    require_in: [LR, both, RL]
-    to: open_pre1
-    default_out: crossed_R_over_L
-    allow_out: [crossed_R_over_L]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 0 }
-    footwork: et2_basic_567
-    description: "During the 5-6-7 basic, Leader catches Follower's right hand in a handshake hold (R-R) on beat 5 and connects left-to-left underneath (L-L) on beat 6, forming a Right-over-Left crossed hold."
+  f_rt_RR_catch_crossed:
+    family: follower_right_turn
+    name: "R-R → Early Catch L-L (Crossed)"
+    full_name: "Follower Right Turn · R-R → Crossed LL/RR"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["RR"]
+      stances: [neutral]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["LL/RR"]
+          default_hand: "LL/RR"
+      default_position: open
+      default_prep: neutral
+    footwork: et2_f_right_turn_123
+    description: "From R-R handshake (neutral), Leader leads a 360° CW Follower Right Turn while catching Follower's left hand early (L-L) as the turn begins, finishing in Crossed Left-over-Right (LL/RR)."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 360 }
+      style: f_right_turn_RR_crossed
 
-  f_left_turn_both:
-    name: "Follower Left Turn (Both Hands)"
-    pattern_type: follower_left_turn
-    anim_style: f_left_turn_both
-    beats: "123"
-    from: open_pre1
-    require_in: [both]
-    to: open_pre5
-    default_out: LR
-    allow_out: [LR, both]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: -360 }
+  f_rt_LL:
+    family: follower_right_turn
+    name: "L-L Overhead"
+    full_name: "Follower Right Turn · L-L Overhead"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["LL", "LL_H"]
+      stances: [neutral]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["LL"]
+          default_hand: "LL"
+      default_position: open
+      default_prep: neutral
+    footwork: et2_f_right_turn_123
+    description: "From single L-L or shoulder-high L-L (neutral), Leader raises his left hand overhead to turn Follower 360° CW in place, finishing back in L-L."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 360 }
+      style: f_right_turn_LL
+
+  f_rt_LR:
+    family: follower_right_turn
+    name: "L-R Overhead"
+    full_name: "Follower Right Turn · L-R Overhead"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["LR", "LR+RL"]
+      stances: [neutral]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["LR", "LR+RL"]
+          default_hand: "LR"
+      default_position: open
+      default_prep: neutral
+    footwork: et2_f_right_turn_123
+    description: "From single L-R or Both Hands (neutral), Leader raises L.L-F.R overhead to lead Follower through a 360° CW Right Turn in place, finishing in L-R (or re-catching both hands)."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 360 }
+      style: f_right_turn_LR
+
+  # ==================== 9. FOLLOWER LEFT TURN ====================
+  f_lt_both:
+    family: follower_left_turn
+    name: "Both Hands (Release R)"
+    full_name: "Follower Left Turn · Both Hands"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["LR+RL"]
+      stances: [neutral]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["LR", "LR+RL"]
+          default_hand: "LR"
+      default_position: open
+      default_prep: neutral
     footwork: et2_f_left_turn_123
-    description: "From Open Both Hands, Leader raises L.L-F.R overhead while guiding Follower's left hand CCW to initiate a 360° counter-clockwise Follower Left Turn in place, releasing R-L mid-turn to finish in L-R (or re-catching both hands)."
+    description: "From Open Both Hands (neutral), Leader raises L.L-F.R overhead while guiding Follower's left hand CCW into a 360° counter-clockwise turn, releasing R-L mid-turn to finish in L-R (or re-catching both)."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: -360 }
+      style: f_left_turn_both
 
-  f_right_turn_crossed_to_hammerlock_FL:
-    name: "Follower Right Turn (Crossed) → Left Hammerlock"
-    pattern_type: follower_right_turn
-    anim_style: f_right_turn_hammerlock
-    beats: "123"
-    from: open_pre1
-    require_in: [crossed_R_over_L]
-    to: hammerlock_FL_pre5
-    default_out: RR_high
-    allow_out: [RR_high]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 360 }
-    footwork: et2_f_right_turn_123
-    description: "Leader raises R-R on beat 1 and turns Follower 360° clockwise overhead on beats 2-3 while keeping L-L low and connected, wrapping Follower's left arm behind her right waist into a Left Hammerlock with R-R high."
-
-  f_right_turn_RL:
-    name: "Follower Right Turn (R-L)"
-    pattern_type: follower_right_turn
-    anim_style: f_right_turn_RL
-    beats: "123"
-    from: open_pre1
-    require_in: [RL, both, both_outside_prep]
-    to: open_pre5
-    default_out: both_R_high
-    allow_out: [both_R_high, both, RL]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 360 }
-    footwork: et2_f_right_turn_123
-    description: "Leader raises R-L to turn Follower 360° clockwise in place, optionally catching Follower's right hand low with his left hand on the finish (defaulting to Both + High Right hair-comb prep)."
-
-  f_right_turn_RR:
-    name: "Follower Right Turn (R-R)"
-    pattern_type: follower_right_turn
-    anim_style: f_right_turn_RR
-    beats: "123"
-    from: open_pre1
-    require_in: [RR]
-    to: open_pre5
-    default_out: crossed_L_over_R
-    allow_out: [crossed_L_over_R, RR, both, both_R_high]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 360 }
-    footwork: et2_f_right_turn_123
-    description: "Leader leads a 360° CW Follower Right Turn overhead with R-R handshake hold: either staying single-hand R-R, opening to both hands, or catching Follower's left hand early (L-L) as the turn begins to finish in Crossed Left-over-Right."
-
-  f_right_turn_LL:
-    name: "Follower Right Turn (L-L)"
-    pattern_type: follower_right_turn
-    anim_style: f_right_turn_LL
-    beats: "123"
-    from: open_pre1
-    require_in: [LL, LL_high]
-    to: open_pre5
-    default_out: LL
-    allow_out: [LL]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 360 }
-    footwork: et2_f_right_turn_123
-    description: "From single L-L hold (mid or shoulder-high), Leader raises his left hand overhead to lead Follower through a 360° clockwise Right Turn in place, finishing back in L-L."
-
-  f_right_turn_LR:
-    name: "Follower Right Turn (L-R)"
-    pattern_type: follower_right_turn
-    anim_style: f_right_turn_LR
-    beats: "123"
-    from: open_pre1
-    require_in: [LR, both]
-    to: open_pre5
-    default_out: LR
-    allow_out: [LR, both]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 360 }
-    footwork: et2_f_right_turn_123
-    description: "From single L-R hold (or releasing R-L from both hands), Leader raises L.L-F.R overhead to lead Follower through a 360° clockwise Right Turn in place, finishing in L-R (or re-catching both hands)."
-
-  l_right_turn_behind_back_RL:
-    name: "Leader Right Turn (Behind the Back R-L)"
-    pattern_type: leader_right_turn
-    anim_style: l_right_turn_behind_back
-    beats: "567"
-    from: open_pre5
-    require_in: [RL]
-    to: open_pre1
-    default_out: RL
-    allow_out: [RL, both, both_outside_prep]
-    slot_swap: false
-    turn: { L_deg: 360, F_deg: 0 }
+  # ==================== 10. LEADER RIGHT TURN ====================
+  l_rt_behind_back_RL:
+    family: leader_right_turn
+    name: "Behind the Back (R-L)"
+    full_name: "Leader Right Turn · Behind the Back (R-L)"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["RL"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: open
+          allow_hands: ["RL", "LR+RL", "LR+RL_H"]
+          default_hand: "RL"
+      default_position: open
+      default_prep: neutral
     footwork: et2_l_right_turn_567
-    description: "From single R-L hold, Leader pivots 360° clockwise, briefly passing Follower's left hand behind his back to his left hand (L.L-F.L) and returning it to his right hand (L.R-F.L) as he faces Follower again."
+    description: "From single R-L, Leader pivots 360° CW, passing Follower's left hand behind his back briefly via L.L-F.L and returning it to L.R-F.L as he faces Follower again."
+    motion:
+      travel: in_place
+      turns: { L_deg: 360, F_deg: 0 }
+      style: l_right_turn_behind_back
 
-  l_right_turn_behind_back_LR_to_RR:
-    name: "Leader Right Turn (Behind the Back L-R → R-R)"
-    pattern_type: leader_right_turn
-    anim_style: l_right_turn_behind_back_LR_to_RR
-    beats: "567"
-    from: open_pre5
-    require_in: [LR]
-    to: open_pre1
-    default_out: RR
-    allow_out: [RR, RR_cbl_prep]
-    slot_swap: false
-    turn: { L_deg: 360, F_deg: 0 }
+  l_rt_behind_back_LR_to_RR:
+    family: leader_right_turn
+    name: "Behind the Back (L-R → R-R)"
+    full_name: "Leader Right Turn · Behind the Back (L-R → R-R)"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["LR"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: open
+          allow_hands: ["RR", "RR_L"]
+          default_hand: "RR"
+      default_position: open
+      default_prep: neutral
     footwork: et2_l_right_turn_567
-    description: "From single L-R hold, Leader pivots 360° clockwise, passing Follower's right hand behind his lower back from his left hand (L.L) directly to his right hand (L.R), finishing facing Follower in R-R handshake hold."
+    description: "From single L-R, Leader pivots 360° CW, passing Follower's right hand behind his lower back directly from L.L to L.R to finish facing Follower in R-R handshake."
+    motion:
+      travel: in_place
+      turns: { L_deg: 360, F_deg: 0 }
+      style: l_right_turn_behind_back_LR_to_RR
 
-  l_right_turn_behind_back_RR:
-    name: "Leader Right Turn (Behind the Back R-R)"
-    pattern_type: leader_right_turn
-    anim_style: l_right_turn_behind_back_RR
-    beats: "567"
-    from: open_pre5
-    require_in: [RR]
-    to: open_pre1
-    default_out: RR
-    allow_out: [RR, RR_cbl_prep]
-    slot_swap: false
-    turn: { L_deg: 360, F_deg: 0 }
+  l_rt_behind_back_RR:
+    family: leader_right_turn
+    name: "Behind the Back (R-R)"
+    full_name: "Leader Right Turn · Behind the Back (R-R)"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["RR"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: open
+          allow_hands: ["RR", "RR_L"]
+          default_hand: "RR"
+      default_position: open
+      default_prep: neutral
     footwork: et2_l_right_turn_567
-    description: "From single R-R handshake hold, Leader pivots 360° clockwise in place, letting Follower's right hand trail around his lower back and re-catching it behind his back with his right hand (L.R-F.R) to finish facing Follower in R-R."
+    description: "From single R-R handshake, Leader pivots 360° CW in place, letting Follower's right hand trail around his lower back and re-catching L.R-F.R behind his back to finish facing Follower in R-R."
+    motion:
+      travel: in_place
+      turns: { L_deg: 360, F_deg: 0 }
+      style: l_right_turn_behind_back_RR
 
-  l_right_turn_pizza_RR:
-    name: "Leader Right Turn (Pizza Hand R-R, No Slide)"
-    pattern_type: leader_right_turn
-    anim_style: l_right_turn_pizza_RR
-    beats: "567"
-    from: open_pre5
-    require_in: [RR]
-    to: open_pre1
-    default_out: RR
-    allow_out: [RR, RR_cbl_prep]
-    slot_swap: false
-    turn: { L_deg: 360, F_deg: 0 }
+  l_rt_pizza_RR:
+    family: leader_right_turn
+    name: "Pizza Hand R-R (No Slide)"
+    full_name: "Leader Right Turn · Pizza Hand R-R (No Slide)"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["RR"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: open
+          allow_hands: ["RR", "RR_L"]
+          default_hand: "RR"
+      default_position: open
+      default_prep: neutral
     footwork: et2_l_right_turn_567
-    description: "From single R-R hold, Leader raises R-R palm-up into a Pizza Hand overhead and pivots 360° clockwise underneath without releasing or sliding across the shoulder, finishing still connected in R-R."
+    description: "From single R-R, Leader raises R-R palm-up overhead into Pizza Hand and pivots 360° CW underneath without releasing or shoulder-sliding, finishing still connected in R-R."
+    motion:
+      travel: in_place
+      turns: { L_deg: 360, F_deg: 0 }
+      style: l_right_turn_pizza_RR
 
-  l_right_turn_double_pizza_to_LL:
-    name: "Leader Right Turn (Double Pizza Hand → High L-L)"
-    pattern_type: leader_right_turn
-    anim_style: l_right_turn_double_pizza_to_LL
-    beats: "567"
-    from: open_pre5
-    require_in: [crossed_R_over_L, crossed_L_over_R]
-    to: open_pre1
-    default_out: LL_high
-    allow_out: [LL_high, LL]
-    slot_swap: false
-    turn: { L_deg: 360, F_deg: 0 }
+  l_rt_pizza_shoulder_slide_LR:
+    family: leader_right_turn
+    name: "Pizza Hand Shoulder Slide (L-R → R-R)"
+    full_name: "Leader Right Turn · Pizza Hand Shoulder Slide"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["LR"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: open
+          allow_hands: ["RR", "RR_L"]
+          default_hand: "RR"
+      default_position: open
+      default_prep: neutral
     footwork: et2_l_right_turn_567
-    description: "From Crossed Hold, Leader lifts both hands overhead into Double Pizza Hands and pivots 360° clockwise underneath, releasing the right hand (R-R) near the end of the turn to finish in shoulder-high single L-L."
+    description: "From single L-R, Leader steps 45° forward-right into a 360° CW turn, raising F.R into a high Pizza Hand on his shoulder and releasing so her hand glides to waist height mid-turn for a smooth R-R catch."
+    motion:
+      travel: in_place
+      turns: { L_deg: 360, F_deg: 0 }
+      style: l_right_turn_pizza_slide
 
-  l_right_turn_pizza_shoulder_slide_to_RR:
-    name: "Leader Right Turn (Pizza Hand Shoulder Slide → R-R)"
-    pattern_type: leader_right_turn
-    anim_style: l_right_turn_pizza_slide
-    beats: "567"
-    from: open_pre5
-    require_in: [LR]
-    to: open_pre1
-    default_out: RR
-    allow_out: [RR, RR_cbl_prep]
-    slot_swap: false
-    turn: { L_deg: 360, F_deg: 0 }
+  l_rt_double_pizza_to_LL:
+    family: leader_right_turn
+    name: "Double Pizza Hand → High L-L"
+    full_name: "Leader Right Turn · Double Pizza Hand → LL_H"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["RR/LL", "LL/RR"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: open
+          allow_hands: ["LL_H", "LL"]
+          default_hand: "LL_H"
+      default_position: open
+      default_prep: neutral
     footwork: et2_l_right_turn_567
-    description: "From single L-R hold, Leader steps 45° forward-right into a 360° CW Right Turn, raising Follower's right hand into a high Pizza Hand on his shoulder and releasing so her hand glides off to waist height mid-turn for a smooth R-R catch on beat 7."
+    description: "From Crossed Hold, Leader raises both hands overhead into Double Pizza Hands and pivots 360° CW underneath, releasing R-R near the end to finish in shoulder-high single L-L."
+    motion:
+      travel: in_place
+      turns: { L_deg: 360, F_deg: 0 }
+      style: l_right_turn_double_pizza_to_LL
 
-  f_hair_comb_RR_hammerlock:
-    name: "Follower Hair Comb (R-R) → Hammerlock Shoulder"
-    pattern_type: hair_comb
-    anim_style: f_hair_comb_hammerlock
-    beats: "567"
-    from: hammerlock_FL_pre5
-    require_in: [RR_high]
-    to: hammerlock_FL_pre1
-    default_out: R_Lshoulder
-    allow_out: [R_Lshoulder]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 0 }
+  # ==================== 11. HAIR COMB ====================
+  hc_f_hammerlock_RR:
+    family: hair_comb
+    name: "F · Hammerlock R-R → Shoulder"
+    full_name: "Hair Comb · F Hammerlock R-R → Closed Shoulder"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["LL@F.Rwaist_b+RR_H"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: closed
+          allow_hands: ["LL@F.Rwaist_b+L.R@F.Lsh"]
+          default_hand: "LL@F.Rwaist_b+L.R@F.Lsh"
+      default_position: closed
+      default_prep: cbl_prep
     footwork: et2_basic_567
-    description: "Keeping the L-L Hammerlock behind Follower's waist, Leader brings R-R over Follower's crown so her right hand combs behind her occiput and down her nape, then places his right hand on Follower's left shoulder on beat 7."
+    description: "Keeping L-L Hammerlock behind Follower's waist, Leader sweeps R-R over Follower's crown so her right hand combs behind her occiput/nape, then settles his right hand on her left shoulder at close distance."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 0 }
+      style: f_hair_comb_hammerlock
 
-  f_hair_comb_RL_to_closed:
-    name: "Follower Hair Comb (R-L) → Closed"
-    pattern_type: hair_comb
-    anim_style: f_hair_comb_closed
-    beats: "567"
-    from: open_pre5
-    require_in: [both_R_high, RL]
-    to: closed_pre1
-    default_out: standard
-    allow_out: [standard]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 0 }
+  hc_f_RL_to_closed:
+    family: hair_comb
+    name: "F · R-L → Closed"
+    full_name: "Hair Comb · F R-L → Closed"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["LR+RL_H", "RL"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: closed
+          allow_hands: ["LR+L.R@F.back+F.L@L.Rsh"]
+          default_hand: "LR+L.R@F.back+F.L@L.Rsh"
+      default_position: closed
+      default_prep: cbl_prep
     footwork: et2_basic_567
-    description: "Maintaining or catching L.L-F.R low, Leader brings L.R-F.L over Follower's crown and releases so her left hand combs behind her occiput and nape, then closes the frame into Closed Position."
+    description: "Keeping/catching L.L-F.R low, Leader sweeps L.R-F.L over Follower's crown and releases so her left hand combs behind her occiput/nape, then closes into Closed Position."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 0 }
+      style: f_hair_comb_closed
 
-  f_hair_comb_RL_to_open:
-    name: "Follower Hair Comb (R-L) → Open"
-    pattern_type: hair_comb
-    anim_style: f_hair_comb_RL_open
-    beats: "567"
-    from: open_pre5
-    require_in: [both_R_high, RL]
-    to: open_pre1
-    default_out: LR
-    allow_out: [LR, both]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 0 }
+  hc_f_RL_to_open:
+    family: hair_comb
+    name: "F · R-L → Open"
+    full_name: "Hair Comb · F R-L → Open"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["LR+RL_H", "RL"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: open
+          allow_hands: ["LR", "LR+RL"]
+          default_hand: "LR"
+      default_position: open
+      default_prep: neutral
     footwork: et2_basic_567
-    description: "Maintaining L.L-F.R low, Leader brings L.R-F.L over Follower's crown and releases so her left hand combs behind her occiput and nape, staying in Open Position (defaults to single L-R, or re-catches both hands)."
+    description: "Keeping L.L-F.R low, Leader sweeps L.R-F.L over Follower's crown and releases so her left hand combs behind her occiput/nape, remaining in Open Position (defaults to single L-R, or catches both hands)."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 0 }
+      style: f_hair_comb_RL_open
 
-  f_hair_comb_RR_to_open:
-    name: "Follower Hair Comb (R-R) → Open"
-    pattern_type: hair_comb
-    anim_style: f_hair_comb_RR_open
-    beats: "567"
-    from: open_pre5
-    require_in: [RR]
-    to: open_pre1
-    default_out: both
-    allow_out: [both, LR, RL]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 0 }
+  hc_f_RR_to_open:
+    family: hair_comb
+    name: "F · R-R → Open"
+    full_name: "Hair Comb · F R-R → Open"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["RR"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: open
+          allow_hands: ["LR+RL", "LR", "RL"]
+          default_hand: "LR+RL"
+      default_position: open
+      default_prep: neutral
     footwork: et2_basic_567
-    description: "From single R-R hold, Leader guides Follower's right hand over her crown and releases so she combs behind her occiput and nape, then brings both hands forward to catch Open Position (defaults to Both Hands)."
+    description: "From single R-R, Leader guides Follower's right hand over her crown and releases so she combs behind her occiput/nape, then catches Open Position (defaults to Both Hands)."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 0 }
+      style: f_hair_comb_RR_open
 
-  l_hair_comb_LL_to_closed:
-    name: "Leader Hair Comb (L-L) → Closed"
-    pattern_type: hair_comb
-    anim_style: l_hair_comb_closed
-    beats: "567"
-    from: open_pre5
-    require_in: [LL]
-    to: closed_pre1
-    default_out: standard
-    allow_out: [standard, R_back_only]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 0 }
+  hc_l_LL_to_closed:
+    family: hair_comb
+    name: "L · L-L → Closed"
+    full_name: "Hair Comb · L L-L → Closed"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["LL"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: closed
+          allow_hands: ["LR+L.R@F.back+F.L@L.Rsh", "L.R@F.back+F.L@L.Rsh"]
+          default_hand: "LR+L.R@F.back+F.L@L.Rsh"
+      default_position: closed
+      default_prep: cbl_prep
     footwork: et2_basic_567
-    description: "From low L-L, Leader lifts L-L over his own crown on beats 5-6, releases to comb behind his occiput and nape while placing his right hand on Follower's back, finishing in Closed Position (either reconnecting L.L-F.R or keeping L.L free in R_back_only)."
+    description: "From low L-L, Leader lifts L-L over his crown and releases to comb behind his occiput/nape while placing his right hand on Follower's back, finishing in standard Closed or one-hand R@F.back."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 0 }
+      style: l_hair_comb_closed
 
-  l_hair_comb_crossed_to_closed:
-    name: "Leader Hair Comb (Crossed L-over-R) → Closed"
-    pattern_type: hair_comb
-    anim_style: l_hair_comb_crossed_closed
-    beats: "567"
-    from: open_pre5
-    require_in: [crossed_L_over_R]
-    to: closed_pre1
-    default_out: R_back_only
-    allow_out: [R_back_only, standard]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 0 }
+  hc_l_crossed_to_closed:
+    family: hair_comb
+    name: "L · Crossed → Closed"
+    full_name: "Hair Comb · L Crossed → Closed"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["LL/RR"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: closed
+          allow_hands: ["L.R@F.back+F.L@L.Rsh", "LR+L.R@F.back+F.L@L.Rsh"]
+          default_hand: "L.R@F.back+F.L@L.Rsh"
+      default_position: closed
+      default_prep: cbl_prep
     footwork: et2_basic_567
-    description: "From Crossed Left-over-Right, Leader releases the bottom R-R hold on beat 5 to place his right hand on Follower's upper back while combing top L-L over his own crown and nape, finishing in Closed Position (defaults to R_back_only with L.L free)."
+    description: "From Crossed LL/RR, Leader releases bottom R-R on beat 5 to place his right hand on Follower's upper back while combing top L-L over his crown and nape, finishing in Closed Position (defaults to one-hand L.R@F.back)."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 0 }
+      style: l_hair_comb_crossed_closed
 
-  l_hair_comb_LR_shoulder_slide_to_RR:
-    name: "Leader Hair Comb (L-R) → Shoulder Slide to R-R"
-    pattern_type: hair_comb
-    anim_style: l_hair_comb_slide_to_RR
-    beats: "567"
-    from: open_pre5
-    require_in: [LR]
-    to: open_pre1
-    default_out: RR
-    allow_out: [RR, RR_cbl_prep]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 0 }
+  hc_l_LR_slide_to_RR:
+    family: hair_comb
+    name: "L · L-R Shoulder Slide → R-R"
+    full_name: "Hair Comb · L L-R Shoulder Slide → R-R"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["LR"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: open
+          allow_hands: ["RR", "RR_L"]
+          default_hand: "RR"
+      default_position: open
+      default_prep: neutral
     footwork: et2_basic_567
-    description: "Leader steps slightly closer and rotates CCW so his right shoulder nears Follower, lifts L.L-F.R over his crown to comb behind his head, and lets Follower's right hand slide down his right shoulder into a handshake R-R catch (or R-R CBL prep)."
+    description: "Leader approaches and rotates CCW so his right shoulder nears Follower, combs L.L-F.R over his crown/nape, and lets F.R slide down his right shoulder into an R-R handshake catch."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 0 }
+      style: l_hair_comb_slide_to_RR
 
-  l_hair_comb_RL_shoulder_slide_to_LL:
-    name: "Leader Hair Comb (R-L) → Shoulder Slide to L-L"
-    pattern_type: hair_comb
-    anim_style: l_hair_comb_slide_to_LL
-    beats: "567"
-    from: open_pre5
-    require_in: [RL]
-    to: open_pre1
-    default_out: LL
-    allow_out: [LL]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 0 }
+  hc_l_RL_slide_to_LL:
+    family: hair_comb
+    name: "L · R-L Shoulder Slide → L-L"
+    full_name: "Hair Comb · L R-L Shoulder Slide → L-L"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["RL"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: open
+          allow_hands: ["LL"]
+          default_hand: "LL"
+      default_position: open
+      default_prep: neutral
     footwork: et2_basic_567
-    description: "Mirror of the L-R shoulder slide: Leader steps closer and rotates CW so his left shoulder nears Follower, combs R-L over his crown and behind his head, and lets Follower's left hand slide down his left shoulder to catch L-L."
+    description: "Mirror of the L-R shoulder slide: Leader approaches and rotates CW so his left shoulder nears Follower, combs R-L behind his head, and lets F.L slide down his left shoulder to catch L-L."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 0 }
+      style: l_hair_comb_slide_to_LL
 
-  l_hair_comb_crossed_to_RR_prep:
-    name: "Leader Hair Comb (Crossed) → Waist R-R Prep"
-    pattern_type: hair_comb
-    anim_style: l_hair_comb_keep_RR
-    beats: "567"
-    from: open_pre5
-    require_in: [crossed_L_over_R]
-    to: open_pre1
-    default_out: RR_cbl_prep
-    allow_out: [RR_cbl_prep, RR]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 0 }
+  hc_l_crossed_release_to_RR:
+    family: hair_comb
+    name: "L · Crossed Release L → Waist R-R"
+    full_name: "Hair Comb · L Crossed Release → RR_L"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["LL/RR"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: open
+          allow_hands: ["RR_L", "RR"]
+          default_hand: "RR_L"
+      default_position: open
+      default_prep: cbl_prep
     footwork: et2_basic_567
-    description: "From Crossed L-over-R, Leader combs his own head with the top L-L hand and releases it while keeping R-R connected at waist height, opening slightly sideways into CBL prep."
+    description: "From Crossed LL/RR, Leader combs his own head with top L-L and releases it while keeping R-R connected at waist height (RR_L), opening into cbl_prep."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 0 }
+      style: l_hair_comb_keep_RR
 
-  l_hair_comb_crossed_switch_to_R_over_L:
-    name: "Leader Hair Comb (Crossed L-over-R → R-over-L)"
-    pattern_type: hair_comb
-    anim_style: l_hair_comb_crossed_switch
-    beats: "123"
-    from: open_pre1
-    require_in: [crossed_L_over_R]
-    to: open_pre5
-    default_out: crossed_R_over_L
-    allow_out: [crossed_R_over_L]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 0 }
+  hc_l_crossed_switch_to_R_over_L:
+    family: hair_comb
+    name: "L · Crossed Switch (LL/RR → RR/LL)"
+    full_name: "Hair Comb · L Crossed Switch (123)"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["LL/RR"]
+      stances: [neutral]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["RR/LL"]
+          default_hand: "RR/LL"
+      default_position: open
+      default_prep: neutral
     footwork: et2_basic_123
-    description: "Keeping R-R connected underneath, Leader lifts top L-L over his own crown, combs behind his head and releases F.L, then sweeps L.L underneath R-R to re-catch F.L in Crossed Right-over-Left."
+    description: "Keeping R-R connected underneath, Leader combs top L-L behind his head, releases F.L, and sweeps L.L underneath R-R to re-catch F.L in Crossed Right-over-Left (RR/LL)."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 0 }
+      style: l_hair_comb_crossed_switch
 
+  # ==================== 12. SOMBRERO ====================
   sombrero_to_closed:
-    name: "Sombrero → Closed"
-    pattern_type: sombrero
-    anim_style: sombrero
-    beats: "567"
-    from: open_pre5
-    require_in: [crossed_L_over_R]
-    to: closed_pre1
-    default_out: standard
-    allow_out: [standard]
-    slot_swap: false
-    turn: { L_deg: 0, F_deg: 0 }
+    family: sombrero
+    name: "Crossed → Closed"
+    full_name: "Sombrero → Closed"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["LL/RR"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: closed
+          allow_hands: ["LR+L.R@F.back+F.L@L.Rsh"]
+          default_hand: "LR+L.R@F.back+F.L@L.Rsh"
+      default_position: closed
+      default_prep: cbl_prep
     footwork: et2_basic_567
-    description: "Keeping both hands connected throughout, Leader sweeps R-R over Follower's crown and nape while simultaneously sweeping L-L over his own crown and nape, then settles smoothly into Closed Position."
+    description: "Keeping both crossed hands connected throughout, Leader sweeps R-R over Follower's crown/nape while simultaneously sweeping L-L over his own crown/nape into Closed Position."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 0 }
+      style: sombrero
