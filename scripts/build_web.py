@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate YAML dataset and build self-contained web/index.html + web/graph-data.json."""
+"""Validate orthogonal YAML dataset and build self-contained web/index.html + web/graph-data.json."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ import json
 import sys
 from pathlib import Path
 
-from query import build_usage, load_all
-from validate import edge_allowed_inputs, edge_allowed_outputs, validate_dataset
+from query import build_usage
+from validate import load_dataset, validate_dataset
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT_DIR / "web"
@@ -36,9 +36,8 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    # 1. Load & validate dataset + auto-resolve combo variants
-    primitives, nodes, edges, combos = load_all()
-    errors, warnings, resolved_combos = validate_dataset(primitives, nodes, edges, combos)
+    primitives, nodes_doc, edges_doc, combos = load_dataset()
+    errors, warnings, resolved_combos = validate_dataset(primitives, nodes_doc, edges_doc, combos)
     if warnings:
         print("WARNINGS:")
         for w in warnings:
@@ -49,17 +48,11 @@ def main() -> int:
             print(f"  - {e}", file=sys.stderr)
         return 1
 
-    # 2. Compile enriched graph bundle
-    counts, edge_combos = build_usage(combos)
-    enriched_edges = {}
-    for eid, edge in edges.items():
-        enriched_edges[eid] = {
-            **edge,
-            "allowed_in": edge_allowed_inputs(edge, nodes),
-            "allowed_out": edge_allowed_outputs(edge, nodes),
-            "usage_count": counts[eid],
-            "combos": edge_combos[eid],
-        }
+    counts, move_combos = build_usage(combos)
+    enriched_moves = {
+        mid: {**m, "usage_count": counts[mid], "combos": move_combos[mid]}
+        for mid, m in edges_doc["moves"].items()
+    }
 
     enriched_combos = {}
     for cid, combo in combos.items():
@@ -69,15 +62,20 @@ def main() -> int:
         enriched_combos[cid] = combo_copy
 
     bundle = {
+        "schema_version": 2,
         "primitives": primitives,
-        "nodes": nodes,
-        "edges": enriched_edges,
+        "positions": nodes_doc["positions"],
+        "reserved_positions": nodes_doc.get("reserved_positions", []),
+        "hand_groups": nodes_doc.get("hand_groups", {}),
+        "hands": nodes_doc["hands"],
+        "stance_preps": nodes_doc["stance_preps"],
+        "families": edges_doc["families"],
+        "moves": enriched_moves,
         "combos": enriched_combos,
     }
 
     OUT_JSON.write_text(json.dumps(bundle, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    # 3. Inject into self-contained HTML
     template = TEMPLATE_PATH.read_text(encoding="utf-8")
     if MARKER not in template:
         print(f"ERROR: Marker {MARKER!r} not found in {TEMPLATE_PATH}", file=sys.stderr)
@@ -112,11 +110,12 @@ def main() -> int:
 </head>"""
     standalone_html = html.replace("</head>", standalone_theme, 1)
     OUT_HTML.write_text(standalone_html, encoding="utf-8")
-    variant_count = sum(len(n.get("variants") or {}) for n in nodes.values())
+
     mode_tag = " [PUBLIC: drive_file_id stripped]" if args.public else ""
     print(
-        f"VALIDATION PASSED ✓ ({len(nodes)} macro nodes / {variant_count} variants, "
-        f"{len(edges)} edges, {len(combos)} combos){mode_tag}"
+        f"VALIDATION PASSED ✓ ({len(nodes_doc['positions'])} positions, {len(nodes_doc['hands'])} hands, "
+        f"{len(nodes_doc['stance_preps'])} stances, {len(edges_doc['families'])} families / {len(edges_doc['moves'])} moves, "
+        f"{len(combos)} combos){mode_tag}"
     )
     print(f"Built {OUT_JSON} and {OUT_HTML} ({len(standalone_html):,} bytes)")
     return 0
