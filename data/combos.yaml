@@ -162,17 +162,15 @@ combos:
     bpm_approx: 151
     start_state: { position: open, hands: "LR+RL", stance_prep: neutral, beat: 1 }
     steps:
-      - { bar: 1, beats: "123",                   move: basic, out_hand: "LR+RL" }
-      - { bar: 1, beats: "567", t: [0.0, 1.6],    move: basic, out_hand: "LR+RL", out_prep: neutral }
-      - { bar: 2, beats: "123", t: [1.6, 3.6],    move: f_lt_both }
-      - { bar: 2, beats: "567", t: [3.6, 5.0],    move: l_rt_pizza_LR }
-      - { bar: 3, beats: "123", t: [5.0, 6.3],    move: f_rt_LR }
-      - { bar: 3, beats: "567", t: [6.3, 8.0],    move: hc_l_LR_slide_to_RR, out_hand: "RR_L", out_prep: cbl_prep }
-      - { bar: 4, beats: "123", t: [8.0, 10.3],   move: inside_turn_open_RR_high }
-      - { bar: 4, beats: "567", t: [10.4, 11.6],  move: l_rt_behind_back_RR }
-      - { bar: 5, beats: "123", t: [11.6, 13.2],  move: f_rt_RR_catch_crossed }
-      - { bar: 5, beats: "567", t: [13.2, 14.4],  move: hc_l_crossed_to_closed, out_hand: "LR+L.R@F.back+F.L@L.Rsh", out_prep: cbl_prep }
-      - { bar: 6, beats: "123", t: [14.4, 15.47], move: cbl_closed, partial: true }
-      - { bar: 6, beats: "567",                   move: basic, out_hand: "LR", out_prep: neutral }
+      - { bar: 1, beats: "123", t: [1.6, 3.6],    move: f_lt_both }
+      - { bar: 1, beats: "567", t: [3.6, 5.0],    move: l_rt_pizza_LR }
+      - { bar: 2, beats: "123", t: [5.0, 6.3],    move: f_rt_LR }
+      - { bar: 2, beats: "567", t: [6.3, 8.0],    move: hc_l_LR_slide_to_RR, out_hand: "RR_L", out_prep: cbl_prep }
+      - { bar: 3, beats: "123", t: [8.0, 10.3],   move: inside_turn_open_RR_high }
+      - { bar: 3, beats: "567", t: [10.4, 11.6],  move: l_rt_behind_back_RR }
+      - { bar: 4, beats: "123", t: [11.6, 13.2],  move: f_rt_RR_catch_crossed }
+      - { bar: 4, beats: "567", t: [13.2, 14.4],  move: hc_l_crossed_to_closed, out_hand: "LR+L.R@F.back+F.L@L.Rsh", out_prep: cbl_prep }
+      - { bar: 5, beats: "123", t: [14.4, 15.47], move: cbl_closed, partial: true }
+      - { bar: 5, beats: "567",                   move: basic, out_hand: "LR", out_prep: neutral }
 
 

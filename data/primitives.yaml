@@ -196,7 +196,8 @@ footwork_presets:
     start_beat: 1
     L: [L_side_right_prep, R_side_right_step, L_pivot_ccw180_away]
     F: [R_fwd_prep, L_break_fwd_cw180, R_finish_cw180]
-    L_stride: [-0.04, -0.06, 0.10]
+    L_stride: [0.00, 0.00, 0.08]
+    L_side: [0.00, 0.24, 0.00]
     F_stride: [0.12, 0.16, -0.04]
 
   et2_l_fwd_56_cw180_7:

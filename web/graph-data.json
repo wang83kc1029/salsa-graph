@@ -395,9 +395,14 @@
           "R_finish_cw180"
         ],
         "L_stride": [
-          -0.04,
-          -0.06,
-          0.1
+          0.0,
+          0.0,
+          0.08
+        ],
+        "L_side": [
+          0.0,
+          0.24,
+          0.0
         ],
         "F_stride": [
           0.12,
@@ -1130,7 +1135,7 @@
         },
         "style": "basic"
       },
-      "usage_count": 15,
+      "usage_count": 13,
       "combos": [
         "IMG_9259",
         "IMG_0023",
@@ -5006,47 +5011,6 @@
         {
           "bar": 1,
           "beats": "123",
-          "move": "basic",
-          "out_hand": "LR+RL",
-          "resolved_in": {
-            "position": "open",
-            "hands": "LR+RL",
-            "stance_prep": "neutral",
-            "beat": 1
-          },
-          "resolved_out": {
-            "position": "open",
-            "hands": "LR+RL",
-            "stance_prep": "neutral",
-            "beat": 5
-          }
-        },
-        {
-          "bar": 1,
-          "beats": "567",
-          "t": [
-            0.0,
-            1.6
-          ],
-          "move": "basic",
-          "out_hand": "LR+RL",
-          "out_prep": "neutral",
-          "resolved_in": {
-            "position": "open",
-            "hands": "LR+RL",
-            "stance_prep": "neutral",
-            "beat": 5
-          },
-          "resolved_out": {
-            "position": "open",
-            "hands": "LR+RL",
-            "stance_prep": "neutral",
-            "beat": 1
-          }
-        },
-        {
-          "bar": 2,
-          "beats": "123",
           "t": [
             1.6,
             3.6
@@ -5066,7 +5030,7 @@
           }
         },
         {
-          "bar": 2,
+          "bar": 1,
           "beats": "567",
           "t": [
             3.6,
@@ -5087,7 +5051,7 @@
           }
         },
         {
-          "bar": 3,
+          "bar": 2,
           "beats": "123",
           "t": [
             5.0,
@@ -5108,7 +5072,7 @@
           }
         },
         {
-          "bar": 3,
+          "bar": 2,
           "beats": "567",
           "t": [
             6.3,
@@ -5131,7 +5095,7 @@
           }
         },
         {
-          "bar": 4,
+          "bar": 3,
           "beats": "123",
           "t": [
             8.0,
@@ -5152,7 +5116,7 @@
           }
         },
         {
-          "bar": 4,
+          "bar": 3,
           "beats": "567",
           "t": [
             10.4,
@@ -5173,7 +5137,7 @@
           }
         },
         {
-          "bar": 5,
+          "bar": 4,
           "beats": "123",
           "t": [
             11.6,
@@ -5194,7 +5158,7 @@
           }
         },
         {
-          "bar": 5,
+          "bar": 4,
           "beats": "567",
           "t": [
             13.2,
@@ -5217,7 +5181,7 @@
           }
         },
         {
-          "bar": 6,
+          "bar": 5,
           "beats": "123",
           "t": [
             14.4,
@@ -5239,7 +5203,7 @@
           }
         },
         {
-          "bar": 6,
+          "bar": 5,
           "beats": "567",
           "move": "basic",
           "out_hand": "LR",

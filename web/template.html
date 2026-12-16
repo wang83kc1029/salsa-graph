@@ -648,19 +648,23 @@ function computeFeetForStep(basis, role, startBeat, u, preset) {
   const liftB = 0.078 * upbeatLift(u, 0.36, 0.50);
   const strides = (role === 'L' ? preset?.L_stride : preset?.F_stride) || (role === 'L' ? (is123 ? [-0.12, -0.25, 0.06] : [0.14, 0.25, -0.06]) : (is123 ? [0.12, 0.25, -0.06] : [-0.13, -0.25, 0.06]));
   const [a1, b2, a3] = strides;
+  const sideStrides = (role === 'L' ? preset?.L_side : preset?.F_side) || [0, 0, 0];
+  const [sa1, sb2, sa3] = sideStrides;
 
   const fwdA = evalTrack(u, [[0.00, 0], [0.12, 0], [0.25, a1], [0.61, a1], [0.75, a3], [0.90, a3], [1.00, 0]]);
   const fwdB = evalTrack(u, [[0.00, 0], [0.36, 0], [0.50, b2], [0.74, b2], [0.92, 0], [1.00, 0]]);
+  const sideA = evalTrack(u, [[0.00, 0], [0.12, 0], [0.25, sa1], [0.61, sa1], [0.75, sa3], [0.90, sa3], [1.00, 0]]);
+  const sideB = evalTrack(u, [[0.00, 0], [0.36, 0], [0.50, sb2], [0.74, sb2], [0.92, 0], [1.00, 0]]);
   const aIsLeft = (role === 'L') ? is123 : !is123;
-  const fwdL = aIsLeft ? fwdA : fwdB, liftL = aIsLeft ? liftA : liftB;
-  const fwdR = aIsLeft ? fwdB : fwdA, liftR = aIsLeft ? liftB : liftA;
+  const fwdL = aIsLeft ? fwdA : fwdB, liftL = aIsLeft ? liftA : liftB, latL = aIsLeft ? sideA : sideB;
+  const fwdR = aIsLeft ? fwdB : fwdA, liftR = aIsLeft ? liftB : liftA, latR = aIsLeft ? sideB : sideA;
   const landBounce = (t, b) => (t < b || t > b + 0.14) ? 0 : Math.sin(((t - b) / 0.14) * Math.PI);
   const pelvisDip = -0.026 * (landBounce(u, 0.25) + landBounce(u, 0.50) + landBounce(u, 0.75));
   const wsA = aIsLeft ? -1 : 1;
   const weightSide = evalTrack(u, [[0, -wsA*0.025], [0.18, -wsA*0.025], [0.27, wsA*0.030], [0.44, wsA*0.030], [0.52, -wsA*0.032], [0.69, -wsA*0.032], [0.77, wsA*0.028], [1, wsA*0.025]]);
   return {
-    L: V.add(hipL, [basis.fwd[0]*fwdL, liftL, basis.fwd[2]*fwdL]),
-    R: V.add(hipR, [basis.fwd[0]*fwdR, liftR, basis.fwd[2]*fwdR]),
+    L: V.add(hipL, [basis.fwd[0]*fwdL + basis.right[0]*latL, liftL, basis.fwd[2]*fwdL + basis.right[2]*latL]),
+    R: V.add(hipR, [basis.fwd[0]*fwdR + basis.right[0]*latR, liftR, basis.fwd[2]*fwdR + basis.right[2]*latR]),
     pelvisDip, weightSide,
   };
 }
@@ -803,9 +807,10 @@ function evaluateScene3D(u) {
       const w = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.86, 0, 1)));
       extraApproachL = 0.13 * w; extraSideL = 0.13 * w;
     } else if (style === 'f_right_turn_LR_l_turn_away') {
-      // Beats 1-2: L steps right side-step; Beat 3: returns onto slot pivoting -180° CCW away
-      const sideWave = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.68, 0, 1)));
-      extraSideL = 0.24 * sideWave;
+      // Beat 1: L in place; Beat 2 (u 0.36..0.52): R steps out right + pelvis transfers onto R; Beat 3 (u 0.62..0.78): L steps/pivots -180° CCW returning on-slot
+      const stepOut = smoother(clamp((u - 0.36) / 0.16, 0, 1));
+      const stepBack = 1 - smoother(clamp((u - 0.62) / 0.18, 0, 1));
+      extraSideL = 0.13 * stepOut * stepBack;
     } else if (style === 'l_shoulder_slide_R_turn_back') {
       // Beats 5-6: L walks forward facing away (-X) two basic steps, then pivots +180° CW on beat 7
       const walkWave = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.76, 0, 1)));
@@ -819,7 +824,7 @@ function evaluateScene3D(u) {
     posL = [prepX + dirSign * (rockL + extraApproachL), 0, prepZ + dirSign * extraSideL];
     posF = [dirSign * (dist + rockF), 0, 0];
     let lProg = turns.L_deg !== 0 ? smoother(clamp((m - 0.08) / 0.84, 0, 1)) : prepBlend;
-    if (style === 'f_right_turn_LR_l_turn_away') lProg = smoother(clamp((m - 0.50) / 0.44, 0, 1));
+    if (style === 'f_right_turn_LR_l_turn_away') lProg = smoother(clamp((m - 0.56) / 0.38, 0, 1));
     else if (style === 'l_shoulder_slide_R_turn_back') lProg = smoother(clamp((m - 0.56) / 0.40, 0, 1));
     const fProg = turns.F_deg !== 0 ? smoother(clamp((m - 0.14) / 0.82, 0, 1)) : prepBlend;
     yawL = baseYawL + posYaw0 + lYaw0 + ((turns.L_deg * DEG) + (lYaw1 - lYaw0)) * lProg + extraSlideYawL;
@@ -1367,23 +1372,30 @@ function evaluateScene3D(u) {
       hands['L.L'] = llPos; hands['F.L'] = llPos; activeHolds = tEnd.activeHolds; contacts = [];
     }
   } else if (style === 'l_shoulder_slide_R_turn_back') {
-    // Beats 5-6: L walks forward facing away while F.R slides from L.Rsh down L's right arm into L.R (RR catch); Beat 7: L pivots +180° CW facing F and catches LL underneath -> RR/LL
+    // Beat 5 start (m 0..0.16): L immediately reaches L.R backward behind right hip to catch F.R sliding off L.Rsh
+    // Beats 5-6-7 (m 0.16..1.0): L.R-F.R stays 100% locked continuously while L walks forward (5-6) and pivots +180° CW (7), catching LL underneath on 7 -> RR/LL
     const shPt = localToWorld(L, -0.11, 1.37, 0.19);
-    const armPt = localToWorld(L, -0.04, 1.18, 0.24);
-    const hipCatch = localToWorld(L, 0.06, 0.98, 0.22);
-    if (m < 0.56) {
-      const p = smoother(m / 0.56);
-      hands['F.R'] = evalArc([[0, shPt], [0.28, armPt], [0.56, hipCatch]], m);
-      hands['L.R'] = V.lerp(tStart.hands['L.R'], hipCatch, p);
+    const backCatch = V.mul(V.add(localToWorld(L, -0.22, 1.04, 0.22), localToWorld(F, 0.28, 1.04, 0.18)), 0.5);
+    if (m < 0.16) {
+      const p = smoother(m / 0.16);
+      hands['F.R'] = V.lerp(shPt, backCatch, p);
+      hands['L.R'] = V.lerp(tStart.hands['L.R'], backCatch, p);
       hands['L.L'] = tStart.hands['L.L'];
       hands['F.L'] = tStart.hands['F.L'];
-      activeHolds = [];
-      contacts = [{ hand: 'F.R', target: 'L.R_shoulder_back', pos: hands['F.R'] }];
+      activeHolds = p > 0.75 ? [{ pair: ['L.R', 'F.R'], pos: backCatch, place: 'between_mid', grip: 'handshake' }] : [];
+      contacts = p <= 0.75 ? [{ hand: 'F.R', target: 'L.R_shoulder_back', pos: hands['F.R'] }] : [];
+    } else if (m < 0.56) {
+      hands['L.R'] = backCatch;
+      hands['F.R'] = backCatch;
+      hands['L.L'] = tStart.hands['L.L'];
+      hands['F.L'] = tStart.hands['F.L'];
+      activeHolds = [{ pair: ['L.R', 'F.R'], pos: backCatch, place: 'between_mid', grip: 'handshake' }];
+      contacts = [];
     } else {
       const p = smoother((m - 0.56) / 0.44);
-      const rrPos = V.lerp(hipCatch, tEnd.hands['L.R'], p);
+      const rrPos = V.lerp(backCatch, tEnd.hands['L.R'], p);
       hands['L.R'] = rrPos; hands['F.R'] = rrPos;
-      const cp = smoother(clamp((m - 0.72) / 0.28, 0, 1));
+      const cp = smoother(clamp((m - 0.74) / 0.26, 0, 1));
       hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], cp);
       hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], cp);
       activeHolds = cp > 0.65 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_mid', grip: 'handshake' }];
@@ -1454,6 +1466,11 @@ function evaluateScene3D(u) {
   const fwPreset = resolveFootworkPreset(move, startSt.beat);
   const feetL = computeFeetForStep(L, 'L', startSt.beat, u, fwPreset);
   const feetF = computeFeetForStep(F, 'F', startSt.beat, u, fwPreset);
+  if (style === 'f_right_turn_LR_l_turn_away') {
+    // Keep planted left foot anchored on floor during Beat 2 right side-step (u 0.36..0.62) so L clearly steps out with R instead of sliding
+    const anchorW = smoother(clamp((u - 0.36) / 0.16, 0, 1)) * (1 - smoother(clamp((u - 0.61) / 0.14, 0, 1)));
+    feetL.L = [feetL.L[0], feetL.L[1], feetL.L[2] - dirSign * 0.13 * anchorW];
+  }
   if (startSt.stance_prep !== 'neutral' && u < 0.24) {
     const sf = staticFeetL(L, startSt.stance_prep);
     const w = 1 - smoother(u / 0.24);
