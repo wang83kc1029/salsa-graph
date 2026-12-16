@@ -118,17 +118,16 @@ combos:
     style: salsa_on2_et2
     perspective: leader
     bpm_approx: 155
-    start_state: { position: open, hands: "LR+RL", stance_prep: neutral, beat: 5 }
+    start_state: { position: open, hands: "LR+RL", stance_prep: neutral, beat: 1 }
     steps:
-      - { bar: 1, beats: "567", t: [0.0, 1.2],   move: basic, out_hand: "LR+RL", out_prep: neutral }
-      - { bar: 2, beats: "123", t: [1.2, 2.7],   move: f_rt_RL }
-      - { bar: 2, beats: "567", t: [2.7, 4.3],   move: hc_f_RL_to_open }
-      - { bar: 3, beats: "123", t: [4.3, 5.8],   move: f_rt_LR }
-      - { bar: 3, beats: "567", t: [5.8, 7.3],   move: hc_l_LR_slide_to_RR, out_hand: "RR_L", out_prep: cbl_prep }
-      - { bar: 4, beats: "123", t: [7.3, 9.0],   move: outside_turn_high_RR }
-      - { bar: 4, beats: "567", t: [9.0, 10.6],  move: l_rt_behind_back_RR }
-      - { bar: 5, beats: "123", t: [10.6, 12.1], move: f_rt_RR_catch_crossed }
-      - { bar: 5, beats: "567", t: [12.1, 13.6], move: hc_l_crossed_to_closed }
-      - { bar: 6, beats: "123", t: [13.6, 15.4], move: inside_turn_shoulder_free }
-      - { bar: 6, beats: "567", t: [15.4, 16.08], move: basic, out_hand: "LR+RL", out_prep: neutral, partial: true }
+      - { bar: 1, beats: "123", t: [1.2, 2.7],   move: f_rt_RL }
+      - { bar: 1, beats: "567", t: [2.7, 4.3],   move: hc_f_RL_to_open }
+      - { bar: 2, beats: "123", t: [4.3, 5.8],   move: f_rt_LR }
+      - { bar: 2, beats: "567", t: [5.8, 7.3],   move: hc_l_LR_slide_to_RR, out_hand: "RR_L", out_prep: cbl_prep }
+      - { bar: 3, beats: "123", t: [7.3, 9.0],   move: outside_turn_high_RR }
+      - { bar: 3, beats: "567", t: [9.0, 10.6],  move: l_rt_behind_back_RR }
+      - { bar: 4, beats: "123", t: [10.6, 12.1], move: f_rt_RR_catch_crossed }
+      - { bar: 4, beats: "567", t: [12.1, 13.6], move: hc_l_crossed_to_closed }
+      - { bar: 5, beats: "123", t: [13.6, 15.4], move: inside_turn_shoulder_free }
+      - { bar: 5, beats: "567", t: [15.4, 16.08], move: basic, out_hand: "LR+RL", out_prep: neutral, partial: true }
 
