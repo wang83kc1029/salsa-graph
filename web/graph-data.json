@@ -1954,10 +1954,116 @@
         "IMG_0403"
       ]
     },
-    "f_rt_crossed_hammerlock": {
+    "f_rt": {
       "family": "follower_right_turn",
-      "name": "Crossed → Hammerlock",
-      "full_name": "Follower Right Turn · Crossed → Hammerlock",
+      "name": "Standard (Overhead)",
+      "full_name": "Follower Right Turn · Standard",
+      "precondition": {
+        "positions": [
+          "open"
+        ],
+        "beats": [
+          1
+        ],
+        "hands": [
+          "LR",
+          "LR_H",
+          "RL",
+          "LR+RL_H",
+          "RR",
+          "RR_L",
+          "LL",
+          "LL_H",
+          "RR/LL"
+        ],
+        "stances": [
+          "neutral"
+        ]
+      },
+      "end_pose": {
+        "beat": 5,
+        "position_rule": "same",
+        "hand_rule": "f_rt_standard",
+        "default_prep": "neutral"
+      },
+      "footwork": "et2_f_right_turn_123",
+      "description": "Standard in-place 360° CW Follower Right Turn overhead from any unambiguous Open hold (excluding Crossed LL/RR and parallel LR+RL). Automatically leads with the active overhead hand (releasing top R-R when starting from RR/LL).",
+      "motion": {
+        "travel": "in_place",
+        "turns": {
+          "L_deg": 0,
+          "F_deg": 360
+        },
+        "style": "f_right_turn_auto"
+      },
+      "usage_count": 8,
+      "combos": [
+        "IMG_0023",
+        "IMG_0403",
+        "IMG_0445",
+        "IMG_0532",
+        "IMG_0626",
+        "IMG_0711",
+        "IMG_0822"
+      ]
+    },
+    "f_rt_catch_crossed": {
+      "family": "follower_right_turn",
+      "name": "Early Catch L-L → Crossed LL/RR",
+      "full_name": "Follower Right Turn · Early Catch L-L (Crossed)",
+      "precondition": {
+        "positions": [
+          "open"
+        ],
+        "beats": [
+          1
+        ],
+        "hands": [
+          "RR",
+          "RR_L"
+        ],
+        "stances": [
+          "neutral"
+        ]
+      },
+      "end_pose": {
+        "beat": 5,
+        "targets": [
+          {
+            "position": "open",
+            "allow_hands": [
+              "LL/RR"
+            ],
+            "default_hand": "LL/RR"
+          }
+        ],
+        "default_position": "open",
+        "default_prep": "neutral"
+      },
+      "footwork": "et2_f_right_turn_123",
+      "description": "From R-R handshake (neutral), Leader leads a 360° CW Follower Right Turn while catching Follower's left hand early (L-L) as the turn begins, sweeping L-L on top into Crossed Left-over-Right (LL/RR).",
+      "motion": {
+        "travel": "in_place",
+        "turns": {
+          "L_deg": 0,
+          "F_deg": 360
+        },
+        "style": "f_right_turn_RR_crossed"
+      },
+      "usage_count": 6,
+      "combos": [
+        "IMG_0023",
+        "IMG_0403",
+        "IMG_0445",
+        "IMG_0532",
+        "IMG_0626",
+        "IMG_0822"
+      ]
+    },
+    "f_rt_hammerlock": {
+      "family": "follower_right_turn",
+      "name": "Wrap to Left Hammerlock",
+      "full_name": "Follower Right Turn · Hammerlock",
       "precondition": {
         "positions": [
           "open"
@@ -2001,263 +2107,10 @@
         "IMG_9259"
       ]
     },
-    "f_rt_RL": {
+    "f_rt_l_turn_away": {
       "family": "follower_right_turn",
-      "name": "R-L Overhead",
-      "full_name": "Follower Right Turn · R-L Overhead",
-      "precondition": {
-        "positions": [
-          "open"
-        ],
-        "beats": [
-          1
-        ],
-        "hands": [
-          "RL",
-          "LR+RL",
-          "LR+RL_H"
-        ],
-        "stances": [
-          "neutral"
-        ]
-      },
-      "end_pose": {
-        "beat": 5,
-        "targets": [
-          {
-            "position": "open",
-            "allow_hands": [
-              "LR+RL_H",
-              "LR+RL",
-              "RL"
-            ],
-            "default_hand": "LR+RL_H"
-          }
-        ],
-        "default_position": "open",
-        "default_prep": "neutral"
-      },
-      "footwork": "et2_f_right_turn_123",
-      "description": "From R-L or Both Hands (neutral), Leader raises R-L overhead to lead a 360° CW Follower Right Turn in place, optionally catching Follower's right hand low on the finish.",
-      "motion": {
-        "travel": "in_place",
-        "turns": {
-          "L_deg": 0,
-          "F_deg": 360
-        },
-        "style": "f_right_turn_RL"
-      },
-      "usage_count": 2,
-      "combos": [
-        "IMG_0023",
-        "IMG_0626"
-      ]
-    },
-    "f_rt_RR_single": {
-      "family": "follower_right_turn",
-      "name": "R-R Single (No Cross Catch)",
-      "full_name": "Follower Right Turn · R-R Single",
-      "precondition": {
-        "positions": [
-          "open"
-        ],
-        "beats": [
-          1
-        ],
-        "hands": [
-          "RR"
-        ],
-        "stances": [
-          "neutral"
-        ]
-      },
-      "end_pose": {
-        "beat": 5,
-        "targets": [
-          {
-            "position": "open",
-            "allow_hands": [
-              "RR",
-              "LR+RL",
-              "LR+RL_H"
-            ],
-            "default_hand": "RR"
-          }
-        ],
-        "default_position": "open",
-        "default_prep": "neutral"
-      },
-      "footwork": "et2_f_right_turn_123",
-      "description": "From R-R handshake (neutral), Leader raises R-R overhead for a clean 360° CW Follower Right Turn in place without catching crossed L-L, finishing in R-R or opening to both hands.",
-      "motion": {
-        "travel": "in_place",
-        "turns": {
-          "L_deg": 0,
-          "F_deg": 360
-        },
-        "style": "f_right_turn_RR_single"
-      },
-      "usage_count": 1,
-      "combos": [
-        "IMG_0445"
-      ]
-    },
-    "f_rt_RR_catch_crossed": {
-      "family": "follower_right_turn",
-      "name": "R-R → Early Catch L-L (Crossed)",
-      "full_name": "Follower Right Turn · R-R → Crossed LL/RR",
-      "precondition": {
-        "positions": [
-          "open"
-        ],
-        "beats": [
-          1
-        ],
-        "hands": [
-          "RR"
-        ],
-        "stances": [
-          "neutral"
-        ]
-      },
-      "end_pose": {
-        "beat": 5,
-        "targets": [
-          {
-            "position": "open",
-            "allow_hands": [
-              "LL/RR"
-            ],
-            "default_hand": "LL/RR"
-          }
-        ],
-        "default_position": "open",
-        "default_prep": "neutral"
-      },
-      "footwork": "et2_f_right_turn_123",
-      "description": "From R-R handshake (neutral), Leader leads a 360° CW Follower Right Turn while catching Follower's left hand early (L-L) as the turn begins, finishing in Crossed Left-over-Right (LL/RR).",
-      "motion": {
-        "travel": "in_place",
-        "turns": {
-          "L_deg": 0,
-          "F_deg": 360
-        },
-        "style": "f_right_turn_RR_crossed"
-      },
-      "usage_count": 6,
-      "combos": [
-        "IMG_0023",
-        "IMG_0403",
-        "IMG_0445",
-        "IMG_0532",
-        "IMG_0626",
-        "IMG_0822"
-      ]
-    },
-    "f_rt_LL": {
-      "family": "follower_right_turn",
-      "name": "L-L Overhead",
-      "full_name": "Follower Right Turn · L-L Overhead",
-      "precondition": {
-        "positions": [
-          "open"
-        ],
-        "beats": [
-          1
-        ],
-        "hands": [
-          "LL",
-          "LL_H"
-        ],
-        "stances": [
-          "neutral"
-        ]
-      },
-      "end_pose": {
-        "beat": 5,
-        "targets": [
-          {
-            "position": "open",
-            "allow_hands": [
-              "LL"
-            ],
-            "default_hand": "LL"
-          }
-        ],
-        "default_position": "open",
-        "default_prep": "neutral"
-      },
-      "footwork": "et2_f_right_turn_123",
-      "description": "From single L-L or shoulder-high L-L (neutral), Leader raises his left hand overhead to turn Follower 360° CW in place, finishing back in L-L.",
-      "motion": {
-        "travel": "in_place",
-        "turns": {
-          "L_deg": 0,
-          "F_deg": 360
-        },
-        "style": "f_right_turn_LL"
-      },
-      "usage_count": 2,
-      "combos": [
-        "IMG_0403",
-        "IMG_0532"
-      ]
-    },
-    "f_rt_LR": {
-      "family": "follower_right_turn",
-      "name": "L-R Overhead",
-      "full_name": "Follower Right Turn · L-R Overhead",
-      "precondition": {
-        "positions": [
-          "open"
-        ],
-        "beats": [
-          1
-        ],
-        "hands": [
-          "LR",
-          "LR_H",
-          "LR+RL"
-        ],
-        "stances": [
-          "neutral"
-        ]
-      },
-      "end_pose": {
-        "beat": 5,
-        "targets": [
-          {
-            "position": "open",
-            "allow_hands": [
-              "LR",
-              "LR+RL"
-            ],
-            "default_hand": "LR"
-          }
-        ],
-        "default_position": "open",
-        "default_prep": "neutral"
-      },
-      "footwork": "et2_f_right_turn_123",
-      "description": "From single L-R (mid or high) or Both Hands (neutral), Leader raises L.L-F.R overhead to lead Follower through a 360° CW Right Turn in place, finishing in L-R (or re-catching both hands).",
-      "motion": {
-        "travel": "in_place",
-        "turns": {
-          "L_deg": 0,
-          "F_deg": 360
-        },
-        "style": "f_right_turn_LR"
-      },
-      "usage_count": 2,
-      "combos": [
-        "IMG_0626",
-        "IMG_0822"
-      ]
-    },
-    "f_rt_LR_to_l_turn_away": {
-      "family": "follower_right_turn",
-      "name": "L-R → Leader Side-Step & 180° Left Turn Away",
-      "full_name": "Follower Right Turn · L-R → L 180° Left Turn Away",
+      "name": "Leader Side-Step & 180° Left Turn Away",
+      "full_name": "Follower Right Turn · L 180° Left Turn Away",
       "precondition": {
         "positions": [
           "open"
@@ -2296,54 +2149,6 @@
           "F_deg": 360
         },
         "style": "f_right_turn_LR_l_turn_away"
-      },
-      "usage_count": 1,
-      "combos": [
-        "IMG_0711"
-      ]
-    },
-    "f_rt_crossed_release_R_to_LL": {
-      "family": "follower_right_turn",
-      "name": "Crossed RR/LL → Release R, High L-L",
-      "full_name": "Follower Right Turn · Crossed RR/LL → High L-L",
-      "precondition": {
-        "positions": [
-          "open"
-        ],
-        "beats": [
-          1
-        ],
-        "hands": [
-          "RR/LL"
-        ],
-        "stances": [
-          "neutral"
-        ]
-      },
-      "end_pose": {
-        "beat": 5,
-        "targets": [
-          {
-            "position": "open",
-            "allow_hands": [
-              "LL_H",
-              "LL"
-            ],
-            "default_hand": "LL_H"
-          }
-        ],
-        "default_position": "open",
-        "default_prep": "neutral"
-      },
-      "footwork": "et2_f_right_turn_123",
-      "description": "From Crossed Right-over-Left (neutral), Leader initiates Follower's 360° CW Right Turn with top R-R, releases R-R mid-turn, and lifts bottom L-L overhead to complete the turn cleanly in high single L-L (no Hammerlock).",
-      "motion": {
-        "travel": "in_place",
-        "turns": {
-          "L_deg": 0,
-          "F_deg": 360
-        },
-        "style": "f_right_turn_crossed_to_LL"
       },
       "usage_count": 1,
       "combos": [
@@ -3391,7 +3196,7 @@
             3.1,
             4.3
           ],
-          "move": "f_rt_crossed_hammerlock",
+          "move": "f_rt_hammerlock",
           "resolved_in": {
             "position": "open",
             "hands": "RR/LL",
@@ -3603,7 +3408,7 @@
             4.6,
             5.9
           ],
-          "move": "f_rt_RL",
+          "move": "f_rt",
           "resolved_in": {
             "position": "open",
             "hands": "RL",
@@ -3687,7 +3492,7 @@
             10.9,
             12.2
           ],
-          "move": "f_rt_RR_catch_crossed",
+          "move": "f_rt_catch_crossed",
           "resolved_in": {
             "position": "open",
             "hands": "RR",
@@ -3855,7 +3660,7 @@
             6.7,
             8.2
           ],
-          "move": "f_rt_LL",
+          "move": "f_rt",
           "resolved_in": {
             "position": "open",
             "hands": "LL",
@@ -3939,7 +3744,7 @@
             12.6,
             14.0
           ],
-          "move": "f_rt_RR_catch_crossed",
+          "move": "f_rt_catch_crossed",
           "resolved_in": {
             "position": "open",
             "hands": "RR",
@@ -4128,7 +3933,7 @@
             35.0,
             37.5
           ],
-          "move": "f_rt_RR_catch_crossed",
+          "move": "f_rt_catch_crossed",
           "resolved_in": {
             "position": "open",
             "hands": "RR",
@@ -4212,7 +4017,7 @@
             51.7,
             53.7
           ],
-          "move": "f_rt_RR_single",
+          "move": "f_rt",
           "resolved_in": {
             "position": "open",
             "hands": "RR",
@@ -4356,7 +4161,7 @@
             7.0,
             9.0
           ],
-          "move": "f_rt_RR_catch_crossed",
+          "move": "f_rt_catch_crossed",
           "resolved_in": {
             "position": "open",
             "hands": "RR",
@@ -4442,7 +4247,7 @@
             15.7,
             17.7
           ],
-          "move": "f_rt_LL",
+          "move": "f_rt",
           "resolved_in": {
             "position": "open",
             "hands": "LL_H",
@@ -4535,7 +4340,7 @@
       "bpm_approx": 155,
       "start_state": {
         "position": "open",
-        "hands": "LR+RL",
+        "hands": "LR+RL_H",
         "stance_prep": "neutral",
         "beat": 1
       },
@@ -4547,10 +4352,10 @@
             1.2,
             2.7
           ],
-          "move": "f_rt_RL",
+          "move": "f_rt",
           "resolved_in": {
             "position": "open",
-            "hands": "LR+RL",
+            "hands": "LR+RL_H",
             "stance_prep": "neutral",
             "beat": 1
           },
@@ -4589,7 +4394,7 @@
             4.3,
             5.8
           ],
-          "move": "f_rt_LR",
+          "move": "f_rt",
           "resolved_in": {
             "position": "open",
             "hands": "LR",
@@ -4675,7 +4480,7 @@
             10.6,
             12.1
           ],
-          "move": "f_rt_RR_catch_crossed",
+          "move": "f_rt_catch_crossed",
           "resolved_in": {
             "position": "open",
             "hands": "RR",
@@ -4868,7 +4673,7 @@
             5.5,
             6.85
           ],
-          "move": "f_rt_LR_to_l_turn_away",
+          "move": "f_rt_l_turn_away",
           "resolved_in": {
             "position": "open",
             "hands": "LR_H",
@@ -4910,7 +4715,7 @@
             8.95,
             10.15
           ],
-          "move": "f_rt_crossed_release_R_to_LL",
+          "move": "f_rt",
           "resolved_in": {
             "position": "open",
             "hands": "RR/LL",
@@ -5057,7 +4862,7 @@
             5.0,
             6.3
           ],
-          "move": "f_rt_LR",
+          "move": "f_rt",
           "resolved_in": {
             "position": "open",
             "hands": "LR_H",
@@ -5143,7 +4948,7 @@
             11.6,
             13.2
           ],
-          "move": "f_rt_RR_catch_crossed",
+          "move": "f_rt_catch_crossed",
           "resolved_in": {
             "position": "open",
             "hands": "RR",

@@ -480,10 +480,55 @@ moves:
       style: apache_outside_turn_RL
 
   # ==================== 8. FOLLOWER RIGHT TURN ====================
-  f_rt_crossed_hammerlock:
+  f_rt:
     family: follower_right_turn
-    name: "Crossed → Hammerlock"
-    full_name: "Follower Right Turn · Crossed → Hammerlock"
+    name: "Standard (Overhead)"
+    full_name: "Follower Right Turn · Standard"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["LR", "LR_H", "RL", "LR+RL_H", "RR", "RR_L", "LL", "LL_H", "RR/LL"]
+      stances: [neutral]
+    end_pose:
+      beat: 5
+      position_rule: same
+      hand_rule: f_rt_standard
+      default_prep: neutral
+    footwork: et2_f_right_turn_123
+    description: "Standard in-place 360° CW Follower Right Turn overhead from any unambiguous Open hold (excluding Crossed LL/RR and parallel LR+RL). Automatically leads with the active overhead hand (releasing top R-R when starting from RR/LL)."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 360 }
+      style: f_right_turn_auto
+
+  f_rt_catch_crossed:
+    family: follower_right_turn
+    name: "Early Catch L-L → Crossed LL/RR"
+    full_name: "Follower Right Turn · Early Catch L-L (Crossed)"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["RR", "RR_L"]
+      stances: [neutral]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["LL/RR"]
+          default_hand: "LL/RR"
+      default_position: open
+      default_prep: neutral
+    footwork: et2_f_right_turn_123
+    description: "From R-R handshake (neutral), Leader leads a 360° CW Follower Right Turn while catching Follower's left hand early (L-L) as the turn begins, sweeping L-L on top into Crossed Left-over-Right (LL/RR)."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 360 }
+      style: f_right_turn_RR_crossed
+
+  f_rt_hammerlock:
+    family: follower_right_turn
+    name: "Wrap to Left Hammerlock"
+    full_name: "Follower Right Turn · Hammerlock"
     precondition:
       positions: [open]
       beats: [1]
@@ -504,130 +549,10 @@ moves:
       turns: { L_deg: 0, F_deg: 360 }
       style: f_right_turn_hammerlock
 
-  f_rt_RL:
+  f_rt_l_turn_away:
     family: follower_right_turn
-    name: "R-L Overhead"
-    full_name: "Follower Right Turn · R-L Overhead"
-    precondition:
-      positions: [open]
-      beats: [1]
-      hands: ["RL", "LR+RL", "LR+RL_H"]
-      stances: [neutral]
-    end_pose:
-      beat: 5
-      targets:
-        - position: open
-          allow_hands: ["LR+RL_H", "LR+RL", "RL"]
-          default_hand: "LR+RL_H"
-      default_position: open
-      default_prep: neutral
-    footwork: et2_f_right_turn_123
-    description: "From R-L or Both Hands (neutral), Leader raises R-L overhead to lead a 360° CW Follower Right Turn in place, optionally catching Follower's right hand low on the finish."
-    motion:
-      travel: in_place
-      turns: { L_deg: 0, F_deg: 360 }
-      style: f_right_turn_RL
-
-  f_rt_RR_single:
-    family: follower_right_turn
-    name: "R-R Single (No Cross Catch)"
-    full_name: "Follower Right Turn · R-R Single"
-    precondition:
-      positions: [open]
-      beats: [1]
-      hands: ["RR"]
-      stances: [neutral]
-    end_pose:
-      beat: 5
-      targets:
-        - position: open
-          allow_hands: ["RR", "LR+RL", "LR+RL_H"]
-          default_hand: "RR"
-      default_position: open
-      default_prep: neutral
-    footwork: et2_f_right_turn_123
-    description: "From R-R handshake (neutral), Leader raises R-R overhead for a clean 360° CW Follower Right Turn in place without catching crossed L-L, finishing in R-R or opening to both hands."
-    motion:
-      travel: in_place
-      turns: { L_deg: 0, F_deg: 360 }
-      style: f_right_turn_RR_single
-
-  f_rt_RR_catch_crossed:
-    family: follower_right_turn
-    name: "R-R → Early Catch L-L (Crossed)"
-    full_name: "Follower Right Turn · R-R → Crossed LL/RR"
-    precondition:
-      positions: [open]
-      beats: [1]
-      hands: ["RR"]
-      stances: [neutral]
-    end_pose:
-      beat: 5
-      targets:
-        - position: open
-          allow_hands: ["LL/RR"]
-          default_hand: "LL/RR"
-      default_position: open
-      default_prep: neutral
-    footwork: et2_f_right_turn_123
-    description: "From R-R handshake (neutral), Leader leads a 360° CW Follower Right Turn while catching Follower's left hand early (L-L) as the turn begins, finishing in Crossed Left-over-Right (LL/RR)."
-    motion:
-      travel: in_place
-      turns: { L_deg: 0, F_deg: 360 }
-      style: f_right_turn_RR_crossed
-
-  f_rt_LL:
-    family: follower_right_turn
-    name: "L-L Overhead"
-    full_name: "Follower Right Turn · L-L Overhead"
-    precondition:
-      positions: [open]
-      beats: [1]
-      hands: ["LL", "LL_H"]
-      stances: [neutral]
-    end_pose:
-      beat: 5
-      targets:
-        - position: open
-          allow_hands: ["LL"]
-          default_hand: "LL"
-      default_position: open
-      default_prep: neutral
-    footwork: et2_f_right_turn_123
-    description: "From single L-L or shoulder-high L-L (neutral), Leader raises his left hand overhead to turn Follower 360° CW in place, finishing back in L-L."
-    motion:
-      travel: in_place
-      turns: { L_deg: 0, F_deg: 360 }
-      style: f_right_turn_LL
-
-  f_rt_LR:
-    family: follower_right_turn
-    name: "L-R Overhead"
-    full_name: "Follower Right Turn · L-R Overhead"
-    precondition:
-      positions: [open]
-      beats: [1]
-      hands: ["LR", "LR_H", "LR+RL"]
-      stances: [neutral]
-    end_pose:
-      beat: 5
-      targets:
-        - position: open
-          allow_hands: ["LR", "LR+RL"]
-          default_hand: "LR"
-      default_position: open
-      default_prep: neutral
-    footwork: et2_f_right_turn_123
-    description: "From single L-R (mid or high) or Both Hands (neutral), Leader raises L.L-F.R overhead to lead Follower through a 360° CW Right Turn in place, finishing in L-R (or re-catching both hands)."
-    motion:
-      travel: in_place
-      turns: { L_deg: 0, F_deg: 360 }
-      style: f_right_turn_LR
-
-  f_rt_LR_to_l_turn_away:
-    family: follower_right_turn
-    name: "L-R → Leader Side-Step & 180° Left Turn Away"
-    full_name: "Follower Right Turn · L-R → L 180° Left Turn Away"
+    name: "Leader Side-Step & 180° Left Turn Away"
+    full_name: "Follower Right Turn · L 180° Left Turn Away"
     precondition:
       positions: [open]
       beats: [1]
@@ -647,30 +572,6 @@ moves:
       travel: in_place
       turns: { L_deg: -180, F_deg: 360 }
       style: f_right_turn_LR_l_turn_away
-
-  f_rt_crossed_release_R_to_LL:
-    family: follower_right_turn
-    name: "Crossed RR/LL → Release R, High L-L"
-    full_name: "Follower Right Turn · Crossed RR/LL → High L-L"
-    precondition:
-      positions: [open]
-      beats: [1]
-      hands: ["RR/LL"]
-      stances: [neutral]
-    end_pose:
-      beat: 5
-      targets:
-        - position: open
-          allow_hands: ["LL_H", "LL"]
-          default_hand: "LL_H"
-      default_position: open
-      default_prep: neutral
-    footwork: et2_f_right_turn_123
-    description: "From Crossed Right-over-Left (neutral), Leader initiates Follower's 360° CW Right Turn with top R-R, releases R-R mid-turn, and lifts bottom L-L overhead to complete the turn cleanly in high single L-L (no Hammerlock)."
-    motion:
-      travel: in_place
-      turns: { L_deg: 0, F_deg: 360 }
-      style: f_right_turn_crossed_to_LL
 
   # ==================== 9. FOLLOWER LEFT TURN ====================
   f_lt_both:

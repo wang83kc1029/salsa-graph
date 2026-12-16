@@ -390,6 +390,40 @@ function getMoveEndHandOptions(move, startState) {
     return { options, defaultPos, defaultHand };
   }
 
+  if (ep.hand_rule === 'f_rt_standard') {
+    const pos = startState.position;
+    defaultPos = pos;
+    const fRtMap = {
+      'LR':      { allow: ['LR', 'LR+RL'],            def: 'LR' },
+      'LR_H':    { allow: ['LR', 'LR+RL'],            def: 'LR' },
+      'RL':      { allow: ['LR+RL_H', 'LR+RL', 'RL'], def: 'LR+RL_H' },
+      'LR+RL_H': { allow: ['LR+RL_H', 'LR+RL', 'RL'], def: 'LR+RL_H' },
+      'RR':      { allow: ['RR', 'LR+RL', 'LR+RL_H'], def: 'RR' },
+      'RR_L':    { allow: ['RR', 'LR+RL', 'LR+RL_H'], def: 'RR' },
+      'LL':      { allow: ['LL', 'LL_H', 'LR+RL'],    def: 'LL' },
+      'LL_H':    { allow: ['LL', 'LL_H', 'LR+RL'],    def: 'LL' },
+      'RR/LL':   { allow: ['LL_H', 'LL'],             def: 'LL_H' },
+    };
+    const cfg = fRtMap[startState.hands] || { allow: [startState.hands], def: startState.hands };
+    const allowSet = new Set(cfg.allow);
+    defaultHand = cfg.def;
+    for (const hid of getHandsForPosition(pos)) {
+      const ok = allowSet.has(hid);
+      let reason = '';
+      if (!ok) {
+        if (hid === 'LL/RR' && (startState.hands === 'RR' || startState.hands === 'RR_L')) {
+          reason = 'Use the Early Catch L-L variant to finish in Crossed LL/RR.';
+        } else if (handsDef[hid].group === 'hammerlock' && startState.hands === 'RR/LL') {
+          reason = 'Use the Wrap to Left Hammerlock variant to finish in Hammerlock.';
+        } else {
+          reason = `Not a standard finish from ${shortHand(startState.hands)}.`;
+        }
+      }
+      options.push({ position: pos, hand: hid, ok, reason, isDefault: hid === defaultHand });
+    }
+    return { options, defaultPos, defaultHand };
+  }
+
   // Explicit targets list (supports multi-position targets like CBL -> open | closed!)
   const targets = ep.targets || [];
   defaultPos = ep.default_position || targets[0]?.position || startState.position;
@@ -1045,29 +1079,71 @@ function evaluateScene3D(u) {
     hands['L.R'] = rrPos; hands['F.R'] = rrPos; hands['L.L'] = llPos; hands['F.L'] = llPos;
     activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' }, { pair: ['L.L', 'F.L'], pos: llPos, place: 'F.R_waist_back', grip: 'L_under_F' }];
     contacts = [];
-  } else if (style === 'f_right_turn_LL') {
-    const halo = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.88, 0, 1)));
-    const llPos = V.lerp(V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s), fHead, halo * 0.90);
-    hands['L.L'] = llPos; hands['F.L'] = llPos;
-    hands['L.R'] = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s);
-    hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], s);
-    activeHolds = m > 0.82 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'F.head_above', grip: 'L_under_F' }];
-    contacts = [];
-  } else if (style === 'f_right_turn_LR') {
-    const halo = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.88, 0, 1)));
-    const lrPos = V.lerp(V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s), fHead, halo * 0.90);
-    hands['L.L'] = lrPos; hands['F.R'] = lrPos;
-    const freeLR = anchorWorld('free_low', L, F, 'L', 1), freeFL = anchorWorld('free_low', L, F, 'F', -1);
-    if (startSt.hands === 'LR+RL' && m < 0.55) {
-      const rp = smoother(clamp((m - 0.12) / 0.36, 0, 1));
-      hands['L.R'] = V.lerp(tStart.hands['L.R'], freeLR, rp);
-      hands['F.L'] = V.lerp(tStart.hands['F.L'], freeFL, rp);
+  } else if (style === 'f_right_turn_auto') {
+    const sh = startSt.hands;
+    if (sh === 'RR/LL') {
+      // Top RR initiates F 360° CW turn, releases mid-turn while bottom LL lifts overhead -> LL_H / LL
+      const freeLR = anchorWorld('free_low', L, F, 'L', 1), freeFR = anchorWorld('free_low', L, F, 'F', 1);
+      const halo = Math.sin(Math.PI * smoother(clamp((m - 0.24) / 0.72, 0, 1)));
+      const llPos = V.lerp(V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s), fHead, halo * 0.90);
+      hands['L.L'] = llPos; hands['F.L'] = llPos;
+      if (m < 0.34) {
+        const rrPos = V.lerp(tStart.hands['L.R'], localToWorld(F, 0.14, 1.56, 0.08), smoother(m / 0.34));
+        hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+        activeHolds = [
+          { pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_high', grip: 'handshake' },
+          { pair: ['L.L', 'F.L'], pos: llPos, place: 'between_mid', grip: 'L_under_F' },
+        ];
+      } else {
+        const rp = smoother(clamp((m - 0.34) / 0.44, 0, 1));
+        const relPt = localToWorld(F, 0.14, 1.56, 0.08);
+        hands['L.R'] = V.lerp(relPt, freeLR, rp);
+        hands['F.R'] = V.lerp(relPt, freeFR, rp);
+        activeHolds = m > 0.84 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'F.head_above', grip: 'L_under_F' }];
+      }
+    } else if (sh === 'LL' || sh === 'LL_H') {
+      const halo = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.88, 0, 1)));
+      const llPos = V.lerp(V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s), fHead, halo * 0.90);
+      hands['L.L'] = m < 0.76 ? llPos : V.lerp(llPos, tEnd.hands['L.L'], smoother((m - 0.76) / 0.24));
+      hands['F.L'] = m < 0.76 ? llPos : V.lerp(llPos, tEnd.hands['F.L'], smoother((m - 0.76) / 0.24));
+      const cp = smoother(clamp((m - 0.46) / 0.52, 0, 1));
+      hands['L.R'] = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], cp);
+      hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], cp);
+      activeHolds = m > 0.82 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'F.head_above', grip: 'L_under_F' }];
+    } else if (sh === 'RR' || sh === 'RR_L') {
+      const halo = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.88, 0, 1)));
+      const rrPos = V.lerp(V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s), fHead, halo * 0.90);
+      hands['L.R'] = m < 0.76 ? rrPos : V.lerp(rrPos, tEnd.hands['L.R'], smoother((m - 0.76) / 0.24));
+      hands['F.R'] = m < 0.76 ? rrPos : V.lerp(rrPos, tEnd.hands['F.R'], smoother((m - 0.76) / 0.24));
+      const cp = smoother(clamp((m - 0.46) / 0.52, 0, 1));
+      hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], cp);
+      hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], cp);
+      activeHolds = m > 0.82 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' }];
+    } else if (sh === 'RL' || sh === 'LR+RL_H') {
+      const halo = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.88, 0, 1)));
+      const rlPos = V.lerp(V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s), fHead, halo * 0.90);
+      hands['L.R'] = rlPos; hands['F.L'] = rlPos;
+      const freeLL = anchorWorld('free_low', L, F, 'L', -1), freeFR = anchorWorld('free_low', L, F, 'F', 1);
+      if (sh === 'LR+RL_H' && m < 0.55) {
+        const rp = smoother(clamp((m - 0.10) / 0.36, 0, 1));
+        hands['L.L'] = V.lerp(tStart.hands['L.L'], freeLL, rp);
+        hands['F.R'] = V.lerp(tStart.hands['F.R'], freeFR, rp);
+      } else {
+        const cp = smoother(clamp((m - 0.55) / 0.45, 0, 1));
+        hands['L.L'] = V.lerp(sh === 'LR+RL_H' ? freeLL : tStart.hands['L.L'], tEnd.hands['L.L'], cp);
+        hands['F.R'] = V.lerp(sh === 'LR+RL_H' ? freeFR : tStart.hands['F.R'], tEnd.hands['F.R'], cp);
+      }
+      activeHolds = m > 0.80 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.L'], pos: rlPos, place: 'F.head_above', grip: 'L_under_F' }];
     } else {
+      // LR / LR_H (default)
+      const halo = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.88, 0, 1)));
+      const lrPos = V.lerp(V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s), fHead, halo * 0.90);
+      hands['L.L'] = lrPos; hands['F.R'] = lrPos;
       const cp = smoother(clamp((m - 0.55) / 0.45, 0, 1));
-      hands['L.R'] = V.lerp(startSt.hands === 'LR+RL' ? freeLR : tStart.hands['L.R'], tEnd.hands['L.R'], cp);
-      hands['F.L'] = V.lerp(startSt.hands === 'LR+RL' ? freeFL : tStart.hands['F.L'], tEnd.hands['F.L'], cp);
+      hands['L.R'] = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], cp);
+      hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], cp);
+      activeHolds = m > 0.82 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' }];
     }
-    activeHolds = m > 0.82 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' }];
     contacts = [];
   } else if (style === 'f_right_turn_LR_l_turn_away') {
     // Beats 1-2: L.L-F.R turns F 360° CW overhead; Beat 3: L pivots -180° CCW sweeping L.L-F.R over L's crown and dropping F.R onto L.Rsh
@@ -1091,27 +1167,6 @@ function evaluateScene3D(u) {
       activeHolds = [];
       contacts = p > 0.55 ? [{ hand: 'F.R', target: 'L.R_shoulder_back', pos: hands['F.R'] }] : [];
     }
-  } else if (style === 'f_right_turn_crossed_to_LL') {
-    // From RR/LL: top RR starts F 360° CW turn, releases mid-turn while bottom LL lifts overhead -> LL_H
-    const freeLR = anchorWorld('free_low', L, F, 'L', 1), freeFR = anchorWorld('free_low', L, F, 'F', 1);
-    const halo = Math.sin(Math.PI * smoother(clamp((m - 0.24) / 0.72, 0, 1)));
-    const llPos = V.lerp(V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s), fHead, halo * 0.90);
-    hands['L.L'] = llPos; hands['F.L'] = llPos;
-    if (m < 0.34) {
-      const rrPos = V.lerp(tStart.hands['L.R'], localToWorld(F, 0.14, 1.56, 0.08), smoother(m / 0.34));
-      hands['L.R'] = rrPos; hands['F.R'] = rrPos;
-      activeHolds = [
-        { pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_high', grip: 'handshake' },
-        { pair: ['L.L', 'F.L'], pos: llPos, place: 'between_mid', grip: 'L_under_F' },
-      ];
-    } else {
-      const rp = smoother(clamp((m - 0.34) / 0.44, 0, 1));
-      const relPt = localToWorld(F, 0.14, 1.56, 0.08);
-      hands['L.R'] = V.lerp(relPt, freeLR, rp);
-      hands['F.R'] = V.lerp(relPt, freeFR, rp);
-      activeHolds = m > 0.84 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'F.head_above', grip: 'L_under_F' }];
-    }
-    contacts = [];
   } else if (style === 'f_right_turn_RR_crossed') {
     const rrLift = Math.sin(Math.PI * smoother(clamp((m - 0.02) / 0.76, 0, 1)));
     const rrPos = V.lerp(V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s), localToWorld(F, 0.02, 1.78, 0.04), rrLift * 0.85);
@@ -1127,25 +1182,6 @@ function evaluateScene3D(u) {
       hands['L.L'] = llPos; hands['F.L'] = llPos;
       activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: m < 0.65 ? 'F.head_above' : 'between_low', grip: 'handshake' }, { pair: ['L.L', 'F.L'], pos: llPos, place: m < 0.72 ? 'F.head_above' : 'between_mid', grip: 'L_under_F' }];
     }
-    contacts = [];
-  } else if (style === 'f_right_turn_RR_single') {
-    const halo = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.88, 0, 1)));
-    const rrPos = V.lerp(V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s), fHead, halo * 0.90);
-    hands['L.R'] = m < 0.76 ? rrPos : V.lerp(rrPos, tEnd.hands['L.R'], smoother((m - 0.76) / 0.24));
-    hands['F.R'] = m < 0.76 ? rrPos : V.lerp(rrPos, tEnd.hands['F.R'], smoother((m - 0.76) / 0.24));
-    const cp = smoother(clamp((m - 0.46) / 0.52, 0, 1));
-    hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], cp);
-    hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], cp);
-    activeHolds = m > 0.82 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' }];
-    contacts = [];
-  } else if (style === 'f_right_turn_RL') {
-    const halo = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.88, 0, 1)));
-    const rlPos = V.lerp(V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s), fHead, halo * 0.90);
-    hands['L.R'] = rlPos; hands['F.L'] = rlPos;
-    const cp = smoother(clamp((m - 0.55) / 0.45, 0, 1));
-    hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], cp);
-    hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], cp);
-    activeHolds = m > 0.80 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.L'], pos: rlPos, place: 'F.head_above', grip: 'L_under_F' }];
     contacts = [];
   } else if (style === 'f_hair_comb_closed') {
     const lrPos = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
