@@ -190,3 +190,20 @@ footwork_presets:
     F: [L_step_back, R_break_back, L_recover_fwd]
     L_stride: [0.12, 0.16, -0.04]
     F_stride: [-0.13, -0.25, 0.06]
+
+  et2_l_sidestep_ccw180_123:
+    beats: "123"
+    start_beat: 1
+    L: [L_side_right_prep, R_side_right_step, L_pivot_ccw180_away]
+    F: [R_fwd_prep, L_break_fwd_cw180, R_finish_cw180]
+    L_stride: [-0.04, -0.06, 0.10]
+    F_stride: [0.12, 0.16, -0.04]
+
+  et2_l_fwd_56_cw180_7:
+    beats: "567"
+    start_beat: 5
+    L: [R_step_fwd_away, L_step_fwd_away, R_pivot_cw180_face]
+    F: [L_step_fwd_follow, R_step_fwd_follow, L_settle_face]
+    L_stride: [0.18, 0.22, -0.06]
+    F_stride: [0.14, 0.18, -0.04]
+

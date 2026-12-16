@@ -100,7 +100,7 @@ moves:
     precondition:
       positions: [open]
       beats: [1, 5]
-      hands: ["LR", "RL", "RR", "RR_L", "LL", "LL_H", "LR+RL", "LR+RL_H", "LR_H+RL_H", "RR/LL", "LL/RR"]
+      hands: ["LR", "LR_H", "RL", "RR", "RR_L", "LL", "LL_H", "LR+RL", "LR+RL_H", "LR_H+RL_H", "RR/LL", "LL/RR"]
       stances: [any]
     end_pose:
       beat_rule: flip
@@ -607,7 +607,7 @@ moves:
     precondition:
       positions: [open]
       beats: [1]
-      hands: ["LR", "LR+RL"]
+      hands: ["LR", "LR_H", "LR+RL"]
       stances: [neutral]
     end_pose:
       beat: 5
@@ -618,11 +618,59 @@ moves:
       default_position: open
       default_prep: neutral
     footwork: et2_f_right_turn_123
-    description: "From single L-R or Both Hands (neutral), Leader raises L.L-F.R overhead to lead Follower through a 360° CW Right Turn in place, finishing in L-R (or re-catching both hands)."
+    description: "From single L-R (mid or high) or Both Hands (neutral), Leader raises L.L-F.R overhead to lead Follower through a 360° CW Right Turn in place, finishing in L-R (or re-catching both hands)."
     motion:
       travel: in_place
       turns: { L_deg: 0, F_deg: 360 }
       style: f_right_turn_LR
+
+  f_rt_LR_to_l_turn_away:
+    family: follower_right_turn
+    name: "L-R → Leader Side-Step & 180° Left Turn Away"
+    full_name: "Follower Right Turn · L-R → L 180° Left Turn Away"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["LR_H", "LR"]
+      stances: [neutral]
+    end_pose:
+      beat: 5
+      targets:
+        - position: shadow_rev
+          allow_hands: ["F.R@L.Rsh"]
+          default_hand: "F.R@L.Rsh"
+      default_position: shadow_rev
+      default_prep: neutral
+    footwork: et2_l_sidestep_ccw180_123
+    description: "From L-R (high or mid), Leader takes a right side step on beats 1-2 while leading Follower's 360° CW Right Turn overhead, then pivots 180° CCW left on beat 3 to face away (shadow_rev), combing L-R over his own head and releasing L.L so F.R lands on his right shoulder."
+    motion:
+      travel: in_place
+      turns: { L_deg: -180, F_deg: 360 }
+      style: f_right_turn_LR_l_turn_away
+
+  f_rt_crossed_release_R_to_LL:
+    family: follower_right_turn
+    name: "Crossed RR/LL → Release R, High L-L"
+    full_name: "Follower Right Turn · Crossed RR/LL → High L-L"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["RR/LL"]
+      stances: [neutral]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["LL_H", "LL"]
+          default_hand: "LL_H"
+      default_position: open
+      default_prep: neutral
+    footwork: et2_f_right_turn_123
+    description: "From Crossed Right-over-Left (neutral), Leader initiates Follower's 360° CW Right Turn with top R-R, releases R-R mid-turn, and lifts bottom L-L overhead to complete the turn cleanly in high single L-L (no Hammerlock)."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 360 }
+      style: f_right_turn_crossed_to_LL
 
   # ==================== 9. FOLLOWER LEFT TURN ====================
   f_lt_both:
@@ -745,6 +793,30 @@ moves:
       travel: in_place
       turns: { L_deg: 360, F_deg: 0 }
       style: l_right_turn_pizza_RR
+
+  l_rt_pizza_LR:
+    family: leader_right_turn
+    name: "Pizza Hand L-R (No Slide)"
+    full_name: "Leader Right Turn · Pizza Hand L-R (No Slide)"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["LR", "LR+RL"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: open
+          allow_hands: ["LR_H", "LR"]
+          default_hand: "LR_H"
+      default_position: open
+      default_prep: neutral
+    footwork: et2_l_right_turn_567
+    description: "From L-R (or releasing R-L from both hands), Leader raises L.L-F.R palm-up overhead into a Pizza Hand and pivots 360° CW underneath without releasing or shoulder-sliding, finishing with L.L-F.R held high (LR_H)."
+    motion:
+      travel: in_place
+      turns: { L_deg: 360, F_deg: 0 }
+      style: l_right_turn_pizza_LR
 
   l_rt_pizza_shoulder_slide_LR:
     family: leader_right_turn
@@ -898,7 +970,7 @@ moves:
     precondition:
       positions: [open]
       beats: [5]
-      hands: ["LL"]
+      hands: ["LL", "LL_H"]
       stances: [any]
     end_pose:
       beat: 1
@@ -909,7 +981,7 @@ moves:
       default_position: closed
       default_prep: cbl_prep
     footwork: et2_basic_567
-    description: "From low L-L, Leader lifts L-L over his crown and releases to comb behind his occiput/nape while placing his right hand on Follower's back, finishing in standard Closed or one-hand R@F.back."
+    description: "From low or high L-L, Leader lifts L-L over his crown and releases to comb behind his occiput/nape while placing his right hand on Follower's back, finishing in standard Closed or one-hand R@F.back."
     motion:
       travel: in_place
       turns: { L_deg: 0, F_deg: 0 }
@@ -986,6 +1058,30 @@ moves:
       travel: in_place
       turns: { L_deg: 0, F_deg: 0 }
       style: l_hair_comb_slide_to_LL
+
+  l_shoulder_slide_R_turn_back:
+    family: hair_comb
+    name: "L · Walk Forward Right-Arm Slide & 180° Turn Back"
+    full_name: "Shoulder Slide · L Walk Forward & 180° CW Turn Back (RR/LL)"
+    precondition:
+      positions: [shadow_rev]
+      beats: [5]
+      hands: ["F.R@L.Rsh"]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: open
+          allow_hands: ["RR/LL", "RR"]
+          default_hand: "RR/LL"
+      default_position: open
+      default_prep: neutral
+    footwork: et2_l_fwd_56_cw180_7
+    description: "From Reverse Shadow (F.R@L.Rsh), Leader walks forward away from Follower for two basic steps on beats 5-6 while F.R slides down his right arm into L.R (R-R handshake), then pivots 180° CW right on beat 7 to face Follower and catch L-L underneath into Crossed RR/LL."
+    motion:
+      travel: in_place
+      turns: { L_deg: 180, F_deg: 0 }
+      style: l_shoulder_slide_R_turn_back
 
   hc_l_crossed_release_to_RR:
     family: hair_comb

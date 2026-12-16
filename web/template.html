@@ -712,6 +712,10 @@ function staticFeetL(L, stancePrep) {
   return { L: localToWorld(L, 0, 0, -0.11), R: localToWorld(L, 0, 0, 0.11), pelvisDip: 0, weightSide: 0 };
 }
 
+function positionBaseYawOffsetL(posId) {
+  return posId === 'shadow_rev' ? -Math.PI : 0;
+}
+
 function evaluateScene3D(u) {
   const dirSign = state.slotFlipped ? -1 : 1;
   const baseYawL = state.slotFlipped ? Math.PI : 0;
@@ -724,7 +728,7 @@ function evaluateScene3D(u) {
     const rel = resolveStateRel(st);
     const dist = stateDistance(st);
     const offL = resolvePrepOffsetL(st, dirSign);
-    const L = dancerBasis(offL, baseYawL + (rel.L_yaw_deg || 0) * DEG);
+    const L = dancerBasis(offL, baseYawL + positionBaseYawOffsetL(st.position) + (rel.L_yaw_deg || 0) * DEG);
     const F = dancerBasis([dirSign * dist, 0, 0], baseYawF + (rel.F_yaw_deg || 0) * DEG);
     const t = computeHandTargets(st.hands, L, F);
     const feetL = staticFeetL(L, st.stance_prep);
@@ -749,6 +753,7 @@ function evaluateScene3D(u) {
   const m = clamp((u - 0.14) / 0.74, 0, 1);
   const s = smoother(m);
 
+  const posYaw0 = positionBaseYawOffsetL(startSt.position);
   const lYaw0 = (startRel.L_yaw_deg || 0) * DEG;
   const lYaw1 = (endRel.L_yaw_deg || 0) * DEG;
   const fYaw0 = (startRel.F_yaw_deg || 0) * DEG;
@@ -775,7 +780,7 @@ function evaluateScene3D(u) {
     const lStage1 = smoother(clamp(m / 0.32, 0, 1));
     const lStage2 = smoother(clamp((m - 0.62) / 0.38, 0, 1));
     const lProg = 0.82 * (0.5 * lStage1 + 0.5 * lStage2) + 0.18 * smoother(m);
-    yawL = baseYawL + lYaw0 + ((turns.L_deg * DEG) + (lYaw1 - lYaw0)) * lProg;
+    yawL = baseYawL + posYaw0 + lYaw0 + ((turns.L_deg * DEG) + (lYaw1 - lYaw0)) * lProg;
 
     const isTravelingSpin = Math.abs(turns.F_deg) >= 360;
     const fTurnProg = isTravelingSpin
@@ -797,6 +802,14 @@ function evaluateScene3D(u) {
     } else if (style === 'l_right_turn_pizza_slide') {
       const w = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.86, 0, 1)));
       extraApproachL = 0.13 * w; extraSideL = 0.13 * w;
+    } else if (style === 'f_right_turn_LR_l_turn_away') {
+      // Beats 1-2: L steps right side-step; Beat 3: returns onto slot pivoting -180° CCW away
+      const sideWave = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.68, 0, 1)));
+      extraSideL = 0.24 * sideWave;
+    } else if (style === 'l_shoulder_slide_R_turn_back') {
+      // Beats 5-6: L walks forward facing away (-X) two basic steps, then pivots +180° CW on beat 7
+      const walkWave = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.76, 0, 1)));
+      extraApproachL = -0.18 * walkWave;
     }
     const offBlend = (endSt.stance_prep !== 'neutral' && startSt.stance_prep === 'neutral')
       ? smoother(clamp((m - 0.32) / 0.68, 0, 1))
@@ -805,9 +818,11 @@ function evaluateScene3D(u) {
     const prepZ = off0[2] + (off1[2] - off0[2]) * offBlend;
     posL = [prepX + dirSign * (rockL + extraApproachL), 0, prepZ + dirSign * extraSideL];
     posF = [dirSign * (dist + rockF), 0, 0];
-    const lProg = turns.L_deg !== 0 ? smoother(clamp((m - 0.08) / 0.84, 0, 1)) : prepBlend;
+    let lProg = turns.L_deg !== 0 ? smoother(clamp((m - 0.08) / 0.84, 0, 1)) : prepBlend;
+    if (style === 'f_right_turn_LR_l_turn_away') lProg = smoother(clamp((m - 0.50) / 0.44, 0, 1));
+    else if (style === 'l_shoulder_slide_R_turn_back') lProg = smoother(clamp((m - 0.56) / 0.40, 0, 1));
     const fProg = turns.F_deg !== 0 ? smoother(clamp((m - 0.14) / 0.82, 0, 1)) : prepBlend;
-    yawL = baseYawL + lYaw0 + ((turns.L_deg * DEG) + (lYaw1 - lYaw0)) * lProg + extraSlideYawL;
+    yawL = baseYawL + posYaw0 + lYaw0 + ((turns.L_deg * DEG) + (lYaw1 - lYaw0)) * lProg + extraSlideYawL;
     yawF = baseYawF + fYaw0 + ((turns.F_deg * DEG) + (fYaw1 - fYaw0)) * fProg;
   }
 
@@ -970,6 +985,16 @@ function evaluateScene3D(u) {
     hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], s);
     activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: env > 0.4 ? 'L.head_above' : 'between_mid', grip: 'handshake' }];
     contacts = [];
+  } else if (style === 'l_right_turn_pizza_LR') {
+    const peak = localToWorld(L, 0.03, 1.84, -0.06);
+    const env = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.88, 0, 1)));
+    const lrPos = V.lerp(V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s), peak, env * 0.90);
+    hands['L.L'] = lrPos; hands['F.R'] = lrPos;
+    const relP = smoother(clamp(m / 0.28, 0, 1));
+    hands['L.R'] = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], relP);
+    hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], relP);
+    activeHolds = [{ pair: ['L.L', 'F.R'], pos: lrPos, place: env > 0.35 ? 'L.head_above' : 'between_high', grip: 'L_under_F' }];
+    contacts = [];
   } else if (style === 'l_right_turn_double_pizza_to_LL') {
     const pizzaR = localToWorld(L, 0.04, 1.82, 0.14), pizzaL = localToWorld(L, 0.04, 1.86, -0.10);
     const env = Math.sin(Math.PI * smoother(clamp((m - 0.02) / 0.86, 0, 1)));
@@ -1038,6 +1063,49 @@ function evaluateScene3D(u) {
       hands['F.L'] = V.lerp(startSt.hands === 'LR+RL' ? freeFL : tStart.hands['F.L'], tEnd.hands['F.L'], cp);
     }
     activeHolds = m > 0.82 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' }];
+    contacts = [];
+  } else if (style === 'f_right_turn_LR_l_turn_away') {
+    // Beats 1-2: L.L-F.R turns F 360° CW overhead; Beat 3: L pivots -180° CCW sweeping L.L-F.R over L's crown and dropping F.R onto L.Rsh
+    const lTop = localToWorld(L, 0.02, 1.85, 0.03), lRSh = localToWorld(L, -0.11, 1.37, 0.19);
+    hands['L.R'] = tEnd.hands['L.R']; hands['F.L'] = tEnd.hands['F.L'];
+    if (m < 0.56) {
+      const lrPos = evalArc([[0, tStart.hands['L.L']], [0.28, fHead], [0.56, lTop]], m);
+      hands['L.L'] = lrPos; hands['F.R'] = lrPos;
+      activeHolds = [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' }];
+      contacts = [];
+    } else if (m < 0.78) {
+      const lrPos = evalArc([[0.56, lTop], [0.78, localToWorld(L, -0.16, 1.62, 0.08)]], m);
+      hands['L.L'] = lrPos; hands['F.R'] = lrPos;
+      activeHolds = [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'L.head_above', grip: 'L_under_F' }];
+      contacts = [];
+    } else {
+      const p = smoother((m - 0.78) / 0.22);
+      const relPt = localToWorld(L, -0.16, 1.62, 0.08);
+      hands['L.L'] = V.lerp(relPt, tEnd.hands['L.L'], p);
+      hands['F.R'] = V.lerp(relPt, lRSh, p);
+      activeHolds = [];
+      contacts = p > 0.55 ? [{ hand: 'F.R', target: 'L.R_shoulder_back', pos: hands['F.R'] }] : [];
+    }
+  } else if (style === 'f_right_turn_crossed_to_LL') {
+    // From RR/LL: top RR starts F 360° CW turn, releases mid-turn while bottom LL lifts overhead -> LL_H
+    const freeLR = anchorWorld('free_low', L, F, 'L', 1), freeFR = anchorWorld('free_low', L, F, 'F', 1);
+    const halo = Math.sin(Math.PI * smoother(clamp((m - 0.24) / 0.72, 0, 1)));
+    const llPos = V.lerp(V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s), fHead, halo * 0.90);
+    hands['L.L'] = llPos; hands['F.L'] = llPos;
+    if (m < 0.34) {
+      const rrPos = V.lerp(tStart.hands['L.R'], localToWorld(F, 0.14, 1.56, 0.08), smoother(m / 0.34));
+      hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+      activeHolds = [
+        { pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_high', grip: 'handshake' },
+        { pair: ['L.L', 'F.L'], pos: llPos, place: 'between_mid', grip: 'L_under_F' },
+      ];
+    } else {
+      const rp = smoother(clamp((m - 0.34) / 0.44, 0, 1));
+      const relPt = localToWorld(F, 0.14, 1.56, 0.08);
+      hands['L.R'] = V.lerp(relPt, freeLR, rp);
+      hands['F.R'] = V.lerp(relPt, freeFR, rp);
+      activeHolds = m > 0.84 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'F.head_above', grip: 'L_under_F' }];
+    }
     contacts = [];
   } else if (style === 'f_right_turn_RR_crossed') {
     const rrLift = Math.sin(Math.PI * smoother(clamp((m - 0.02) / 0.76, 0, 1)));
@@ -1297,6 +1365,29 @@ function evaluateScene3D(u) {
     } else {
       const llPos = V.lerp(catchPt, tEnd.hands['L.L'], smoother((m - 0.80) / 0.20));
       hands['L.L'] = llPos; hands['F.L'] = llPos; activeHolds = tEnd.activeHolds; contacts = [];
+    }
+  } else if (style === 'l_shoulder_slide_R_turn_back') {
+    // Beats 5-6: L walks forward facing away while F.R slides from L.Rsh down L's right arm into L.R (RR catch); Beat 7: L pivots +180° CW facing F and catches LL underneath -> RR/LL
+    const shPt = localToWorld(L, -0.11, 1.37, 0.19);
+    const armPt = localToWorld(L, -0.04, 1.18, 0.24);
+    const hipCatch = localToWorld(L, 0.06, 0.98, 0.22);
+    if (m < 0.56) {
+      const p = smoother(m / 0.56);
+      hands['F.R'] = evalArc([[0, shPt], [0.28, armPt], [0.56, hipCatch]], m);
+      hands['L.R'] = V.lerp(tStart.hands['L.R'], hipCatch, p);
+      hands['L.L'] = tStart.hands['L.L'];
+      hands['F.L'] = tStart.hands['F.L'];
+      activeHolds = [];
+      contacts = [{ hand: 'F.R', target: 'L.R_shoulder_back', pos: hands['F.R'] }];
+    } else {
+      const p = smoother((m - 0.56) / 0.44);
+      const rrPos = V.lerp(hipCatch, tEnd.hands['L.R'], p);
+      hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+      const cp = smoother(clamp((m - 0.72) / 0.28, 0, 1));
+      hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], cp);
+      hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], cp);
+      activeHolds = cp > 0.65 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_mid', grip: 'handshake' }];
+      contacts = [];
     }
   } else if (style === 'sombrero') {
     const fNape = localToWorld(F, -0.21, 1.43, 0.16), lNape = localToWorld(L, -0.21, 1.43, -0.16);
@@ -2040,10 +2131,11 @@ function renderStageCmdPanel() {
 // 6. 2D STATE TRANSITION GRAPH (PHASE-SPLIT VIEW OF POSITIONS)
 // ============================================================
 const PHASE_NODES = [
-  { key: 'closed@1', pos: 'closed', beat: 1, label: 'Closed', sub: 'Beat 1 (123)', x: 130, y: 95 },
-  { key: 'open@1',   pos: 'open',   beat: 1, label: 'Open',   sub: 'Beat 1 (123)', x: 130, y: 245 },
-  { key: 'open@5',   pos: 'open',   beat: 5, label: 'Open',   sub: 'Beat 5 (567)', x: 430, y: 245 },
-  { key: 'closed@5', pos: 'closed', beat: 5, label: 'Closed', sub: 'Beat 5 (567)', x: 430, y: 95 },
+  { key: 'closed@1',     pos: 'closed',     beat: 1, label: 'Closed',     sub: 'Beat 1 (123)', x: 130, y: 95 },
+  { key: 'open@1',       pos: 'open',       beat: 1, label: 'Open',       sub: 'Beat 1 (123)', x: 130, y: 245 },
+  { key: 'open@5',       pos: 'open',       beat: 5, label: 'Open',       sub: 'Beat 5 (567)', x: 430, y: 245 },
+  { key: 'closed@5',     pos: 'closed',     beat: 5, label: 'Closed',     sub: 'Beat 5 (567)', x: 430, y: 95 },
+  { key: 'shadow_rev@5', pos: 'shadow_rev', beat: 5, label: 'Rev Shadow', sub: 'Beat 5 (567)', x: 280, y: 355 },
 ];
 
 function initNodePositions() {

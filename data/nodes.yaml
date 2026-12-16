@@ -22,6 +22,13 @@ positions:
     default_hand: "LR+L.R@F.back+F.L@L.Rsh"
     description: "Face-to-face close distance on the slot."
 
+  shadow_rev:
+    name: "Reverse Shadow (L in Front)"
+    rel: { facing: shadow, distance: medium, slot_offset: on_slot }
+    distance_m: 0.56
+    default_hand: "F.R@L.Rsh"
+    description: "Same-direction front/back alignment on the slot with Leader in front facing away from Follower."
+
 reserved_positions:
   - { id: offset_R, name: "Offset Right", description: "Face-to-face laterally offset right-shoulder-to-right-shoulder" }
   - { id: offset_L, name: "Offset Left", description: "Face-to-face laterally offset left-shoulder-to-left-shoulder" }
@@ -36,6 +43,7 @@ hand_groups:
   crossed: "Crossed Hold"
   hammerlock: "Hammerlock"
   frame: "Closed Frame"
+  contact: "Body Contact"
   free: "Free"
 
 hands:
@@ -48,6 +56,16 @@ hands:
     slots: { L.L: F.R_hand, L.R: free_low, F.L: free_low, F.R: L.L_hand }
     holds:
       - { pair: [L.L, F.R], place: between_mid, grip: L_under_F }
+    crossing: none
+
+  "LR_H":
+    label: "Single L-R (Shoulder High)"
+    group: single
+    pairing: "LR"
+    positions: [open]
+    slots: { L.L: F.R_hand, L.R: free_low, F.L: free_low, F.R: L.L_hand }
+    holds:
+      - { pair: [L.L, F.R], place: between_high, grip: L_under_F }
     crossing: none
 
   "RL":
@@ -198,6 +216,17 @@ hands:
     pairing: "closed_R"
     positions: [closed]
     slots: { L.L: free_mid, L.R: F.L_upper_back, F.L: L.R_shoulder_back, F.R: free_low }
+    holds: []
+    crossing: none
+
+  # --- Body Contact (shadow_rev) ---
+  "F.R@L.Rsh":
+    label: "Follower Right Hand on Leader Right Shoulder (Reverse Shadow)"
+    short: "F.R@L.Rsh"
+    group: contact
+    pairing: "F.R@L.Rsh"
+    positions: [shadow_rev]
+    slots: { L.L: free_low, L.R: free_low, F.L: free_low, F.R: L.R_shoulder_back }
     holds: []
     crossing: none
 
