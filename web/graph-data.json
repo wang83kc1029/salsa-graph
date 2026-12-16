@@ -1139,9 +1139,10 @@
         "LR",
         "both"
       ],
-      "usage_count": 1,
+      "usage_count": 2,
       "combos": [
-        "IMG_0532"
+        "IMG_0532",
+        "IMG_0626"
       ]
     },
     "inside_turn_hammerlock_FL": {
@@ -1360,6 +1361,44 @@
         "IMG_0403"
       ]
     },
+    "outside_turn_high_RR": {
+      "name": "Outside Turn (High R-R)",
+      "pattern_type": "outside_turn",
+      "anim_style": "outside_turn_high_RR",
+      "beats": "123",
+      "from": "open_pre1",
+      "require_in": [
+        "RR_cbl_prep",
+        "RR"
+      ],
+      "to": "open_pre5",
+      "default_out": "RR",
+      "allow_out": [
+        "RR",
+        "both",
+        "LR"
+      ],
+      "slot_swap": true,
+      "turn": {
+        "L_deg": -180,
+        "F_deg": 540
+      },
+      "footwork": "et2_cbl_outside_turn_123",
+      "description": "From R-R CBL prep, Leader opens off-slot to the right and lifts the R-R handshake hold high overhead to lead Follower across the slot through a 1.5-turn CW Outside Turn, finishing in R-R.",
+      "allowed_in": [
+        "RR_cbl_prep",
+        "RR"
+      ],
+      "allowed_out": [
+        "LR",
+        "RR",
+        "both"
+      ],
+      "usage_count": 1,
+      "combos": [
+        "IMG_0626"
+      ]
+    },
     "basic_123_open": {
       "name": "Open Basic 1-2-3",
       "pattern_type": "basic",
@@ -1453,13 +1492,14 @@
         "both_outside_prep",
         "both_apache_prep"
       ],
-      "usage_count": 6,
+      "usage_count": 8,
       "combos": [
         "IMG_9259",
         "IMG_0023",
         "IMG_0403",
         "IMG_0445",
-        "IMG_0532"
+        "IMG_0532",
+        "IMG_0626"
       ]
     },
     "basic_567_open_to_closed": {
@@ -1673,9 +1713,10 @@
         "both",
         "both_R_high"
       ],
-      "usage_count": 1,
+      "usage_count": 2,
       "combos": [
-        "IMG_0023"
+        "IMG_0023",
+        "IMG_0626"
       ]
     },
     "f_right_turn_RR": {
@@ -1711,12 +1752,13 @@
         "both_R_high",
         "crossed_L_over_R"
       ],
-      "usage_count": 5,
+      "usage_count": 6,
       "combos": [
         "IMG_0023",
         "IMG_0403",
         "IMG_0445",
-        "IMG_0532"
+        "IMG_0532",
+        "IMG_0626"
       ]
     },
     "f_right_turn_LL": {
@@ -1752,6 +1794,42 @@
       "combos": [
         "IMG_0403",
         "IMG_0532"
+      ]
+    },
+    "f_right_turn_LR": {
+      "name": "Follower Right Turn (L-R)",
+      "pattern_type": "follower_right_turn",
+      "anim_style": "f_right_turn_LR",
+      "beats": "123",
+      "from": "open_pre1",
+      "require_in": [
+        "LR",
+        "both"
+      ],
+      "to": "open_pre5",
+      "default_out": "LR",
+      "allow_out": [
+        "LR",
+        "both"
+      ],
+      "slot_swap": false,
+      "turn": {
+        "L_deg": 0,
+        "F_deg": 360
+      },
+      "footwork": "et2_f_right_turn_123",
+      "description": "From single L-R hold (or releasing R-L from both hands), Leader raises L.L-F.R overhead to lead Follower through a 360° clockwise Right Turn in place, finishing in L-R (or re-catching both hands).",
+      "allowed_in": [
+        "LR",
+        "both"
+      ],
+      "allowed_out": [
+        "LR",
+        "both"
+      ],
+      "usage_count": 1,
+      "combos": [
+        "IMG_0626"
       ]
     },
     "l_right_turn_behind_back_RL": {
@@ -1823,6 +1901,40 @@
       "combos": [
         "IMG_0445",
         "IMG_0532"
+      ]
+    },
+    "l_right_turn_behind_back_RR": {
+      "name": "Leader Right Turn (Behind the Back R-R)",
+      "pattern_type": "leader_right_turn",
+      "anim_style": "l_right_turn_behind_back_RR",
+      "beats": "567",
+      "from": "open_pre5",
+      "require_in": [
+        "RR"
+      ],
+      "to": "open_pre1",
+      "default_out": "RR",
+      "allow_out": [
+        "RR",
+        "RR_cbl_prep"
+      ],
+      "slot_swap": false,
+      "turn": {
+        "L_deg": 360,
+        "F_deg": 0
+      },
+      "footwork": "et2_l_right_turn_567",
+      "description": "From single R-R handshake hold, Leader pivots 360° clockwise in place, letting Follower's right hand trail around his lower back and re-catching it behind his back with his right hand (L.R-F.R) to finish facing Follower in R-R.",
+      "allowed_in": [
+        "RR"
+      ],
+      "allowed_out": [
+        "RR",
+        "RR_cbl_prep"
+      ],
+      "usage_count": 1,
+      "combos": [
+        "IMG_0626"
       ]
     },
     "l_right_turn_pizza_RR": {
@@ -1995,6 +2107,42 @@
         "IMG_0023"
       ]
     },
+    "f_hair_comb_RL_to_open": {
+      "name": "Follower Hair Comb (R-L) → Open",
+      "pattern_type": "hair_comb",
+      "anim_style": "f_hair_comb_RL_open",
+      "beats": "567",
+      "from": "open_pre5",
+      "require_in": [
+        "both_R_high",
+        "RL"
+      ],
+      "to": "open_pre1",
+      "default_out": "LR",
+      "allow_out": [
+        "LR",
+        "both"
+      ],
+      "slot_swap": false,
+      "turn": {
+        "L_deg": 0,
+        "F_deg": 0
+      },
+      "footwork": "et2_basic_567",
+      "description": "Maintaining L.L-F.R low, Leader brings L.R-F.L over Follower's crown and releases so her left hand combs behind her occiput and nape, staying in Open Position (defaults to single L-R, or re-catches both hands).",
+      "allowed_in": [
+        "both_R_high",
+        "RL"
+      ],
+      "allowed_out": [
+        "LR",
+        "both"
+      ],
+      "usage_count": 1,
+      "combos": [
+        "IMG_0626"
+      ]
+    },
     "f_hair_comb_RR_to_open": {
       "name": "Follower Hair Comb (R-R) → Open",
       "pattern_type": "hair_comb",
@@ -2067,6 +2215,40 @@
         "IMG_0532"
       ]
     },
+    "l_hair_comb_crossed_to_closed": {
+      "name": "Leader Hair Comb (Crossed L-over-R) → Closed",
+      "pattern_type": "hair_comb",
+      "anim_style": "l_hair_comb_crossed_closed",
+      "beats": "567",
+      "from": "open_pre5",
+      "require_in": [
+        "crossed_L_over_R"
+      ],
+      "to": "closed_pre1",
+      "default_out": "R_back_only",
+      "allow_out": [
+        "R_back_only",
+        "standard"
+      ],
+      "slot_swap": false,
+      "turn": {
+        "L_deg": 0,
+        "F_deg": 0
+      },
+      "footwork": "et2_basic_567",
+      "description": "From Crossed Left-over-Right, Leader releases the bottom R-R hold on beat 5 to place his right hand on Follower's upper back while combing top L-L over his own crown and nape, finishing in Closed Position (defaults to R_back_only with L.L free).",
+      "allowed_in": [
+        "crossed_L_over_R"
+      ],
+      "allowed_out": [
+        "standard",
+        "R_back_only"
+      ],
+      "usage_count": 1,
+      "combos": [
+        "IMG_0626"
+      ]
+    },
     "l_hair_comb_LR_shoulder_slide_to_RR": {
       "name": "Leader Hair Comb (L-R) → Shoulder Slide to R-R",
       "pattern_type": "hair_comb",
@@ -2079,7 +2261,8 @@
       "to": "open_pre1",
       "default_out": "RR",
       "allow_out": [
-        "RR"
+        "RR",
+        "RR_cbl_prep"
       ],
       "slot_swap": false,
       "turn": {
@@ -2087,16 +2270,18 @@
         "F_deg": 0
       },
       "footwork": "et2_basic_567",
-      "description": "Leader steps slightly closer and rotates CCW so his right shoulder nears Follower, lifts L.L-F.R over his crown to comb behind his head, and lets Follower's right hand slide down his right shoulder into a handshake R-R catch.",
+      "description": "Leader steps slightly closer and rotates CCW so his right shoulder nears Follower, lifts L.L-F.R over his crown to comb behind his head, and lets Follower's right hand slide down his right shoulder into a handshake R-R catch (or R-R CBL prep).",
       "allowed_in": [
         "LR"
       ],
       "allowed_out": [
-        "RR"
+        "RR",
+        "RR_cbl_prep"
       ],
-      "usage_count": 1,
+      "usage_count": 2,
       "combos": [
-        "IMG_0023"
+        "IMG_0023",
+        "IMG_0626"
       ]
     },
     "l_hair_comb_RL_shoulder_slide_to_LL": {
@@ -2235,6 +2420,7 @@
     "IMG_9259": {
       "title": "Hammerlock Hair Comb → Inside Turn → Leader Hair Comb",
       "source_file": "IMG_9259.MOV",
+      "drive_file_id": "1Mt1g3IDz-LddOAWN6SSK_BfbWSH_OE21",
       "recorded_at": "2026-03-07T18:08:28+08:00",
       "style": "salsa_on2_et2",
       "perspective": "leader",
@@ -2333,6 +2519,7 @@
     "IMG_0023": {
       "title": "R-L Outside Turn → Behind-the-Back → Shoulder Slide → Sombrero",
       "source_file": "IMG_0023.MOV",
+      "drive_file_id": "1qU1Sm58GojdF_fy86sDvQuvXOvRYz8T-",
       "recorded_at": "2026-05-23T18:12:51+08:00",
       "style": "salsa_on2_et2",
       "perspective": "leader",
@@ -2455,6 +2642,7 @@
     "IMG_0403": {
       "title": "Apache → R-L Shoulder Slide → Pizza Hand Shoulder Slide → Waist R-R Inside Turn",
       "source_file": "IMG_0403.MOV",
+      "drive_file_id": "1o51Tf9iBg0Y3AZ2xNE0Rg-shdnWR7Zff",
       "recorded_at": "2026-06-06T18:04:51+08:00",
       "style": "salsa_on2_et2",
       "perspective": "leader",
@@ -2599,6 +2787,7 @@
     "IMG_0445": {
       "title": "L-R Outside Turn → Behind-the-Back → High R-R Inside Turn → Pizza Hand (No Slide)",
       "source_file": "IMG_0445.MOV",
+      "drive_file_id": "1p_SCxzKYSlb-t8tz2SrDaZ-BTtBktWzz",
       "recorded_at": "2026-06-13T18:05:22+08:00",
       "style": "salsa_on2_et2",
       "perspective": "leader",
@@ -2720,6 +2909,7 @@
     "IMG_0532": {
       "title": "Closed Inside Turn → Crossed Hair Comb Switch → Double Pizza Hand → Shoulder-Led Inside Turn",
       "source_file": "IMG_0532.MOV",
+      "drive_file_id": "1tAmHR2oGKZoWlhpPML75Vi2b4jHWaprz",
       "recorded_at": "2026-06-20T18:09:13+08:00",
       "style": "salsa_on2_et2",
       "perspective": "leader",
@@ -2858,6 +3048,143 @@
           ],
           "edge": "basic_567_open",
           "out_variant": "both",
+          "resolved_in": "both",
+          "resolved_out": "both"
+        }
+      ]
+    },
+    "IMG_0626": {
+      "title": "R-L Hair Comb → L-R Shoulder Slide → High R-R Outside Turn → Behind-the-Back R-R → Shoulder-Led Inside Turn",
+      "source_file": "IMG_0626.MOV",
+      "drive_file_id": "1Xx-l_96Y9dJPk4ymZEnvdRfmbvzBEKoU",
+      "recorded_at": "2026-06-27T18:01:23+08:00",
+      "style": "salsa_on2_et2",
+      "perspective": "leader",
+      "bpm_approx": 155,
+      "steps": [
+        {
+          "bar": 1,
+          "beats": "567",
+          "t": [
+            0.0,
+            1.2
+          ],
+          "edge": "basic_567_open",
+          "in_variant": "both",
+          "out_variant": "both",
+          "resolved_in": "both",
+          "resolved_out": "both"
+        },
+        {
+          "bar": 2,
+          "beats": "123",
+          "t": [
+            1.2,
+            2.7
+          ],
+          "edge": "f_right_turn_RL",
+          "resolved_in": "both",
+          "resolved_out": "both_R_high"
+        },
+        {
+          "bar": 2,
+          "beats": "567",
+          "t": [
+            2.7,
+            4.3
+          ],
+          "edge": "f_hair_comb_RL_to_open",
+          "resolved_in": "both_R_high",
+          "resolved_out": "LR"
+        },
+        {
+          "bar": 3,
+          "beats": "123",
+          "t": [
+            4.3,
+            5.8
+          ],
+          "edge": "f_right_turn_LR",
+          "resolved_in": "LR",
+          "resolved_out": "LR"
+        },
+        {
+          "bar": 3,
+          "beats": "567",
+          "t": [
+            5.8,
+            7.3
+          ],
+          "edge": "l_hair_comb_LR_shoulder_slide_to_RR",
+          "out_variant": "RR_cbl_prep",
+          "resolved_in": "LR",
+          "resolved_out": "RR_cbl_prep"
+        },
+        {
+          "bar": 4,
+          "beats": "123",
+          "t": [
+            7.3,
+            9.0
+          ],
+          "edge": "outside_turn_high_RR",
+          "resolved_in": "RR_cbl_prep",
+          "resolved_out": "RR"
+        },
+        {
+          "bar": 4,
+          "beats": "567",
+          "t": [
+            9.0,
+            10.6
+          ],
+          "edge": "l_right_turn_behind_back_RR",
+          "resolved_in": "RR",
+          "resolved_out": "RR"
+        },
+        {
+          "bar": 5,
+          "beats": "123",
+          "t": [
+            10.6,
+            12.1
+          ],
+          "edge": "f_right_turn_RR",
+          "resolved_in": "RR",
+          "resolved_out": "crossed_L_over_R"
+        },
+        {
+          "bar": 5,
+          "beats": "567",
+          "t": [
+            12.1,
+            13.6
+          ],
+          "edge": "l_hair_comb_crossed_to_closed",
+          "resolved_in": "crossed_L_over_R",
+          "resolved_out": "R_back_only"
+        },
+        {
+          "bar": 6,
+          "beats": "123",
+          "t": [
+            13.6,
+            15.4
+          ],
+          "edge": "inside_turn_shoulder_lead",
+          "resolved_in": "R_back_only",
+          "resolved_out": "both"
+        },
+        {
+          "bar": 6,
+          "beats": "567",
+          "t": [
+            15.4,
+            16.08
+          ],
+          "edge": "basic_567_open",
+          "out_variant": "both",
+          "partial": true,
           "resolved_in": "both",
           "resolved_out": "both"
         }

@@ -143,6 +143,21 @@ edges:
     footwork: et2_apache_outside_turn_123
     description: "From Apache Prep (both hands at shoulder height, Leader yawed CW with right foot slightly back-left), Leader opens off-slot to his LEFT (opposite side of standard CBL), releases the left hand, and leads Follower across his right side through a 1.5-turn CW Outside Turn with R-L overhead."
 
+  outside_turn_high_RR:
+    name: "Outside Turn (High R-R)"
+    pattern_type: outside_turn
+    anim_style: outside_turn_high_RR
+    beats: "123"
+    from: open_pre1
+    require_in: [RR_cbl_prep, RR]
+    to: open_pre5
+    default_out: RR
+    allow_out: [RR, both, LR]
+    slot_swap: true
+    turn: { L_deg: -180, F_deg: 540 }
+    footwork: et2_cbl_outside_turn_123
+    description: "From R-R CBL prep, Leader opens off-slot to the right and lifts the R-R handshake hold high overhead to lead Follower across the slot through a 1.5-turn CW Outside Turn, finishing in R-R."
+
   basic_123_open:
     name: "Open Basic 1-2-3"
     pattern_type: basic
@@ -293,6 +308,21 @@ edges:
     footwork: et2_f_right_turn_123
     description: "From single L-L hold (mid or shoulder-high), Leader raises his left hand overhead to lead Follower through a 360° clockwise Right Turn in place, finishing back in L-L."
 
+  f_right_turn_LR:
+    name: "Follower Right Turn (L-R)"
+    pattern_type: follower_right_turn
+    anim_style: f_right_turn_LR
+    beats: "123"
+    from: open_pre1
+    require_in: [LR, both]
+    to: open_pre5
+    default_out: LR
+    allow_out: [LR, both]
+    slot_swap: false
+    turn: { L_deg: 0, F_deg: 360 }
+    footwork: et2_f_right_turn_123
+    description: "From single L-R hold (or releasing R-L from both hands), Leader raises L.L-F.R overhead to lead Follower through a 360° clockwise Right Turn in place, finishing in L-R (or re-catching both hands)."
+
   l_right_turn_behind_back_RL:
     name: "Leader Right Turn (Behind the Back R-L)"
     pattern_type: leader_right_turn
@@ -322,6 +352,21 @@ edges:
     turn: { L_deg: 360, F_deg: 0 }
     footwork: et2_l_right_turn_567
     description: "From single L-R hold, Leader pivots 360° clockwise, passing Follower's right hand behind his lower back from his left hand (L.L) directly to his right hand (L.R), finishing facing Follower in R-R handshake hold."
+
+  l_right_turn_behind_back_RR:
+    name: "Leader Right Turn (Behind the Back R-R)"
+    pattern_type: leader_right_turn
+    anim_style: l_right_turn_behind_back_RR
+    beats: "567"
+    from: open_pre5
+    require_in: [RR]
+    to: open_pre1
+    default_out: RR
+    allow_out: [RR, RR_cbl_prep]
+    slot_swap: false
+    turn: { L_deg: 360, F_deg: 0 }
+    footwork: et2_l_right_turn_567
+    description: "From single R-R handshake hold, Leader pivots 360° clockwise in place, letting Follower's right hand trail around his lower back and re-catching it behind his back with his right hand (L.R-F.R) to finish facing Follower in R-R."
 
   l_right_turn_pizza_RR:
     name: "Leader Right Turn (Pizza Hand R-R, No Slide)"
@@ -398,6 +443,21 @@ edges:
     footwork: et2_basic_567
     description: "Maintaining or catching L.L-F.R low, Leader brings L.R-F.L over Follower's crown and releases so her left hand combs behind her occiput and nape, then closes the frame into Closed Position."
 
+  f_hair_comb_RL_to_open:
+    name: "Follower Hair Comb (R-L) → Open"
+    pattern_type: hair_comb
+    anim_style: f_hair_comb_RL_open
+    beats: "567"
+    from: open_pre5
+    require_in: [both_R_high, RL]
+    to: open_pre1
+    default_out: LR
+    allow_out: [LR, both]
+    slot_swap: false
+    turn: { L_deg: 0, F_deg: 0 }
+    footwork: et2_basic_567
+    description: "Maintaining L.L-F.R low, Leader brings L.R-F.L over Follower's crown and releases so her left hand combs behind her occiput and nape, staying in Open Position (defaults to single L-R, or re-catches both hands)."
+
   f_hair_comb_RR_to_open:
     name: "Follower Hair Comb (R-R) → Open"
     pattern_type: hair_comb
@@ -428,6 +488,21 @@ edges:
     footwork: et2_basic_567
     description: "From low L-L, Leader lifts L-L over his own crown on beats 5-6, releases to comb behind his occiput and nape while placing his right hand on Follower's back, finishing in Closed Position (either reconnecting L.L-F.R or keeping L.L free in R_back_only)."
 
+  l_hair_comb_crossed_to_closed:
+    name: "Leader Hair Comb (Crossed L-over-R) → Closed"
+    pattern_type: hair_comb
+    anim_style: l_hair_comb_crossed_closed
+    beats: "567"
+    from: open_pre5
+    require_in: [crossed_L_over_R]
+    to: closed_pre1
+    default_out: R_back_only
+    allow_out: [R_back_only, standard]
+    slot_swap: false
+    turn: { L_deg: 0, F_deg: 0 }
+    footwork: et2_basic_567
+    description: "From Crossed Left-over-Right, Leader releases the bottom R-R hold on beat 5 to place his right hand on Follower's upper back while combing top L-L over his own crown and nape, finishing in Closed Position (defaults to R_back_only with L.L free)."
+
   l_hair_comb_LR_shoulder_slide_to_RR:
     name: "Leader Hair Comb (L-R) → Shoulder Slide to R-R"
     pattern_type: hair_comb
@@ -437,11 +512,11 @@ edges:
     require_in: [LR]
     to: open_pre1
     default_out: RR
-    allow_out: [RR]
+    allow_out: [RR, RR_cbl_prep]
     slot_swap: false
     turn: { L_deg: 0, F_deg: 0 }
     footwork: et2_basic_567
-    description: "Leader steps slightly closer and rotates CCW so his right shoulder nears Follower, lifts L.L-F.R over his crown to comb behind his head, and lets Follower's right hand slide down his right shoulder into a handshake R-R catch."
+    description: "Leader steps slightly closer and rotates CCW so his right shoulder nears Follower, lifts L.L-F.R over his crown to comb behind his head, and lets Follower's right hand slide down his right shoulder into a handshake R-R catch (or R-R CBL prep)."
 
   l_hair_comb_RL_shoulder_slide_to_LL:
     name: "Leader Hair Comb (R-L) → Shoulder Slide to L-L"

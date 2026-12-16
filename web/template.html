@@ -561,6 +561,8 @@ function getEdgeSynthesisSummary(edge) {
       rules.push(`Arc [Follower Right Turn · R-R Lead]: R-R leads 360° CW overhead, finishing into [${outVar}]`);
     } else if (anim === 'f_right_turn_LL') {
       rules.push(`Arc [Follower Right Turn · L-L Lead]: L.L-F.L leads 360° CW overhead in place, finishing in [${outVar}]`);
+    } else if (anim === 'f_right_turn_LR') {
+      rules.push(`Arc [Follower Right Turn · L-R Lead]: L.L-F.R leads 360° CW overhead in place, finishing in [${outVar}]`);
     } else {
       rules.push(`Arc [Follower Right Turn · R-L Lead]: L.R-F.L leads 360° CW overhead, catching left hand as required for [${outVar}]`);
     }
@@ -568,6 +570,8 @@ function getEdgeSynthesisSummary(edge) {
     rules.push(`Arc [Follower Left Turn · Both Hands]: L.L-F.R lifts overhead while L.R-F.L guides Follower CCW 360° and releases mid-turn, finishing into [${outVar}]`);
   } else if (anim === 'outside_turn_LR') {
     rules.push(`Arc [Outside Turn · L-R Lead]: From L-R CBL prep, Leader opens right off-slot and lifts L.L-F.R overhead for a 1.5-turn CW Outside Turn into [${outVar}]`);
+  } else if (anim === 'outside_turn_high_RR') {
+    rules.push(`Arc [Outside Turn · High R-R]: From R-R CBL prep, Leader opens right off-slot and lifts R-R overhead for a 1.5-turn CW Outside Turn across the slot into [${outVar}]`);
   } else if (anim === 'outside_turn_high_RL') {
     rules.push(`Arc [Outside Turn · High R-L]: Starts from CCW -25° wind-up, releases left hand mid-turn while R-L leads 1.5-turn CW across slot into [${outVar}]`);
   } else if (anim === 'apache_outside_turn_RL') {
@@ -576,6 +580,8 @@ function getEdgeSynthesisSummary(edge) {
     rules.push(`Arc [Leader Right Turn · Behind the Back R-L]: Leader turns 360° CW, passing F.L behind the back via L.L-F.L and returning to L.R-F.L into [${outVar}]`);
   } else if (anim === 'l_right_turn_behind_back_LR_to_RR') {
     rules.push(`Arc [Leader Right Turn · Behind the Back L-R → R-R]: Leader turns 360° CW, passing F.R behind the lower back from L.L directly to L.R into [${outVar}]`);
+  } else if (anim === 'l_right_turn_behind_back_RR') {
+    rules.push(`Arc [Leader Right Turn · Behind the Back R-R]: Leader turns 360° CW from R-R, trailing F.R around the lower back and re-catching R-R behind the back into [${outVar}]`);
   } else if (anim === 'l_right_turn_pizza_RR') {
     rules.push(`Arc [Leader Right Turn · Pizza Hand R-R (No Slide)]: Leader raises R-R palm-up overhead into Pizza Hand and pivots 360° CW underneath without releasing, finishing in [${outVar}]`);
   } else if (anim === 'l_right_turn_double_pizza_to_LL') {
@@ -584,6 +590,8 @@ function getEdgeSynthesisSummary(edge) {
     rules.push(`Arc [Leader Right Turn · Pizza Hand Shoulder Slide]: Leader steps 45° forward-right into 360° CW turn, places F.R on shoulder, lets it glide off during rotation, and catches R-R at waist height into [${outVar}]`);
   } else if (anim === 'f_hair_comb_closed') {
     rules.push('Arc [Follower Hair Comb → Closed]: L.L-F.R connects low while L.R-F.L sweeps over crown and behind occiput/nape before closing frame');
+  } else if (anim === 'f_hair_comb_RL_open') {
+    rules.push(`Arc [Follower Hair Comb (R-L) → Open]: Keeps L.L-F.R connected while L.R-F.L sweeps over F crown and releases behind occiput/nape into Open [${outVar}]`);
   } else if (anim === 'f_hair_comb_hammerlock') {
     rules.push('Arc [Follower Hair Comb → Hammerlock Shoulder]: R-R lifts over crown so F.R combs behind occiput and nape while L.R settles on F left shoulder');
   } else if (anim === 'f_hair_comb_RR_open') {
@@ -600,6 +608,8 @@ function getEdgeSynthesisSummary(edge) {
     rules.push(`Arc [Inside Turn · High R-R]: Starts low at waist height on beat 1, then lifts R-R overhead on beats 2-3 for a 1.5-turn CCW Inside Turn into [${outVar}]`);
   } else if (anim === 'l_hair_comb_closed') {
     rules.push(`Arc [Leader Hair Comb → Closed]: L-L lifts over L crown, releases to comb behind occiput/nape while L.R takes F back into Closed Position [${outVar}]`);
+  } else if (anim === 'l_hair_comb_crossed_closed') {
+    rules.push(`Arc [Leader Hair Comb (Crossed L-over-R) → Closed]: Releases bottom R-R so L.R moves to F upper back while top L-L combs over L crown/nape into Closed Position [${outVar}]`);
   } else if (anim === 'l_hair_comb_keep_RR') {
     rules.push(`Arc [Leader Hair Comb (Crossed) → Waist R-R Prep]: Keeps R-R connected at waist height while top L-L combs over L crown/nape and releases into [${outVar}]`);
   } else if (anim === 'l_hair_comb_crossed_switch') {
@@ -821,6 +831,23 @@ function evaluateScene3D(u) {
     hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], catchP);
     activeHolds = m > 0.82 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' }];
     contacts = [];
+  } else if (anim === 'outside_turn_high_RR') {
+    // IMG_0626 Bar 4 123: High R-R Outside Turn — L.R-F.R lifts overhead to lead 1.5-turn CW across slot, finishing in R-R (or catching both/LR)
+    const haloLift = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.86, 0, 1)));
+    const fHead = localToWorld(F, 0.02, 1.88, 0);
+    const rrBase = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s);
+    const rrPos = V.lerp(rrBase, fHead, haloLift * 0.92);
+    if (endVariant === 'RR') {
+      hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+    } else {
+      hands['L.R'] = m < 0.76 ? rrPos : V.lerp(rrPos, tEnd.hands['L.R'], smoother((m - 0.76) / 0.24));
+      hands['F.R'] = m < 0.76 ? rrPos : V.lerp(rrPos, tEnd.hands['F.R'], smoother((m - 0.76) / 0.24));
+    }
+    const catchP = smoother(clamp((m - 0.66) / 0.34, 0, 1));
+    hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], catchP);
+    hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], catchP);
+    activeHolds = m > 0.84 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' }];
+    contacts = [];
   } else if (anim === 'outside_turn_high_RL' || anim === 'apache_outside_turn_RL') {
     const haloLift = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.86, 0, 1)));
     const fHead = localToWorld(F, 0.02, 1.88, 0);
@@ -900,6 +927,35 @@ function evaluateScene3D(u) {
       activeHolds = m > 0.84 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_mid', grip: 'handshake' }];
     }
     contacts = [];
+  } else if (anim === 'l_right_turn_behind_back_RR') {
+    // IMG_0626 Bar 4 567: From R-R, L pivots 360° CW letting F.R trail around L's waist/lower back and re-catching L.R-F.R behind L's back -> RR
+    const leftHip   = localToWorld(L,  0.04, 1.02, -0.18);
+    const backLeft  = localToWorld(L, -0.16, 1.02, -0.12);
+    const backMid   = localToWorld(L, -0.17, 1.02,  0.02);
+    const backRight = localToWorld(L, -0.15, 1.02,  0.15);
+    const chestLL   = localToWorld(L,  0.16, 1.18, -0.06);
+    const freeLR    = localToWorld(L,  0.08, 0.96,  0.22);
+    hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], s);
+    hands['L.L'] = evalArc([[0.0, tStart.hands['L.L']], [0.28, chestLL], [0.68, chestLL], [1.0, tEnd.hands['L.L']]], m);
+    if (m < 0.30) {
+      const p = smoother(m / 0.30);
+      const rrPos = V.lerp(tStart.hands['L.R'], leftHip, p);
+      hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+      activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_low', grip: 'handshake' }];
+      contacts = [];
+    } else if (m < 0.64) {
+      // F.R trails cleanly around L's left waist & lower back while L.R sweeps around to catch behind L's back
+      hands['F.R'] = evalArc([[0.30, leftHip], [0.46, backLeft], [0.64, backMid]], m);
+      hands['L.R'] = evalArc([[0.30, leftHip], [0.46, freeLR], [0.64, backMid]], m);
+      activeHolds = [];
+      contacts = [{ hand: 'F.R', target: 'L.C_lower_back', pos: hands['F.R'] }];
+    } else {
+      const p = smoother((m - 0.64) / 0.36);
+      const rrPos = evalArc([[0.64, backMid], [0.78, backRight], [1.0, tEnd.hands['L.R']]], m);
+      hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+      activeHolds = p > 0.55 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'L.C_lower_back', grip: 'handshake' }];
+      contacts = [];
+    }
   } else if (anim === 'l_right_turn_pizza_RR') {
     // IMG_0445 Bar 4 567: Pizza Hand R-R (No Shoulder Slide) — keep R-R connected overhead throughout L's 360° CW turn!
     const pizzaPeak = localToWorld(L, 0.03, 1.84, 0.06);
@@ -998,6 +1054,24 @@ function evaluateScene3D(u) {
       hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], s);
       activeHolds = m > 0.82 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'F.head_above', grip: 'L_under_F' }];
       contacts = [];
+    } else if (anim === 'f_right_turn_LR') {
+      // IMG_0626 Bar 3 123: L-R leads F right turn 360° CW overhead in place
+      const lrBase = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
+      const lrPos = V.lerp(lrBase, fHead, haloLift * 0.90);
+      hands['L.L'] = lrPos; hands['F.R'] = lrPos;
+      const freeLR = anchorWorld('free_low', L, F, 'L',  1);
+      const freeFL = anchorWorld('free_low', L, F, 'F', -1);
+      if (startVariant === 'both' && m < 0.55) {
+        const rp = smoother(clamp((m - 0.12) / 0.36, 0, 1));
+        hands['L.R'] = V.lerp(tStart.hands['L.R'], freeLR, rp);
+        hands['F.L'] = V.lerp(tStart.hands['F.L'], freeFL, rp);
+      } else {
+        const cp = smoother(clamp((m - 0.55) / 0.45, 0, 1));
+        hands['L.R'] = V.lerp(startVariant === 'both' ? freeLR : tStart.hands['L.R'], tEnd.hands['L.R'], cp);
+        hands['F.L'] = V.lerp(startVariant === 'both' ? freeFL : tStart.hands['F.L'], tEnd.hands['F.L'], cp);
+      }
+      activeHolds = m > 0.82 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' }];
+      contacts = [];
     } else if (anim === 'f_right_turn_RR') {
       // R-R leads F right turn; for crossed_L_over_R, L.L catches F.L EARLY right as the turn begins!
       const rrBase = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s);
@@ -1076,6 +1150,35 @@ function evaluateScene3D(u) {
       activeHolds = (startVariant !== 'RL' || p > 0.68) ? tEnd.activeHolds : [];
       contacts = p > 0.62 ? tEnd.contacts : [];
     }
+  } else if (anim === 'f_hair_comb_RL_open') {
+    // IMG_0626 Bar 2 567: Keep L.L-F.R; L.R guides F.L over F's crown & releases so F.L combs behind occiput/nape -> stays Open (LR / both)
+    const lrPos = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
+    hands['L.L'] = lrPos;
+    hands['F.R'] = startVariant === 'RL' ? V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], s) : lrPos;
+    const fTop     = localToWorld(F,  0.03, 1.85, -0.05);
+    const fOcciput = localToWorld(F, -0.19, 1.67, -0.08);
+    const fNape    = localToWorld(F, -0.22, 1.43, -0.17);
+    const fSideOut = localToWorld(F, -0.06, 1.28, -0.26);
+    const flPath = [
+      [0.00, tStart.hands['F.L']],
+      [0.34, fTop],
+      [0.54, fOcciput],
+      [0.72, fNape],
+      [0.84, fSideOut],
+      [1.00, tEnd.hands['F.L']],
+    ];
+    hands['F.L'] = evalArc(flPath, m);
+    if (m < 0.44) {
+      hands['L.R'] = hands['F.L'];
+      activeHolds = [{ pair: ['L.R', 'F.L'], pos: hands['L.R'], place: 'F.head_above', grip: 'L_under_F' }];
+      if (startVariant !== 'RL') activeHolds.unshift({ pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' });
+    } else {
+      const relPt = evalArc(flPath, 0.44);
+      const p = smoother((m - 0.44) / 0.56);
+      hands['L.R'] = V.lerp(relPt, tEnd.hands['L.R'], p);
+      activeHolds = (p > 0.72) ? tEnd.activeHolds : (startVariant !== 'RL' ? [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' }] : []);
+    }
+    contacts = [];
   } else if (anim === 'f_hair_comb_RR_open') {
     // IMG_0445 Bar 5 567: From R-R, L guides F.R over F's crown & releases so F.R combs behind occiput/nape -> catches Open (both/LR/RL)
     const fTop     = localToWorld(F,  0.03, 1.85, 0.06);
@@ -1270,6 +1373,42 @@ function evaluateScene3D(u) {
       hands['F.L'] = hands['L.L'];
       activeHolds = [{ pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'L.head_above', grip: 'L_under_F' }];
       contacts = m > 0.36 ? [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }] : [];
+    } else {
+      const relPt = evalArc(llPath, 0.44);
+      const p = smoother((m - 0.44) / 0.56);
+      hands['F.L'] = V.lerp(relPt, tEnd.hands['F.L'], p);
+      activeHolds = p > 0.78 ? tEnd.activeHolds : [];
+      contacts = p > 0.65 ? tEnd.contacts : [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
+    }
+  } else if (anim === 'l_hair_comb_crossed_closed') {
+    // IMG_0626 Bar 5 567: From Crossed L-over-R, release bottom R-R early so L.R moves to F upper back while top L-L combs over L crown/nape -> Closed (R_back_only / standard)
+    const lTop     = localToWorld(L,  0.03, 1.85, -0.05);
+    const lOcciput = localToWorld(L, -0.19, 1.67, -0.09);
+    const lNape    = localToWorld(L, -0.22, 1.43, -0.18);
+    const lSideOut = localToWorld(L, -0.05, 1.25, -0.26);
+    const llPath = [
+      [0.00, tStart.hands['L.L']],
+      [0.34, lTop],
+      [0.54, lOcciput],
+      [0.74, lNape],
+      [0.86, lSideOut],
+      [1.00, tEnd.hands['L.L']],
+    ];
+    hands['L.L'] = evalArc(llPath, m);
+    if (m < 0.18) {
+      const rrPos = tStart.hands['L.R'];
+      hands['L.R'] = rrPos;
+      hands['F.R'] = rrPos;
+    } else {
+      const relRR = smoother(clamp((m - 0.18) / 0.44, 0, 1));
+      hands['L.R'] = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], relRR);
+      hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], smoother(clamp((m - 0.18) / 0.64, 0, 1)));
+    }
+    if (m < 0.44) {
+      hands['F.L'] = hands['L.L'];
+      activeHolds = [{ pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'L.head_above', grip: 'L_under_F' }];
+      if (m < 0.18) activeHolds.push({ pair: ['L.R', 'F.R'], pos: hands['L.R'], place: 'between_low', grip: 'handshake' });
+      contacts = m > 0.38 ? [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }] : [];
     } else {
       const relPt = evalArc(llPath, 0.44);
       const p = smoother((m - 0.44) / 0.56);

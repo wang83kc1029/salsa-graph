@@ -105,3 +105,25 @@ combos:
       - { bar: 5, beats: "567", t: [17.7, 19.7], edge: l_hair_comb_LL_to_closed, out_variant: R_back_only }
       - { bar: 6, beats: "123", t: [19.7, 22.0], edge: inside_turn_shoulder_lead }
       - { bar: 6, beats: "567", t: [22.3, 24.0], edge: basic_567_open, out_variant: both }
+
+  IMG_0626:
+    title: "R-L Hair Comb → L-R Shoulder Slide → High R-R Outside Turn → Behind-the-Back R-R → Shoulder-Led Inside Turn"
+    source_file: "IMG_0626.MOV"
+    drive_file_id: "1Xx-l_96Y9dJPk4ymZEnvdRfmbvzBEKoU"
+    recorded_at: "2026-06-27T18:01:23+08:00"
+    style: salsa_on2_et2
+    perspective: leader
+    bpm_approx: 155
+    steps:
+      - { bar: 1, beats: "567", t: [0.0, 1.2],   edge: basic_567_open, in_variant: both, out_variant: both }
+      - { bar: 2, beats: "123", t: [1.2, 2.7],   edge: f_right_turn_RL }
+      - { bar: 2, beats: "567", t: [2.7, 4.3],   edge: f_hair_comb_RL_to_open }
+      - { bar: 3, beats: "123", t: [4.3, 5.8],   edge: f_right_turn_LR }
+      - { bar: 3, beats: "567", t: [5.8, 7.3],   edge: l_hair_comb_LR_shoulder_slide_to_RR, out_variant: RR_cbl_prep }
+      - { bar: 4, beats: "123", t: [7.3, 9.0],   edge: outside_turn_high_RR }
+      - { bar: 4, beats: "567", t: [9.0, 10.6],  edge: l_right_turn_behind_back_RR }
+      - { bar: 5, beats: "123", t: [10.6, 12.1], edge: f_right_turn_RR }
+      - { bar: 5, beats: "567", t: [12.1, 13.6], edge: l_hair_comb_crossed_to_closed }
+      - { bar: 6, beats: "123", t: [13.6, 15.4], edge: inside_turn_shoulder_lead }
+      - { bar: 6, beats: "567", t: [15.4, 16.08], edge: basic_567_open, out_variant: both, partial: true }
+
