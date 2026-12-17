@@ -158,14 +158,14 @@
         <input id="scrub-3d" type="range" min="0" max="100" value="0" class="flex-1 min-w-[90px] accent-[var(--primary)]" />
         <div class="inline-flex items-center gap-1.5 bg-[var(--background)] border border-[var(--border)] rounded px-2 py-0.5" title="Adjust tempo (BPM) — synced to both footsteps and Salsa band">
           <span class="text-[10.5px] text-[var(--muted-foreground)] font-medium">BPM</span>
-          <input id="bpm-slider" type="range" min="80" max="210" step="2" value="136" class="w-[74px] sm:w-[92px] accent-[var(--primary)] cursor-pointer" />
-          <span id="bpm-label" class="font-mono font-semibold text-[11px] min-w-[26px] text-right">136</span>
+          <input id="bpm-slider" type="range" min="60" max="180" step="2" value="100" class="w-[74px] sm:w-[92px] accent-[var(--primary)] cursor-pointer" />
+          <span id="bpm-label" class="font-mono font-semibold text-[11px] min-w-[26px] text-right">100</span>
           <select id="bpm-preset" class="bg-transparent border-l border-[var(--border)] pl-1 text-[10.5px] text-[var(--muted-foreground)] focus:outline-none cursor-pointer" title="Tempo presets">
-            <option value="96">Slow</option>
-            <option value="120">Learn</option>
-            <option value="136" selected>Practice</option>
-            <option value="168">Social</option>
-            <option value="196">Fast</option>
+            <option value="70">Slow</option>
+            <option value="100" selected>Practice</option>
+            <option value="130">Medium</option>
+            <option value="155">Social</option>
+            <option value="180">Fast</option>
           </select>
         </div>
         <label class="inline-flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer">
@@ -320,7 +320,7 @@ const state = {
   familyFilter: '',
   u3d: 0,
   playing3d: false,
-  bpm: 136,
+  bpm: 100,
   loop3d: true,
   slotFlipped: false,
   // Salsa Rhythm Machine (Phase 1: FluidR3 GM Percussion)
@@ -2804,7 +2804,7 @@ const rhythm = {
   scheduledUpTo: -1, // global 8th-note index relative to current half-bar start (0..7 = current, 8..15 = next)
 
   halfBarDur() {
-    return 240 / (state.bpm || 136);
+    return 240 / (state.bpm || 100);
   },
 
   nowSec() {
@@ -2954,7 +2954,7 @@ const rhythm = {
   },
 
   onBpmChange(newBpm) {
-    const clamped = clamp(Math.round(newBpm), 80, 210);
+    const clamped = clamp(Math.round(newBpm), 60, 180);
     if (state.playing3d && getActiveTransition()) {
       const oldDur = this.halfBarDur();
       const now = this.nowSec();
