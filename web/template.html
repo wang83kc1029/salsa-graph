@@ -160,7 +160,7 @@
         </button>
       </div>
 
-      <!-- Salsa Rhythm Machine Strip (Phase 1: Percussion) -->
+      <!-- Salsa Rhythm Machine Strip (FluidR3 GM: Percussion + Melodic) -->
       <div id="rhythm-panel" class="px-3 py-2 border-t border-[var(--border)] surf-bg flex flex-col gap-1.5 text-[11px]">
         <div class="flex flex-wrap items-center justify-between gap-1.5">
           <div id="rhythm-inst-row" class="flex flex-wrap items-center gap-1">
@@ -171,16 +171,22 @@
             <button data-inst="timbales" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Timbales (Cáscara) — Clave-aligned shell rhythm + timbale accents"><span class="inst-led"></span><span>Timbales</span></button>
             <button data-inst="guiro" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Güiro — Long-short-short Salsa scraper groove"><span class="inst-led"></span><span>Güiro</span></button>
             <button data-inst="maracas" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Maracas — Crisp 8th-note pulse"><span class="inst-led"></span><span>Maracas</span></button>
+            <span class="w-px h-4 bg-[var(--border)] mx-0.5 hidden sm:inline-block"></span>
+            <button data-inst="bass" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Bass (Tumbao) — Acoustic Upright / Baby Bass (Am→G→F→E7, anticipated on 2&amp; &amp; 4)"><span class="inst-led"></span><span>Bass</span></button>
+            <button data-inst="piano" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Piano (Montuno) — Bright Latin Piano syncopated montuno (follows 2-3 / 3-2 Clave)"><span class="inst-led"></span><span>Piano</span></button>
+            <button data-inst="sax" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Saxophone (Moña) — Tenor Sax Salsa horn riff (Am→G→F→E7)"><span class="inst-led"></span><span>Sax</span></button>
           </div>
           <div class="inline-flex items-center gap-1.5">
-            <div class="inline-flex rounded border border-[var(--border)] overflow-hidden text-[10.5px] font-mono" title="Switch Son Clave direction (updates Claves, Campana &amp; Timbales)">
+            <div class="inline-flex rounded border border-[var(--border)] overflow-hidden text-[10.5px] font-mono" title="Switch Son Clave direction (updates Claves, Campana, Timbales &amp; Piano Montuno)">
               <button data-clave-dir="2-3" class="clave-dir-btn px-1.5 py-0.5 cursor-pointer transition">2-3</button>
               <button data-clave-dir="3-2" class="clave-dir-btn px-1.5 py-0.5 border-l border-[var(--border)] cursor-pointer transition">3-2</button>
             </div>
-            <select id="rhythm-preset" class="bg-[var(--card)] border border-[var(--border)] rounded px-1.5 py-0.5 text-[10.5px] text-[var(--foreground)] cursor-pointer" title="Quick percussion presets">
-              <option value="on2_basic" selected>On2 Core</option>
+            <select id="rhythm-preset" class="bg-[var(--card)] border border-[var(--border)] rounded px-1.5 py-0.5 text-[10.5px] text-[var(--foreground)] cursor-pointer" title="Quick band presets">
+              <option value="salsa_band" selected>Salsa Band</option>
+              <option value="on2_basic">On2 Core</option>
               <option value="timing">Timing Drill</option>
-              <option value="full">Full Percussion</option>
+              <option value="perc_only">All Percussion</option>
+              <option value="full">Full Orchestra</option>
               <option value="custom" disabled>Custom</option>
             </select>
             <label class="inline-flex items-center gap-1 text-[var(--muted-foreground)]" title="Band Volume">
@@ -305,7 +311,7 @@ const state = {
   bpm: 100,
   loop3d: true,
   slotFlipped: false,
-  // Salsa Rhythm Machine (Phase 1: FluidR3 GM Percussion)
+  // Salsa Rhythm Machine (FluidR3 GM: Percussion + Melodic)
   rhythmEnabled: false,
   rhythmVol: 0.8,
   claveDir: '2-3',
@@ -317,6 +323,9 @@ const state = {
     timbales: false,
     guiro: false,
     maracas: false,
+    bass: true,
+    piano: true,
+    sax: true,
   },
   // 2D Graph
   view: { x: 0, y: 0, scale: 1 },
@@ -2641,12 +2650,17 @@ const RHYTHM_SAMPLES = [
   'timbale_hi', 'timbale_lo', 'cascara',
   'guiro_short', 'guiro_long',
   'maracas',
+  'bass_e2', 'bass_f2', 'bass_g2', 'bass_a2', 'bass_b2', 'bass_c3', 'bass_d3', 'bass_e3',
+  'piano_d4', 'piano_e4', 'piano_f4', 'piano_g4', 'piano_gs4', 'piano_a4', 'piano_b4', 'piano_c5', 'piano_d5', 'piano_e5',
+  'sax_gs4', 'sax_a4', 'sax_b4', 'sax_c5', 'sax_d5', 'sax_e5',
 ];
 
 const RHYTHM_PRESETS = {
-  on2_basic: { claves: true,  congas: true,  campana: false, bongos: false, timbales: false, guiro: false, maracas: false },
-  timing:    { claves: false, congas: true,  campana: true,  bongos: false, timbales: false, guiro: false, maracas: true  },
-  full:      { claves: true,  congas: true,  campana: true,  bongos: true,  timbales: true,  guiro: true,  maracas: true  },
+  salsa_band: { claves: true,  congas: true,  campana: false, bongos: false, timbales: false, guiro: false, maracas: false, bass: true,  piano: true,  sax: true  },
+  on2_basic:  { claves: true,  congas: true,  campana: false, bongos: false, timbales: false, guiro: false, maracas: false, bass: false, piano: false, sax: false },
+  timing:     { claves: false, congas: true,  campana: true,  bongos: false, timbales: false, guiro: false, maracas: true,  bass: true,  piano: false, sax: false },
+  perc_only:  { claves: true,  congas: true,  campana: true,  bongos: true,  timbales: true,  guiro: true,  maracas: true,  bass: false, piano: false, sax: false },
+  full:       { claves: true,  congas: true,  campana: true,  bongos: true,  timbales: true,  guiro: true,  maracas: true,  bass: true,  piano: true,  sax: true  },
 };
 
 const INST_MIX = {
@@ -2657,6 +2671,9 @@ const INST_MIX = {
   timbales: 0.56,
   guiro: 0.48,
   maracas: 0.44,
+  bass: 0.96,
+  piano: 0.58,
+  sax: 0.52,
 };
 
 const INST_PREVIEW_HIT = {
@@ -2667,11 +2684,27 @@ const INST_PREVIEW_HIT = {
   timbales: { sample: 'timbale_hi',  gain: 0.85, rate: 1.00 },
   guiro:    { sample: 'guiro_long',  gain: 0.85, rate: 1.00 },
   maracas:  { sample: 'maracas',     gain: 0.85, rate: 1.00 },
+  bass:     { sample: 'bass_a2',     gain: 0.95, rate: 1.00, dur: 0.50 },
+  piano:    { sample: 'piano_a4',    gain: 0.90, rate: 1.00, dur: 0.32 },
+  sax:      { sample: 'sax_e5',      gain: 0.90, rate: 1.00, dur: 0.36 },
 };
 
-// 16-slot 8-beat Salsa grid: slot = (beat - 1) * 2 + (isAnd ? 1 : 0)
+// Classic 16-beat (4 half-bars) NY Salsa A-Minor progression: Am -> G -> F -> E7
+const SALSA_CHORDS = [
+  // Half-bar 0 (Bar 1, 1-4): Am (anticipates G on beat 4 / 4&)
+  { bass5: 'bass_e3', nextRoot: 'bass_g2', pLow: 'piano_e4', pDyad: ['piano_a4', 'piano_c5'], pTop: 'piano_e5', nextDyad: ['piano_g4', 'piano_b4'] },
+  // Half-bar 1 (Bar 1, 5-8): G (anticipates F on beat 8 / 8&)
+  { bass5: 'bass_d3', nextRoot: 'bass_f2', pLow: 'piano_d4', pDyad: ['piano_g4', 'piano_b4'], pTop: 'piano_d5', nextDyad: ['piano_f4', 'piano_a4'] },
+  // Half-bar 2 (Bar 2, 1-4): F (anticipates E7 on beat 4 / 4&)
+  { bass5: 'bass_c3', nextRoot: 'bass_e2', pLow: 'piano_f4', pDyad: ['piano_a4', 'piano_c5'], pTop: 'piano_c5', nextDyad: ['piano_gs4', 'piano_b4'] },
+  // Half-bar 3 (Bar 2, 5-8): E7 (anticipates Am on beat 8 / 8&)
+  { bass5: 'bass_b2', nextRoot: 'bass_a2', pLow: 'piano_e4', pDyad: ['piano_gs4', 'piano_d5'], pTop: 'piano_e5', nextDyad: ['piano_a4', 'piano_c5'] },
+];
+
+// 32-slot (16-beat, 2-bar) Salsa grid: slot16 = slot32 % 16
 // Beat 1=0, 1&=1, 2=2, 2&=3, 3=4, 3&=5, 4=6, 4&=7, 5=8, 5&=9, 6=10, 6&=11, 7=12, 7&=13, 8=14, 8&=15
-function getHitsForSlot(inst, slot16, claveDir) {
+function getHitsForSlot(inst, slot32, claveDir, eighthDur = 0.25) {
+  const slot16 = ((slot32 % 16) + 16) % 16;
   const is23 = claveDir === '2-3';
   // Flip half-bars for 3-2 clave-dependent instruments
   const s = is23 ? slot16 : (slot16 + 8) % 16;
@@ -2766,6 +2799,70 @@ function getHitsForSlot(inst, slot16, claveDir) {
     // Steady 8th-note shaker pulse (accent on quarter beats)
     const down = (slot16 % 2 === 0);
     return [{ sample: 'maracas', gain: down ? 0.62 : 0.28, rate: down ? 1.00 : 1.08, accent: down && (slot16 % 4 === 0) }];
+  }
+
+  // --- Melodic Section (16-beat Am -> G -> F -> E7) ---
+  const hb = Math.floor((((slot32 % 32) + 32) % 32) / 8); // 0..3
+  const ch = SALSA_CHORDS[hb];
+  const m = slot16 % 8; // 0..7 within each 4-beat half-bar
+
+  if (inst === 'bass') {
+    // Authentic Salsa Baby Bass Tumbao: 5th on 2&/6&, anticipated next chord root on 4/8 (rings across 5/1!)
+    if (m === 3) return [{ sample: ch.bass5,    gain: 0.86, rate: 1.0, dur: Math.min(0.68, 1.55 * eighthDur) }];
+    if (m === 6) return [{ sample: ch.nextRoot, gain: 1.00, rate: 1.0, dur: Math.min(0.82, 2.35 * eighthDur), accent: true }];
+    return null;
+  }
+
+  if (inst === 'piano') {
+    // Classic Salsa Piano Montuno synced to 2-3 / 3-2 Clave with 4& / 8& chord anticipation
+    const isTwoSide = is23 ? (hb % 2 === 0) : (hb % 2 === 1);
+    const dyad = (notes, gain, durMult, accent = false) =>
+      notes.map((n, idx) => ({ sample: n, gain: gain * (idx === 0 ? 0.82 : 0.78), rate: 1.0, dur: Math.min(0.50, durMult * eighthDur), accent: accent && idx === 0 }));
+    if (isTwoSide) {
+      switch (m) {
+        case 0: return [{ sample: ch.pLow, gain: 0.78, rate: 1.0, dur: Math.min(0.42, 0.95 * eighthDur) }];
+        case 1: return dyad(ch.pDyad, 0.72, 0.85);
+        case 2: return [{ sample: ch.pTop, gain: 0.86, rate: 1.0, dur: Math.min(0.42, 0.95 * eighthDur), accent: true }];
+        case 3: return dyad(ch.pDyad, 0.76, 1.35);
+        case 5: return dyad(ch.pDyad, 0.84, 0.90);
+        case 6: return [{ sample: ch.pLow, gain: 0.74, rate: 1.0, dur: Math.min(0.40, 0.85 * eighthDur) }];
+        case 7: return dyad(ch.nextDyad, 0.90, 1.70, true); // 4& / 8& anticipation!
+        default: return null;
+      }
+    } else {
+      switch (m) {
+        case 1: return [{ sample: ch.pTop, gain: 0.86, rate: 1.0, dur: Math.min(0.42, 0.90 * eighthDur) }];
+        case 2: return dyad(ch.pDyad, 0.76, 0.85);
+        case 3: return [{ sample: ch.pTop, gain: 0.92, rate: 1.0, dur: Math.min(0.46, 1.40 * eighthDur), accent: true }]; // locks with Clave &!
+        case 5: return dyad(ch.pDyad, 0.84, 0.90);
+        case 6: return [{ sample: ch.pLow, gain: 0.74, rate: 1.0, dur: Math.min(0.40, 0.85 * eighthDur) }];
+        case 7: return dyad(ch.nextDyad, 0.90, 1.70, true); // 4& / 8& anticipation!
+        default: return null;
+      }
+    }
+  }
+
+  if (inst === 'sax') {
+    // Classic 16-beat Tenor Sax Salsa Moña / Horn Riff (Am -> G -> F -> E7)
+    const s32 = ((slot32 % 32) + 32) % 32;
+    switch (s32) {
+      case 0:  return [{ sample: 'sax_a4',  gain: 0.86, rate: 1.0, dur: Math.min(0.55, 1.35 * eighthDur), accent: true }];
+      case 3:  return [{ sample: 'sax_c5',  gain: 0.86, rate: 1.0, dur: Math.min(0.55, 1.35 * eighthDur) }];
+      case 5:  return [{ sample: 'sax_e5',  gain: 0.94, rate: 1.0, dur: Math.min(0.58, 1.65 * eighthDur), accent: true }];
+      case 7:  return [{ sample: 'sax_d5',  gain: 0.84, rate: 1.0, dur: Math.min(0.55, 1.40 * eighthDur) }];
+      case 9:  return [{ sample: 'sax_b4',  gain: 0.82, rate: 1.0, dur: Math.min(0.50, 1.25 * eighthDur) }];
+      case 11: return [{ sample: 'sax_d5',  gain: 0.92, rate: 1.0, dur: Math.min(0.58, 1.70 * eighthDur), accent: true }];
+      case 14: return [{ sample: 'sax_c5',  gain: 0.78, rate: 1.0, dur: Math.min(0.46, 1.10 * eighthDur) }];
+      case 16: return [{ sample: 'sax_c5',  gain: 0.86, rate: 1.0, dur: Math.min(0.55, 1.35 * eighthDur), accent: true }];
+      case 19: return [{ sample: 'sax_a4',  gain: 0.82, rate: 1.0, dur: Math.min(0.55, 1.35 * eighthDur) }];
+      case 21: return [{ sample: 'sax_c5',  gain: 0.90, rate: 1.0, dur: Math.min(0.58, 1.60 * eighthDur), accent: true }];
+      case 23: return [{ sample: 'sax_b4',  gain: 0.86, rate: 1.0, dur: Math.min(0.55, 1.40 * eighthDur) }];
+      case 25: return [{ sample: 'sax_gs4', gain: 0.88, rate: 1.0, dur: Math.min(0.52, 1.30 * eighthDur) }];
+      case 27: return [{ sample: 'sax_b4',  gain: 0.92, rate: 1.0, dur: Math.min(0.55, 1.40 * eighthDur), accent: true }];
+      case 29: return [{ sample: 'sax_d5',  gain: 0.94, rate: 1.0, dur: Math.min(0.52, 1.30 * eighthDur), accent: true }];
+      case 31: return [{ sample: 'sax_e5',  gain: 0.92, rate: 1.0, dur: Math.min(0.44, 1.05 * eighthDur), accent: true }];
+      default: return null;
+    }
   }
 
   return null;
@@ -2890,17 +2987,32 @@ const rhythm = {
     }
   },
 
-  triggerSample(sampleKey, whenSec, gainVal, rate = 1.0) {
+  loopPhraseBar: 0,
+
+  triggerSample(sampleKey, whenSec, gainVal, rate = 1.0, durSec = null) {
     const buf = this.buffers[sampleKey];
     if (!buf || !this.ctx || !this.comp) return;
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     if (rate !== 1.0) src.playbackRate.value = rate;
     const g = this.ctx.createGain();
-    g.gain.value = gainVal;
-    src.connect(g);
-    g.connect(this.comp);
-    src.start(Math.max(this.ctx.currentTime, whenSec));
+    const startT = Math.max(this.ctx.currentTime, whenSec);
+    if (durSec && durSec > 0.04) {
+      const rel = Math.min(0.06, durSec * 0.25);
+      const holdEnd = startT + Math.max(0.02, durSec - rel);
+      g.gain.setValueAtTime(gainVal, startT);
+      g.gain.setValueAtTime(gainVal, holdEnd);
+      g.gain.linearRampToValueAtTime(0.0001, holdEnd + rel);
+      src.connect(g);
+      g.connect(this.comp);
+      src.start(startT);
+      src.stop(holdEnd + rel + 0.015);
+    } else {
+      g.gain.value = gainVal;
+      src.connect(g);
+      g.connect(this.comp);
+      src.start(startT);
+    }
   },
 
   flashLed(inst, whenSec) {
@@ -2918,7 +3030,7 @@ const rhythm = {
     const spec = INST_PREVIEW_HIT[inst];
     if (!spec || !this.loaded || !this.ctx) return;
     const now = this.ctx.currentTime + 0.005;
-    this.triggerSample(spec.sample, now, spec.gain * (INST_MIX[inst] || 0.7), spec.rate);
+    this.triggerSample(spec.sample, now, spec.gain * (INST_MIX[inst] || 0.7), spec.rate, spec.dur || null);
     this.flashLed(inst, now);
   },
 
@@ -2950,19 +3062,29 @@ const rhythm = {
     }
   },
 
-  peekNextHalfBarBeat(curBeat) {
+  getCurrentPhraseBar() {
+    if (state.mode3d === 'combo' && state.activeComboId && state.comboStepIdx >= 0) {
+      const st = GRAPH_DATA.combos[state.activeComboId]?.steps[state.comboStepIdx];
+      if (st && st.bar != null) return (Math.max(1, Number(st.bar)) - 1) % 2;
+    }
+    return this.loopPhraseBar & 1;
+  },
+
+  peekNextHalfBarMeta(curBeat, curPhraseBar) {
     if (state.mode3d === 'combo' && state.comboPlaying) {
       const c = GRAPH_DATA.combos[state.activeComboId];
       if (!c) return null;
       if (state.comboStepIdx + 1 < c.steps.length) {
-        return c.steps[state.comboStepIdx + 1].resolved_in.beat;
+        const nxt = c.steps[state.comboStepIdx + 1];
+        return { beat: nxt.resolved_in.beat, phraseBar: (Math.max(1, Number(nxt.bar) || 1) - 1) % 2 };
       }
       if (state.loop3d) {
-        return c.steps[0].resolved_in.beat;
+        const nxt = c.steps[0];
+        return { beat: nxt.resolved_in.beat, phraseBar: (Math.max(1, Number(nxt.bar) || 1) - 1) % 2 };
       }
       return null;
     }
-    return state.loop3d ? curBeat : null;
+    return state.loop3d ? { beat: curBeat, phraseBar: curPhraseBar ^ 1 } : null;
   },
 
   scheduleAhead() {
@@ -2976,8 +3098,11 @@ const rhythm = {
     const now = this.ctx.currentTime;
     const horizon = now + 0.12; // 120ms lookahead window
     const dur = this.halfBarDur();
+    const eighthDur = dur / 8;
     const curBeat = tr.startSt.beat;
-    const nextBeat = this.peekNextHalfBarBeat(curBeat);
+    const curPhraseBar = this.getCurrentPhraseBar();
+    const curMeta = { beat: curBeat, phraseBar: curPhraseBar };
+    const nextMeta = this.peekNextHalfBarMeta(curBeat, curPhraseBar);
 
     let safety = 0;
     while (safety++ < 16) {
@@ -2990,29 +3115,27 @@ const rhythm = {
         // Tab was backgrounded; wait for visual tick to catch up & reanchor
         break;
       }
-      let beatForHalf = null;
-      if (halfBarOffset === 0) beatForHalf = curBeat;
-      else if (halfBarOffset === 1) beatForHalf = nextBeat;
+      const meta = (halfBarOffset === 0) ? curMeta : (halfBarOffset === 1 ? nextMeta : null);
 
       this.scheduledUpTo = g;
-      if (beatForHalf == null) break;
+      if (!meta) break;
       if (slotTime < now - 0.03) continue; // skip stale slots after tab switch
 
       const k = ((g % 8) + 8) % 8;
-      // Map half-bar 8th-note k (0..7) to 16-slot Salsa musical cycle:
-      // startBeat=1 (123): u=0 -> Beat 8 (slot 14), u=0.25 -> Beat 1 (slot 0), u=0.50 -> Beat 2 (slot 2), u=0.75 -> Beat 3 (slot 4)
-      // startBeat=5 (567): u=0 -> Beat 4 (slot 6),  u=0.25 -> Beat 5 (slot 8), u=0.50 -> Beat 6 (slot 10), u=0.75 -> Beat 7 (slot 12)
-      const baseSlot = (beatForHalf === 1) ? 14 : 6;
-      const slot16 = (baseSlot + k) % 16;
+      // Map half-bar 8th-note k (0..7) to continuous 32-slot (16-beat, 2-bar) Salsa cycle:
+      // Bar 1 (phraseBar=0): 123 -> [30,31,0..5], 567 -> [6..13]
+      // Bar 2 (phraseBar=1): 123 -> [14,15,16..21], 567 -> [22..29]
+      const baseSlot32 = (meta.beat === 1) ? ((meta.phraseBar * 16 + 30) % 32) : (meta.phraseBar * 16 + 6);
+      const slot32 = (baseSlot32 + k) % 32;
 
       for (const [inst, enabled] of Object.entries(state.instruments)) {
         if (!enabled) continue;
-        const hits = getHitsForSlot(inst, slot16, state.claveDir);
+        const hits = getHitsForSlot(inst, slot32, state.claveDir, eighthDur);
         if (!hits) continue;
         const mix = INST_MIX[inst] || 0.7;
         let flashed = false;
         for (const h of hits) {
-          this.triggerSample(h.sample, slotTime, h.gain * mix, h.rate || 1.0);
+          this.triggerSample(h.sample, slotTime, h.gain * mix, h.rate || 1.0, h.dur || null);
           if (h.accent && !flashed) {
             this.flashLed(inst, slotTime);
             flashed = true;
@@ -3208,6 +3331,7 @@ function tick() {
           state.u3d = 1; state.playing3d = false; state.comboPlaying = false; syncPlayBtn();
         }
       } else if (state.loop3d) {
+        rhythm.loopPhraseBar ^= 1;
         wrapAdvance();
       } else {
         state.u3d = 1; state.playing3d = false; syncPlayBtn();

@@ -1,8 +1,8 @@
 Fluid (R3) General MIDI SoundFont (FluidR3_GM.sf2) — MIT License
 ==================================================================
 
-The percussion one-shot audio samples in this directory were rendered from
-FluidR3_GM.sf2 (Ubuntu package: fluid-soundfont-gm 3.1-5.3).
+The percussion and melodic one-shot audio samples in this directory were
+rendered from FluidR3_GM.sf2 (Ubuntu package: fluid-soundfont-gm 3.1-5.3).
 
 Upstream Author:
     Frank Wen <getfrank@gmail.com>
