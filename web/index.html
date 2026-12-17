@@ -107,7 +107,7 @@
           <button data-cam="iso" class="cam-btn px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">Iso</button>
           <button data-cam="top" class="cam-btn px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">Top</button>
           <button data-cam="front" class="cam-btn px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">Front</button>
-          <button data-cam="leader" class="cam-btn px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">Leader View</button>
+          <button data-cam="leader" class="cam-btn px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer" title="1st-person Leader eye camera">Leader POV</button>
         </div>
       </div>
 
@@ -135,7 +135,7 @@
         <!-- Floating Command Panel (Node: 2-column Accordion Family/Mid -> Split End Hand/Stance | Edge: Go to start/end | Combo: Select this move) -->
         <div id="stage-cmd-panel" class="pointer-events-auto absolute left-3 top-3 bottom-8 z-10 flex items-start gap-2"></div>
 
-        <div class="pointer-events-none absolute bottom-2 left-3 text-[11px] text-[var(--muted-foreground)]">Drag to orbit 360° · Scroll to zoom</div>
+        <div id="stage-cam-hint" class="pointer-events-none absolute bottom-2 left-3 text-[11px] text-[var(--muted-foreground)]">Drag to orbit 360° · Scroll to zoom</div>
         <div id="stage-caption" class="hidden pointer-events-none absolute bottom-2 right-3 max-w-[54%] text-right px-2 py-0.5 rounded surf-card border border-[var(--border)] text-[var(--muted-foreground)] text-[11px] truncate"></div>
       </div>
 
@@ -683,41 +683,196 @@ function resolveFootworkPreset(move, startBeat) {
   return GRAPH_DATA.primitives.footwork_presets[key] || GRAPH_DATA.primitives.footwork_presets[startBeat === 1 ? 'et2_basic_123' : 'et2_basic_567'];
 }
 
-function computeFeetForStep(basis, role, startBeat, u, preset) {
-  const is123 = startBeat === 1;
-  const hipL = localToWorld(basis, 0, 0, -0.11);
-  const hipR = localToWorld(basis, 0, 0,  0.11);
-  const upbeatLift = (t, a, b) => (t <= a || t >= b) ? 0 : Math.sin(((t - a) / (b - a)) * Math.PI) ** 1.4;
-  const evalTrack = (t, keys) => {
-    if (t <= keys[0][0]) return keys[0][1];
-    for (let i = 0; i < keys.length - 1; i++) {
-      const [t0, v0] = keys[i], [t1, v1] = keys[i + 1];
-      if (t <= t1) return v0 + (v1 - v0) * smoothstep((t - t0) / Math.max(1e-4, t1 - t0));
-    }
-    return keys[keys.length - 1][1];
-  };
-  const liftA = 0.065 * upbeatLift(u, 0.12, 0.25) + 0.070 * upbeatLift(u, 0.61, 0.75);
-  const liftB = 0.078 * upbeatLift(u, 0.36, 0.50);
-  const strides = (role === 'L' ? preset?.L_stride : preset?.F_stride) || (role === 'L' ? (is123 ? [-0.12, -0.25, 0.06] : [0.14, 0.25, -0.06]) : (is123 ? [0.12, 0.25, -0.06] : [-0.13, -0.25, 0.06]));
-  const [a1, b2, a3] = strides;
-  const sideStrides = (role === 'L' ? preset?.L_side : preset?.F_side) || [0, 0, 0];
-  const [sa1, sb2, sa3] = sideStrides;
+function evalTrackKeys(t, keys) {
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 0; i < keys.length - 1; i++) {
+    const [t0, v0] = keys[i], [t1, v1] = keys[i + 1];
+    if (t <= t1) return v0 + (v1 - v0) * smoothstep((t - t0) / Math.max(1e-4, t1 - t0));
+  }
+  return keys[keys.length - 1][1];
+}
 
-  const fwdA = evalTrack(u, [[0.00, 0], [0.12, 0], [0.25, a1], [0.61, a1], [0.75, a3], [0.90, a3], [1.00, 0]]);
-  const fwdB = evalTrack(u, [[0.00, 0], [0.36, 0], [0.50, b2], [0.74, b2], [0.92, 0], [1.00, 0]]);
-  const sideA = evalTrack(u, [[0.00, 0], [0.12, 0], [0.25, sa1], [0.61, sa1], [0.75, sa3], [0.90, sa3], [1.00, 0]]);
-  const sideB = evalTrack(u, [[0.00, 0], [0.36, 0], [0.50, sb2], [0.74, sb2], [0.92, 0], [1.00, 0]]);
+// C1-continuous Catmull-Rom spline over arbitrary (t, value) knots (works for scalars or 3D vectors)
+// Eliminates stop-and-go robotic pauses between beats while keeping exact passage through every knot.
+function evalSplineKeys(t, keys, tension = 0.42) {
+  const n = keys.length;
+  if (t <= keys[0][0]) return keys[0][1];
+  if (t >= keys[n - 1][0]) return keys[n - 1][1];
+  let i = 0;
+  while (i < n - 2 && t > keys[i + 1][0]) i++;
+  const [t0, p0] = keys[i], [t1, p1] = keys[i + 1];
+  const dt = Math.max(1e-5, t1 - t0);
+  const s = clamp((t - t0) / dt, 0, 1);
+  const isVec = Array.isArray(p0);
+  const sub = (a, b) => isVec ? V.sub(a, b) : (a - b);
+  const mul = (a, k) => isVec ? V.mul(a, k) : (a * k);
+  const add = (a, b) => isVec ? V.add(a, b) : (a + b);
+
+  // Compute finite-difference slopes (in value-per-t), then scale by dt for Hermite segment
+  const slopeAt = (idx) => {
+    if (idx === 0) return mul(sub(keys[1][1], keys[0][1]), (tension * 0.65) / Math.max(1e-5, keys[1][0] - keys[0][0]));
+    if (idx === n - 1) return mul(sub(keys[n - 1][1], keys[n - 2][1]), (tension * 0.65) / Math.max(1e-5, keys[n - 1][0] - keys[n - 2][0]));
+    const span = Math.max(1e-5, keys[idx + 1][0] - keys[idx - 1][0]);
+    return mul(sub(keys[idx + 1][1], keys[idx - 1][1]), (2 * tension) / span);
+  };
+  const m0 = mul(slopeAt(i), dt);
+  const m1 = mul(slopeAt(i + 1), dt);
+  const s2 = s * s, s3 = s2 * s;
+  const h00 = 2 * s3 - 3 * s2 + 1;
+  const h10 = s3 - 2 * s2 + s;
+  const h01 = -2 * s3 + 3 * s2;
+  const h11 = s3 - s2;
+  return add(add(mul(p0, h00), mul(m0, h10)), add(mul(p1, h01), mul(m1, h11)));
+}
+
+// World-Space Foot Pinning (Sample-and-Hold) + Fluid Cuban-Motion Body Flow:
+// Every planted foot stays 100% locked to its world (x, z) landing point until it lifts (lift > 0),
+// while the pelvis, hips, and upper body glide continuously (C1 spline) without robotic pauses.
+function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, opts = {}) {
+  const is123 = startSt.beat === 1;
   const aIsLeft = (role === 'L') ? is123 : !is123;
-  const fwdL = aIsLeft ? fwdA : fwdB, liftL = aIsLeft ? liftA : liftB, latL = aIsLeft ? sideA : sideB;
-  const fwdR = aIsLeft ? fwdB : fwdA, liftR = aIsLeft ? liftB : liftA, latR = aIsLeft ? sideB : sideA;
-  const landBounce = (t, b) => (t < b || t > b + 0.14) ? 0 : Math.sin(((t - b) / 0.14) * Math.PI);
-  const pelvisDip = -0.026 * (landBounce(u, 0.25) + landBounce(u, 0.50) + landBounce(u, 0.75));
+  const sideA = aIsLeft ? -1 : 1;
+  const sideB = -sideA;
+
+  const restFeet = (basis, stancePrep) => {
+    if (role === 'L') return staticFeetL(basis, stancePrep);
+    return { L: localToWorld(basis, 0, 0, -0.11), R: localToWorld(basis, 0, 0, 0.11), pelvisDip: 0, weightSide: 0 };
+  };
+
+  const strides = (role === 'L' ? preset?.L_stride : preset?.F_stride)
+    || (role === 'L' ? (is123 ? [-0.12, -0.25, 0.06] : [0.14, 0.25, -0.06]) : (is123 ? [0.12, 0.25, -0.06] : [-0.13, -0.25, 0.06]));
+  const [rawA1, rawB2] = strides;
+  const a1 = opts.travelingF ? 0.04 : rawA1;
+  const b2 = opts.travelingF ? 0.05 : rawB2;
+  const sideStrides = (role === 'L' ? preset?.L_side : preset?.F_side) || [0, 0, 0];
+  const [sa1, sb2] = sideStrides;
+
+  // Sample nominal body frames at exact beat landings
+  const b0 = evalNominal(0.00);
+  const b1 = evalNominal(0.25);
+  const b2f = evalNominal(0.50);
+  const bEnd = evalNominal(1.00);
+  const bCur = evalNominal(u);
+
+  const fStart = restFeet(b0, startSt.stance_prep);
+  const fEnd = restFeet(bEnd, endSt.stance_prep);
+  const PA0 = aIsLeft ? fStart.L : fStart.R;
+  const PB0 = aIsLeft ? fStart.R : fStart.L;
+  const PA1 = localToWorld(b1, a1, 0, sideA * 0.11 + sa1);
+  const PB1 = localToWorld(b2f, b2, 0, sideB * 0.11 + sb2);
+  const PA2 = aIsLeft ? fEnd.L : fEnd.R;
+  const PB2 = aIsLeft ? fEnd.R : fEnd.L;
+
+  const angleLerp = (a, b, t) => a + (b - a) * t;
+  const y0 = b0.yaw, y1 = b1.yaw, y2 = b2f.yaw, yEnd = bEnd.yaw;
+
+  // Fluid, overlapping-cadence Salsa swing windows (never both feet airborne at once!):
+  // Step 1 (Foot A): smooth swing [0.06, 0.25], planted [0.00, 0.06] & [0.25, 0.55]
+  // Step 2 (Foot B): smooth swing [0.30, 0.50], planted [0.00, 0.30] & [0.50, 0.77]
+  // Step 3 (Foot A): smooth swing [0.55, 0.75], planted [0.75, 1.00]
+  // Beat 4/8 Collect (Foot B): silky low Cuban brush [0.77, 0.98] if PB1 != PB2, planted [0.98, 1.00]
+  const arcLift = (t, h) => h * (Math.sin(t * Math.PI) ** 1.15);
+  const isTurning = Math.abs(opts.turnDeg || 0) > 15;
+
+  let posA, liftA = 0, yawA;
+  if (u <= 0.06) {
+    posA = PA0; yawA = y0;
+  } else if (u < 0.25) {
+    const t = (u - 0.06) / 0.19;
+    posA = V.lerp(PA0, PA1, smoothstep(t));
+    liftA = arcLift(t, 0.050);
+    yawA = angleLerp(y0, y1, smoothstep(t));
+  } else if (u <= 0.55) {
+    posA = PA1;
+    yawA = (isTurning && u <= 0.44) ? bCur.yaw : (isTurning ? evalNominal(0.44).yaw : y1);
+  } else if (u < 0.75) {
+    const t = (u - 0.55) / 0.20;
+    const prevYawA = isTurning ? evalNominal(0.44).yaw : y1;
+    posA = V.lerp(PA1, PA2, smoothstep(t));
+    liftA = arcLift(t, 0.054);
+    yawA = angleLerp(prevYawA, yEnd, smoothstep(t));
+  } else {
+    posA = PA2;
+    yawA = (isTurning && u <= 0.88) ? bCur.yaw : yEnd;
+  }
+
+  const collectDist = V.len(V.sub(PB2, PB1));
+  const needsCollect = collectDist >= 0.015;
+  const collectLiftH = needsCollect ? clamp(collectDist * 0.11, 0.018, 0.036) : 0;
+
+  let posB, liftB = 0, yawB;
+  if (u <= 0.30) {
+    posB = PB0;
+    yawB = (isTurning && u <= 0.20) ? bCur.yaw : (isTurning ? evalNominal(0.20).yaw : y0);
+  } else if (u < 0.50) {
+    const t = (u - 0.30) / 0.20;
+    const prevYawB = isTurning ? evalNominal(0.20).yaw : y0;
+    posB = V.lerp(PB0, PB1, smoothstep(t));
+    liftB = arcLift(t, 0.058);
+    yawB = angleLerp(prevYawB, y2, smoothstep(t));
+  } else if (u <= 0.77) {
+    posB = PB1;
+    yawB = (isTurning && u <= 0.68) ? bCur.yaw : (isTurning ? evalNominal(0.68).yaw : y2);
+  } else if (u < 0.98 && needsCollect) {
+    const t = (u - 0.77) / 0.21;
+    const prevYawB = isTurning ? evalNominal(0.68).yaw : y2;
+    posB = V.lerp(PB1, PB2, smoothstep(t));
+    liftB = arcLift(t, collectLiftH);
+    yawB = angleLerp(prevYawB, yEnd, smoothstep(t));
+  } else {
+    posB = PB2; yawB = yEnd;
+  }
+
+  // C1-continuous Catmull-Rom pelvis path: flows smoothly through all 3 beats + Beat 4/8 slow without stopping
+  const C0 = b0.pos;
+  const C1 = V.lerp(PB0, PA1, 0.56);
+  const C2 = V.lerp(PA1, PB1, 0.58);
+  const C3 = V.lerp(PB1, PA2, 0.58);
+  const CEnd = bEnd.pos;
+  const pelvisPos = evalSplineKeys(u, [
+    [0.00, C0],
+    [0.26, C1],
+    [0.52, C2],
+    [0.77, C3],
+    [1.00, CEnd],
+  ], 0.42);
+  pelvisPos[1] = 0;
+
+  // Soft overlapping vertical groove (subtle knee-softening flow instead of jerky beat pops)
+  const softBounce = (t, center, halfW) => {
+    const d = Math.abs(t - center) / halfW;
+    return d >= 1 ? 0 : 0.5 * (1 + Math.cos(d * Math.PI));
+  };
+  const pelvisDip = -0.015 * (
+    0.85 * softBounce(u, 0.29, 0.13) +
+    1.00 * softBounce(u, 0.54, 0.13) +
+    0.90 * softBounce(u, 0.80, 0.15)
+  );
+
+  // Delayed Cuban-motion hip sway (C1 continuous wave settling into each hip slightly after footfall)
   const wsA = aIsLeft ? -1 : 1;
-  const weightSide = evalTrack(u, [[0, -wsA*0.025], [0.18, -wsA*0.025], [0.27, wsA*0.030], [0.44, wsA*0.030], [0.52, -wsA*0.032], [0.69, -wsA*0.032], [0.77, wsA*0.028], [1, wsA*0.025]]);
+  const startWS = role === 'L' ? (fStart.weightSide || 0) : -wsA * 0.022;
+  const endWS = role === 'L' ? (fEnd.weightSide || 0) : wsA * 0.022;
+  const weightSide = evalSplineKeys(u, [
+    [0.00, startWS],
+    [0.31, wsA * 0.032],
+    [0.56, -wsA * 0.036],
+    [0.83, wsA * 0.032],
+    [1.00, endWS],
+  ], 0.44);
+
+  const footA = [posA[0], liftA, posA[2]];
+  const footB = [posB[0], liftB, posB[2]];
   return {
-    L: V.add(hipL, [basis.fwd[0]*fwdL + basis.right[0]*latL, liftL, basis.fwd[2]*fwdL + basis.right[2]*latL]),
-    R: V.add(hipR, [basis.fwd[0]*fwdR + basis.right[0]*latR, liftR, basis.fwd[2]*fwdR + basis.right[2]*latR]),
-    pelvisDip, weightSide,
+    basis: dancerBasis(pelvisPos, bCur.yaw),
+    feet: {
+      L: aIsLeft ? footA : footB,
+      R: aIsLeft ? footB : footA,
+      yawL: aIsLeft ? yawA : yawB,
+      yawR: aIsLeft ? yawB : yawA,
+      pelvisDip,
+      weightSide,
+    },
   };
 }
 
@@ -817,74 +972,80 @@ function evaluateScene3D(u) {
   const isPrepEnd = (lYaw1 !== 0 || fYaw1 !== 0) && turns.L_deg === 0 && turns.F_deg === 0;
   const prepBlend = isPrepEnd ? smoother(clamp((m - 0.28) / 0.72, 0, 1)) : s;
 
-  // 1. Root Positions & Yaw
-  let posL, posF, yawL, yawF;
-  if (isSlotSwap) {
-    const openIn = smoother(clamp(m / 0.30, 0, 1));
-    const closeOut = 1 - smoother(clamp((m - 0.68) / 0.32, 0, 1));
-    const beat2Breath = Math.sin(Math.PI * clamp((m - 0.28) / 0.44, 0, 1)) ** 2;
-    const yieldSign = motion.travel === 'cbl_left_apache' ? -1 : 1;
-    const peakZ = dirSign * yieldSign * 0.46;
-    const zEntry = off0[2] + (peakZ - off0[2]) * openIn;
-    const zOut = peakZ * closeOut + off1[2] * (1 - closeOut);
-    const offSlotZ = (m < 0.5 ? zEntry : zOut) + dirSign * yieldSign * (0.06 * beat2Breath);
-    const offSlotX = off0[0] * (1 - openIn) + off1[0] * (1 - closeOut);
-    const fTravel = smoother(clamp((m - 0.05) / 0.90, 0, 1));
-    posL = [offSlotX, 0, offSlotZ];
-    posF = [dirSign * (d0 - (d0 + d1) * fTravel), 0, 0];
-
-    const lStage1 = smoother(clamp(m / 0.32, 0, 1));
-    const lStage2 = smoother(clamp((m - 0.62) / 0.38, 0, 1));
-    const lProg = 0.82 * (0.5 * lStage1 + 0.5 * lStage2) + 0.18 * smoother(m);
-    yawL = baseYawL + posYaw0 + lYaw0 + ((turns.L_deg * DEG) + (lYaw1 - lYaw0)) * lProg;
-
-    const isTravelingSpin = Math.abs(turns.F_deg) >= 360;
-    const fTurnProg = isTravelingSpin
-      ? smoother(clamp((m - 0.14) / 0.82, 0, 1))
-      : smoother(clamp((m - 0.46) / 0.52, 0, 1));
-    yawF = baseYawF + fYaw0 + ((turns.F_deg * DEG) + (fYaw1 - fYaw0)) * fTurnProg;
-  } else {
-    const dist = d0 + (d1 - d0) * s;
-    const rockWave = Math.sin(Math.PI * smoother(clamp((m - 0.14) / 0.72, 0, 1)));
-    const rockL = (startSt.beat === 5 ? 0.055 : -0.055) * rockWave;
-    const rockF = (startSt.beat === 5 ? 0.045 : -0.040) * rockWave;
-    let extraApproachL = 0, extraSideL = 0, extraSlideYawL = 0;
-    if (style === 'l_hair_comb_slide_to_RR') {
-      const w = Math.sin(Math.PI * smoother(clamp((m - 0.05) / 0.85, 0, 1)));
-      extraApproachL = 0.14 * w; extraSlideYawL = -36 * DEG * w;
-    } else if (style === 'l_hair_comb_slide_to_LL') {
-      const w = Math.sin(Math.PI * smoother(clamp((m - 0.05) / 0.85, 0, 1)));
-      extraApproachL = 0.14 * w; extraSlideYawL = 36 * DEG * w;
-    } else if (style === 'l_right_turn_pizza_slide') {
-      const w = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.86, 0, 1)));
-      extraApproachL = 0.13 * w; extraSideL = 0.13 * w;
-    } else if (style === 'f_right_turn_LR_l_turn_away') {
-      // Beat 1: L in place; Beat 2 (u 0.36..0.52): R steps out right + pelvis transfers onto R; Beat 3 (u 0.62..0.78): L steps/pivots -180° CCW returning on-slot
-      const stepOut = smoother(clamp((u - 0.36) / 0.16, 0, 1));
-      const stepBack = 1 - smoother(clamp((u - 0.62) / 0.18, 0, 1));
-      extraSideL = 0.13 * stepOut * stepBack;
-    } else if (style === 'l_shoulder_slide_R_turn_back') {
-      // Beats 5-6: L walks forward facing away (-X) two basic steps, then pivots +180° CW on beat 7
-      const walkWave = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.76, 0, 1)));
-      extraApproachL = -0.18 * walkWave;
+  // 1. Nominal Root Trajectories (pure function of time t in [0, 1]) + World-Space Foot Pinning
+  const evalNominalBody = (role, t) => {
+    const mt = clamp((t - 0.14) / 0.74, 0, 1);
+    const st_ = smoother(mt);
+    const pb = isPrepEnd ? smoothstep(clamp((t - 0.30) / 0.62, 0, 1)) : st_;
+    if (isSlotSwap) {
+      if (role === 'L') {
+        const openIn = smoothstep(clamp((t - 0.04) / 0.26, 0, 1));
+        const closeOut = 1 - smoothstep(clamp((t - 0.54) / 0.26, 0, 1));
+        const beat2Breath = Math.sin(Math.PI * clamp((t - 0.20) / 0.44, 0, 1)) ** 2;
+        const yieldSign = motion.travel === 'cbl_left_apache' ? -1 : 1;
+        const peakZ = dirSign * yieldSign * 0.40;
+        const zEntry = off0[2] + (peakZ - off0[2]) * openIn;
+        const zOut = peakZ * closeOut + off1[2] * (1 - closeOut);
+        const offSlotZ = (t < 0.50 ? zEntry : zOut) + dirSign * yieldSign * (0.04 * beat2Breath);
+        const offSlotX = off0[0] * (1 - openIn) + off1[0] * (1 - closeOut);
+        const lStage1 = smoothstep(clamp((t - 0.04) / 0.28, 0, 1));
+        const lStage2 = smoothstep(clamp((t - 0.52) / 0.28, 0, 1));
+        const lProg = 0.75 * (0.5 * lStage1 + 0.5 * lStage2) + 0.25 * smoothstep(clamp((t - 0.04) / 0.76, 0, 1));
+        const yaw = baseYawL + posYaw0 + lYaw0 + ((turns.L_deg * DEG) + (lYaw1 - lYaw0)) * lProg;
+        return dancerBasis([offSlotX, 0, offSlotZ], yaw);
+      } else {
+        // Single continuous curve across the slot (0.00 -> ~0.24 @ beat 1 -> ~0.70 @ beat 2 -> 1.00 @ beat 3)
+        const fTravel = smoothstep(clamp(t / 0.78, 0, 1));
+        const pos = [dirSign * (d0 - (d0 + d1) * fTravel), 0, 0];
+        const isTravelingSpin = Math.abs(turns.F_deg) >= 360;
+        const fTurnProg = isTravelingSpin
+          ? smoothstep(clamp((t - 0.14) / 0.66, 0, 1))
+          : smoothstep(clamp((t - 0.48) / 0.34, 0, 1));
+        const yaw = baseYawF + fYaw0 + ((turns.F_deg * DEG) + (fYaw1 - fYaw0)) * fTurnProg;
+        return dancerBasis(pos, yaw);
+      }
+    } else {
+      if (role === 'L') {
+        let extraApproachL = 0, extraSideL = 0, extraSlideYawL = 0;
+        if (style === 'l_hair_comb_slide_to_RR') {
+          const w = Math.sin(Math.PI * smoothstep(clamp((t - 0.06) / 0.80, 0, 1)));
+          extraApproachL = 0.12 * w; extraSlideYawL = -36 * DEG * w;
+        } else if (style === 'l_hair_comb_slide_to_LL') {
+          const w = Math.sin(Math.PI * smoothstep(clamp((t - 0.06) / 0.80, 0, 1)));
+          extraApproachL = 0.12 * w; extraSlideYawL = 36 * DEG * w;
+        } else if (style === 'l_right_turn_pizza_slide') {
+          const w = Math.sin(Math.PI * smoothstep(clamp((t - 0.06) / 0.80, 0, 1)));
+          extraApproachL = 0.11 * w; extraSideL = 0.11 * w;
+        } else if (style === 'l_shoulder_slide_R_turn_back') {
+          const walkWave = Math.sin(Math.PI * smoothstep(clamp((t - 0.06) / 0.72, 0, 1)));
+          extraApproachL = -0.10 * walkWave;
+        }
+        const offBlend = (endSt.stance_prep !== 'neutral' && startSt.stance_prep === 'neutral')
+          ? smoothstep(clamp((t - 0.48) / 0.36, 0, 1))
+          : st_;
+        const prepX = off0[0] + (off1[0] - off0[0]) * offBlend;
+        const prepZ = off0[2] + (off1[2] - off0[2]) * offBlend;
+        let lProg = turns.L_deg !== 0 ? smoothstep(clamp((t - 0.16) / 0.66, 0, 1)) : pb;
+        if (style === 'f_right_turn_LR_l_turn_away') lProg = smoothstep(clamp((t - 0.52) / 0.28, 0, 1));
+        else if (style === 'l_shoulder_slide_R_turn_back') lProg = smoothstep(clamp((t - 0.52) / 0.30, 0, 1));
+        const yaw = baseYawL + posYaw0 + lYaw0 + ((turns.L_deg * DEG) + (lYaw1 - lYaw0)) * lProg + extraSlideYawL;
+        return dancerBasis([prepX + dirSign * extraApproachL, 0, prepZ + dirSign * extraSideL], yaw);
+      } else {
+        const dist = d0 + (d1 - d0) * smoothstep(clamp((t - 0.08) / 0.78, 0, 1));
+        const fProg = turns.F_deg !== 0 ? smoothstep(clamp((t - 0.16) / 0.66, 0, 1)) : pb;
+        const yaw = baseYawF + fYaw0 + ((turns.F_deg * DEG) + (fYaw1 - fYaw0)) * fProg;
+        return dancerBasis([dirSign * dist, 0, 0], yaw);
+      }
     }
-    const offBlend = (endSt.stance_prep !== 'neutral' && startSt.stance_prep === 'neutral')
-      ? smoother(clamp((m - 0.32) / 0.68, 0, 1))
-      : s;
-    const prepX = off0[0] + (off1[0] - off0[0]) * offBlend;
-    const prepZ = off0[2] + (off1[2] - off0[2]) * offBlend;
-    posL = [prepX + dirSign * (rockL + extraApproachL), 0, prepZ + dirSign * extraSideL];
-    posF = [dirSign * (dist + rockF), 0, 0];
-    let lProg = turns.L_deg !== 0 ? smoother(clamp((m - 0.08) / 0.84, 0, 1)) : prepBlend;
-    if (style === 'f_right_turn_LR_l_turn_away') lProg = smoother(clamp((m - 0.56) / 0.38, 0, 1));
-    else if (style === 'l_shoulder_slide_R_turn_back') lProg = smoother(clamp((m - 0.56) / 0.40, 0, 1));
-    const fProg = turns.F_deg !== 0 ? smoother(clamp((m - 0.14) / 0.82, 0, 1)) : prepBlend;
-    yawL = baseYawL + posYaw0 + lYaw0 + ((turns.L_deg * DEG) + (lYaw1 - lYaw0)) * lProg + extraSlideYawL;
-    yawF = baseYawF + fYaw0 + ((turns.F_deg * DEG) + (fYaw1 - fYaw0)) * fProg;
-  }
+  };
 
-  const L = dancerBasis(posL, yawL);
-  const F = dancerBasis(posF, yawF);
+  const fwPreset = resolveFootworkPreset(move, startSt.beat);
+  const solvedL = evaluatePinnedFootwork((t) => evalNominalBody('L', t), 'L', startSt, endSt, u, fwPreset, { turnDeg: turns.L_deg });
+  const solvedF = evaluatePinnedFootwork((t) => evalNominalBody('F', t), 'F', startSt, endSt, u, fwPreset, { turnDeg: turns.F_deg, travelingF: isSlotSwap });
+  const L = solvedL.basis;
+  const F = solvedF.basis;
+  const feetL = solvedL.feet;
+  const feetF = solvedF.feet;
 
   // 2. Start & End Hand Targets in Current Dancer Frames
   const tStart = computeHandTargets(startSt.hands, L, F);
@@ -1517,107 +1678,210 @@ function evaluateScene3D(u) {
     contacts = [];
   }
 
-  const fwPreset = resolveFootworkPreset(move, startSt.beat);
-  const feetL = computeFeetForStep(L, 'L', startSt.beat, u, fwPreset);
-  const feetF = computeFeetForStep(F, 'F', startSt.beat, u, fwPreset);
-  if (style === 'f_right_turn_LR_l_turn_away') {
-    // Keep planted left foot anchored on floor during Beat 2 right side-step (u 0.36..0.62) so L clearly steps out with R instead of sliding
-    const anchorW = smoother(clamp((u - 0.36) / 0.16, 0, 1)) * (1 - smoother(clamp((u - 0.61) / 0.14, 0, 1)));
-    feetL.L = [feetL.L[0], feetL.L[1], feetL.L[2] - dirSign * 0.13 * anchorW];
-  }
-  if (startSt.stance_prep !== 'neutral' && u < 0.24) {
-    const sf = staticFeetL(L, startSt.stance_prep);
-    const w = 1 - smoother(u / 0.24);
-    feetL.L = V.lerp(feetL.L, sf.L, w);
-    feetL.R = V.lerp(feetL.R, sf.R, w);
-    feetL.weightSide = feetL.weightSide + (sf.weightSide - feetL.weightSide) * w;
-  }
-  if (endSt.stance_prep !== 'neutral' && u > 0.62) {
-    const ef = staticFeetL(L, endSt.stance_prep);
-    const w = smoother((u - 0.62) / 0.38);
-    feetL.L = V.lerp(feetL.L, ef.L, w);
-    feetL.R = V.lerp(feetL.R, ef.R, w);
-    feetL.weightSide = feetL.weightSide + (ef.weightSide - feetL.weightSide) * w;
-  }
   return { L, F, hands, activeHolds, contacts, feetL, feetF, beats: beatsStr, tr };
 }
 
 // ============================================================
 // 3. CUSTOM 3D PERSPECTIVE RENDERER
 // ============================================================
-const cam = { yaw: 0.72, pitch: 0.42, dist: 3.85, target: [0, 1.02, 0] };
+const cam = {
+  mode: 'orbit', // 'orbit' | 'leader_fpv'
+  preset: 'iso',
+  yaw: 0.72, pitch: 0.42, dist: 3.85, target: [0, 1.02, 0],
+  fpvYawOff: 0, fpvPitchOff: -0.55, fpvFovScale: 0.45,
+};
+let activeCam = null;
 const stageCanvas = document.getElementById('stage3d');
 const ctx = stageCanvas.getContext('2d');
 
+function syncCamUI() {
+  document.querySelectorAll('.cam-btn').forEach(btn => {
+    const isActive = btn.dataset.cam === cam.preset;
+    btn.classList.toggle('bg-[var(--primary)]', isActive);
+    btn.classList.toggle('text-[var(--primary-foreground)]', isActive);
+    btn.classList.toggle('border-[var(--primary)]', isActive);
+    btn.classList.toggle('font-semibold', isActive);
+  });
+  const hint = document.getElementById('stage-cam-hint');
+  if (hint) {
+    hint.textContent = cam.mode === 'leader_fpv'
+      ? '1st-Person Leader POV · Drag to look around · Scroll for FOV · Double-click to recenter'
+      : 'Drag to orbit 360° · Scroll to zoom';
+  }
+}
+
 function setCamPreset(name) {
-  if (name === 'iso')    { cam.yaw = 0.72; cam.pitch = 0.42; cam.dist = 3.85; }
-  if (name === 'top')    { cam.yaw = 0.0;  cam.pitch = 1.42; cam.dist = 4.05; }
-  if (name === 'front')  { cam.yaw = 0.0;  cam.pitch = 0.16; cam.dist = 3.75; }
-  if (name === 'leader') { cam.yaw = -1.42; cam.pitch = 0.34; cam.dist = 3.45; }
+  cam.preset = name;
+  if (name === 'leader') {
+    cam.mode = 'leader_fpv';
+    cam.fpvYawOff = 0;
+    cam.fpvPitchOff = -0.55;
+    cam.fpvFovScale = 0.45;
+  } else {
+    cam.mode = 'orbit';
+    if (name === 'iso')   { cam.yaw = 0.72; cam.pitch = 0.42; cam.dist = 3.85; }
+    if (name === 'top')   { cam.yaw = 0.0;  cam.pitch = 1.42; cam.dist = 4.05; }
+    if (name === 'front') { cam.yaw = 0.0;  cam.pitch = 0.16; cam.dist = 3.75; }
+  }
+  syncCamUI();
   render3D();
 }
 
-function project3D(p, w, h) {
+const LEG_SEG = 0.468;
+const BASE_HIP_Y = 0.925;
+
+function computeDancerDip(basis, feet) {
+  const baseDip = feet.pelvisDip || 0, ws = feet.weightSide || 0;
+  const safeLegReach = LEG_SEG * 2 * 0.991;
+  const refHipL = localToWorld(basis, 0, BASE_HIP_Y + baseDip, -0.11 + ws);
+  const refHipR = localToWorld(basis, 0, BASE_HIP_Y + baseDip,  0.11 + ws);
+  const maxAllowedHipY = (hip, foot) => {
+    const horiz = Math.hypot(foot[0] - hip[0], foot[2] - hip[2]);
+    const vertMax = Math.sqrt(Math.max(0.16, safeLegReach * safeLegReach - horiz * horiz));
+    return foot[1] + vertMax;
+  };
+  const capHipY = Math.min(maxAllowedHipY(refHipL, feet.L), maxAllowedHipY(refHipR, feet.R));
+  return baseDip + Math.min(0, capHipY - (BASE_HIP_Y + baseDip));
+}
+
+function computeActiveCam(sc, w, h) {
+  if (cam.mode === 'leader_fpv' && sc) {
+    const dipL = computeDancerDip(sc.L, sc.feetL);
+    const wsL = sc.feetL.weightSide || 0;
+    const eyeY = 1.62 + dipL * 0.75 + 0.015;
+    // Place camera forward at Leader's eyes (+0.05) so shoulders/hips stay off-screen and limbs emerge naturally from viewport edges
+    const eye = localToWorld(sc.L, 0.05, eyeY, wsL * 0.25);
+    const yaw = sc.L.yaw + cam.fpvYawOff;
+    const pitch = cam.fpvPitchOff;
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const fwd = [Math.cos(yaw) * cp, sp, Math.sin(yaw) * cp];
+    const right = V.norm(V.cross(fwd, [0, 1, 0]));
+    const up = V.cross(right, fwd);
+    let cxRatio = 0.50;
+    if (state.mode3d === 'node') cxRatio = state.previewMoveId ? 0.64 : 0.58;
+    return { eye, fwd, right, up, f: Math.min(w, h) * cam.fpvFovScale, cxRatio, cyRatio: 0.41, nearZ: 0.08, isFpv: true };
+  }
   const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
   const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
   const eye = [cam.target[0] + cam.dist * cp * sy, cam.target[1] + cam.dist * sp, cam.target[2] + cam.dist * cp * cy];
   const fwd = V.norm(V.sub(cam.target, eye));
   const right = V.norm(V.cross(fwd, [0, 1, 0]));
   const up = V.cross(right, fwd);
-  const rel = V.sub(p, eye);
-  const z = V.dot(rel, fwd);
-  if (z < 0.1) return null;
-  const f = Math.min(w, h) * 1.16;
   let cxRatio = 0.52;
   if (state.mode3d === 'node') cxRatio = state.previewMoveId ? 0.70 : 0.62;
-  return { x: w * cxRatio + (V.dot(rel, right) / z) * f, y: h * 0.53 - (V.dot(rel, up) / z) * f, z, scale: f / z };
+  return { eye, fwd, right, up, f: Math.min(w, h) * 1.16, cxRatio, cyRatio: 0.53, nearZ: 0.10, isFpv: false };
 }
 
-function buildDancerGeometry(basis, role, hands, feet, pal) {
-  const dip = feet.pelvisDip || 0, ws = feet.weightSide || 0;
-  const pelvis = localToWorld(basis, 0, 0.94 + dip, ws);
-  const chest  = localToWorld(basis, 0, 1.36 + dip * 0.7, ws * 0.45);
-  const neck   = localToWorld(basis, 0, 1.47 + dip * 0.6, ws * 0.35);
-  const headY  = 1.62 + dip * 0.5, headZ = ws * 0.25;
+function project3D(p, w, h) {
+  const c = activeCam;
+  const rel = V.sub(p, c.eye);
+  const z = V.dot(rel, c.fwd);
+  if (z < c.nearZ) return null;
+  return { x: w * c.cxRatio + (V.dot(rel, c.right) / z) * c.f, y: h * c.cyRatio - (V.dot(rel, c.up) / z) * c.f, z, scale: c.f / z };
+}
+
+function projectSegment3D(a, b, w, h) {
+  const c = activeCam;
+  const za = V.dot(V.sub(a, c.eye), c.fwd);
+  const zb = V.dot(V.sub(b, c.eye), c.fwd);
+  if (za < c.nearZ && zb < c.nearZ) return null;
+  const clipZ = c.nearZ + 1e-4;
+  let pA = a, pB = b;
+  if (za < clipZ && zb >= clipZ) {
+    const t = (clipZ - za) / Math.max(1e-6, zb - za);
+    pA = V.lerp(a, b, t);
+  } else if (zb < clipZ && za >= clipZ) {
+    const t = (clipZ - zb) / Math.max(1e-6, za - zb);
+    pB = V.lerp(b, a, t);
+  } else if (za < clipZ && zb < clipZ) {
+    return null;
+  }
+  const pa = project3D(pA, w, h), pb = project3D(pB, w, h);
+  if (!pa || !pb) return null;
+  return { pa, pb };
+}
+
+function projectSphere3D(center, r, w, h) {
+  const c = activeCam;
+  const v = V.sub(center, c.eye);
+  const d = V.len(v);
+  if (d <= r * 1.05) return null;
+  const uAxis = V.mul(v, 1 / d);
+  const cSil = V.sub(center, V.mul(uAxis, (r * r) / d));
+  const rSil = r * Math.sqrt(Math.max(0.01, 1 - (r * r) / (d * d)));
+  let t1 = V.cross(uAxis, c.fwd);
+  t1 = V.len(t1) < 1e-4 ? c.right : V.norm(t1);
+  const t2 = V.norm(V.cross(uAxis, t1));
+  const p1a = project3D(V.add(cSil, V.mul(t1, rSil)), w, h);
+  const p1b = project3D(V.sub(cSil, V.mul(t1, rSil)), w, h);
+  const p2a = project3D(V.add(cSil, V.mul(t2, rSil)), w, h);
+  const p2b = project3D(V.sub(cSil, V.mul(t2, rSil)), w, h);
+  if (!p1a || !p1b || !p2a || !p2b) return null;
+  return {
+    x: (p2a.x + p2b.x) * 0.5,
+    y: (p2a.y + p2b.y) * 0.5,
+    rx: Math.hypot(p2a.x - p2b.x, p2a.y - p2b.y) * 0.5,
+    ry: Math.hypot(p1a.x - p1b.x, p1a.y - p1b.y) * 0.5,
+    rot: Math.atan2(p2a.y - p2b.y, p2a.x - p2b.x),
+  };
+}
+
+function buildDancerGeometry(basis, role, hands, feet, pal, opts = {}) {
+  const ws = feet.weightSide || 0;
+  const legSeg = LEG_SEG;
+  const dip = computeDancerDip(basis, feet);
+  const hideHead = Boolean(opts.firstPerson);
+
+  const pelvis = localToWorld(basis, 0, BASE_HIP_Y + 0.02 + dip, ws);
+  const chest  = localToWorld(basis, 0, 1.36 + dip * 0.85, ws * 0.45);
+  const neck   = localToWorld(basis, 0, 1.47 + dip * 0.80, ws * 0.35);
+  const headY  = 1.62 + dip * 0.75, headZ = ws * 0.25;
   const head   = localToWorld(basis, 0, headY, headZ);
   const headR  = 0.115;
   const facePt = (dy, dz) => {
-    const r = headR + 0.004;
+    const r = headR * 0.96;
     const dx = Math.sqrt(Math.max(0.0004, r * r - dy * dy - dz * dz));
     return localToWorld(basis, dx, headY + dy, headZ + dz);
   };
   const eyeL = facePt(0.028, -0.042), eyeR = facePt(0.028, 0.042);
   const mouthPts = [-1, -0.5, 0, 0.5, 1].map(t => facePt(-0.020 - (1 - t * t) * 0.030, t * 0.052));
   const roleTagPos = localToWorld(basis, 0, headY + 0.19, headZ);
-  const shL = localToWorld(basis, 0, 1.37 + dip * 0.7, -0.19 + ws * 0.45);
-  const shR = localToWorld(basis, 0, 1.37 + dip * 0.7,  0.19 + ws * 0.45);
-  const hipL = localToWorld(basis, 0, 0.92 + dip, -0.11 + ws);
-  const hipR = localToWorld(basis, 0, 0.92 + dip,  0.11 + ws);
+  const shL = localToWorld(basis, 0, 1.37 + dip * 0.85, -0.19 + ws * 0.45);
+  const shR = localToWorld(basis, 0, 1.37 + dip * 0.85,  0.19 + ws * 0.45);
+  const hipL = localToWorld(basis, 0, BASE_HIP_Y + dip, -0.11 + ws);
+  const hipR = localToWorld(basis, 0, BASE_HIP_Y + dip,  0.11 + ws);
 
   const wL = hands[role + '.L'], wR = hands[role + '.R'];
   const relL = V.dot(V.sub(wL, chest), basis.fwd), relR = V.dot(V.sub(wR, chest), basis.fwd);
   const armPole = (w, rel, sideSign) => {
-    if (rel < -0.02 && w[1] > 1.38) return V.add(V.mul(basis.fwd, 0.14), V.add([0, 0.30, 0], V.mul(basis.right, sideSign * 0.95)));
-    if (rel < -0.02) return V.add(V.mul(basis.fwd, -0.9), V.add([0, -0.4, 0], V.mul(basis.right, sideSign * 0.35)));
-    return V.add(V.mul(basis.fwd, -0.25), V.add([0, -0.75, 0], V.mul(basis.right, sideSign * 0.6)));
+    const behindW = smoothstep(clamp((0.04 - rel) / 0.18, 0, 1));
+    const highW   = smoothstep(clamp((w[1] - 1.24) / 0.34, 0, 1));
+    const pLow    = V.add(V.mul(basis.fwd, -0.45 - 0.35 * behindW), V.add([0, -0.55 + 0.25 * behindW, 0], V.mul(basis.right, sideSign * 0.70)));
+    const pHigh   = V.add(V.mul(basis.fwd,  0.18), V.add([0, -0.15 + 0.35 * behindW, 0], V.mul(basis.right, sideSign * 0.96)));
+    return V.lerp(pLow, pHigh, highW);
   };
   const armL = solve2BoneIK(shL, wL, 0.30, 0.29, armPole(wL, relL, -1));
   const armR = solve2BoneIK(shR, wR, 0.30, 0.29, armPole(wR, relR, 1));
   const poleKnee = V.add(basis.fwd, [0, 0.15, 0]);
-  const legL = solve2BoneIK(hipL, feet.L, 0.47, 0.47, poleKnee);
-  const legR = solve2BoneIK(hipR, feet.R, 0.47, 0.47, poleKnee);
+  const legL = solve2BoneIK(hipL, feet.L, legSeg, legSeg, poleKnee);
+  const legR = solve2BoneIK(hipR, feet.R, legSeg, legSeg, poleKnee);
+  const fwdFootL = feet.yawL !== undefined ? [Math.cos(feet.yawL), 0, Math.sin(feet.yawL)] : basis.fwd;
+  const fwdFootR = feet.yawR !== undefined ? [Math.cos(feet.yawR), 0, Math.sin(feet.yawR)] : basis.fwd;
 
   const prims = [];
-  const seg = (a, b, r, col) => prims.push({ type: 'seg', a, b, r, col, z: 0 });
-  const sph = (p, r, col) => prims.push({ type: 'sph', p, r, col, z: 0 });
-  seg(pelvis, chest, 0.105, pal.torso); seg(shL, shR, 0.055, pal.torso); seg(hipL, hipR, 0.055, pal.leg); seg(chest, neck, 0.042, pal.torso);
-  sph(head, headR, pal.head);
-  prims.push({ type: 'face', p: head, eyeL, eyeR, mouthPts, col: '#ffffff', z: 0 });
-  prims.push({ type: 'roletag', p: roleTagPos, label: role, col: pal.upperArm, z: 0 });
+  const seg = (a, b, r, col) => prims.push({ type: 'seg', a, b, r, col, z: 0, selfFpv: hideHead });
+  const sph = (p, r, col) => prims.push({ type: 'sph', p, r, col, z: 0, selfFpv: hideHead });
+  if (!hideHead) {
+    seg(pelvis, chest, 0.105, pal.torso); seg(shL, shR, 0.055, pal.torso); seg(chest, neck, 0.042, pal.torso);
+    sph(head, headR, pal.head);
+    prims.push({ type: 'face', p: head, eyeL, eyeR, mouthPts, col: '#ffffff', z: 0 });
+    prims.push({ type: 'roletag', p: roleTagPos, label: role, col: pal.upperArm, z: 0 });
+  }
+  seg(hipL, hipR, 0.055, pal.leg);
   seg(shL, armL.mid, 0.036, pal.upperArm); seg(armL.mid, armL.end, 0.031, pal.forearm); sph(armL.mid, 0.035, pal.joint); sph(armL.end, 0.038, pal.hand);
   seg(shR, armR.mid, 0.036, pal.upperArm); seg(armR.mid, armR.end, 0.031, pal.forearm); sph(armR.mid, 0.035, pal.joint); sph(armR.end, 0.038, pal.hand);
-  seg(hipL, legL.mid, 0.046, pal.leg); seg(legL.mid, legL.end, 0.038, pal.leg); sph(legL.mid, 0.044, pal.leg); seg(legL.end, V.add(legL.end, V.mul(basis.fwd, 0.11)), 0.036, pal.shoeL);
-  seg(hipR, legR.mid, 0.046, pal.leg); seg(legR.mid, legR.end, 0.038, pal.leg); sph(legR.mid, 0.044, pal.leg); seg(legR.end, V.add(legR.end, V.mul(basis.fwd, 0.11)), 0.036, pal.shoeR);
+  seg(hipL, legL.mid, 0.046, pal.leg); seg(legL.mid, legL.end, 0.038, pal.leg); sph(legL.mid, 0.044, pal.leg); seg(legL.end, V.add(legL.end, V.mul(fwdFootL, 0.11)), 0.036, pal.shoeL);
+  seg(hipR, legR.mid, 0.046, pal.leg); seg(legR.mid, legR.end, 0.038, pal.leg); sph(legR.mid, 0.044, pal.leg); seg(legR.end, V.add(legR.end, V.mul(fwdFootR, 0.11)), 0.036, pal.shoeR);
   return prims;
 }
 
@@ -1660,82 +1924,143 @@ function render3D() {
   const tc = getThemeColors();
   ctx.fillStyle = tc.bg; ctx.fillRect(0, 0, w, h);
 
-  // Floor grid & Slot axis
-  for (let i = -3; i <= 3; i++) {
-    const a1 = project3D([i * 0.5, 0, -1.5], w, h), b1 = project3D([i * 0.5, 0, 1.5], w, h);
-    if (a1 && b1) {
-      ctx.strokeStyle = tc.isLight ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.08)';
-      ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a1.x, a1.y); ctx.lineTo(b1.x, b1.y); ctx.stroke();
+  const sc = evaluateScene3D(state.u3d);
+  activeCam = computeActiveCam(sc, w, h);
+  const isFpv = activeCam.isFpv;
+
+  // Subtle studio horizon band in 1st-person POV so turns have clear spatial reference
+  if (isFpv) {
+    const horizDir = V.norm([activeCam.fwd[0], 0, activeCam.fwd[2]]);
+    const horizPt = project3D(V.add(activeCam.eye, V.mul(horizDir, 12)), w, h);
+    if (horizPt) {
+      const hy = clamp(horizPt.y, 0, h);
+      const grad = ctx.createLinearGradient(0, 0, 0, hy);
+      grad.addColorStop(0, tc.isLight ? 'rgba(15,23,42,0.06)' : 'rgba(148,163,184,0.08)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, hy);
+      ctx.strokeStyle = tc.isLight ? 'rgba(15,23,42,0.10)' : 'rgba(255,255,255,0.10)';
+      ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, hy); ctx.lineTo(w, hy); ctx.stroke();
     }
-    const a2 = project3D([-1.5, 0, i * 0.5], w, h), b2 = project3D([1.5, 0, i * 0.5], w, h);
-    if (a2 && b2) {
-      ctx.strokeStyle = i === 0 ? (tc.isLight ? 'rgba(59,130,246,0.45)' : 'rgba(96,165,250,0.45)') : (tc.isLight ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.08)');
-      ctx.lineWidth = i === 0 ? 2 : 1; ctx.beginPath(); ctx.moveTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y); ctx.stroke();
+  }
+
+  // Floor grid & Slot axis (wider studio floor + near-plane clipping in 1st-person POV)
+  const gridN = isFpv ? 6 : 3;
+  const gridExtent = gridN * 0.5;
+  for (let i = -gridN; i <= gridN; i++) {
+    const seg1 = projectSegment3D([i * 0.5, 0, -gridExtent], [i * 0.5, 0, gridExtent], w, h);
+    if (seg1) {
+      ctx.strokeStyle = tc.isLight ? 'rgba(15,23,42,0.09)' : 'rgba(255,255,255,0.09)';
+      ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(seg1.pa.x, seg1.pa.y); ctx.lineTo(seg1.pb.x, seg1.pb.y); ctx.stroke();
+    }
+    const seg2 = projectSegment3D([-gridExtent, 0, i * 0.5], [gridExtent, 0, i * 0.5], w, h);
+    if (seg2) {
+      ctx.strokeStyle = i === 0 ? (tc.isLight ? 'rgba(59,130,246,0.50)' : 'rgba(96,165,250,0.52)') : (tc.isLight ? 'rgba(15,23,42,0.09)' : 'rgba(255,255,255,0.09)');
+      ctx.lineWidth = i === 0 ? 2 : 1; ctx.beginPath(); ctx.moveTo(seg2.pa.x, seg2.pa.y); ctx.lineTo(seg2.pb.x, seg2.pb.y); ctx.stroke();
     }
   }
   ctx.save();
   ctx.strokeStyle = tc.isLight ? 'rgba(16,185,129,0.50)' : 'rgba(52,211,153,0.45)';
-  ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]); ctx.beginPath();
-  for (let k = 0; k <= 24; k++) {
-    const ang = (k / 24) * Math.PI * 2;
-    const rp = project3D([Math.cos(ang) * 0.24, 0.004, Math.sin(ang) * 0.24], w, h);
-    if (rp) { if (k === 0) ctx.moveTo(rp.x, rp.y); else ctx.lineTo(rp.x, rp.y); }
+  ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
+  for (let k = 0; k < 24; k++) {
+    const a0 = (k / 24) * Math.PI * 2, a1 = ((k + 1) / 24) * Math.PI * 2;
+    const sRing = projectSegment3D([Math.cos(a0) * 0.24, 0.004, Math.sin(a0) * 0.24], [Math.cos(a1) * 0.24, 0.004, Math.sin(a1) * 0.24], w, h);
+    if (sRing) { ctx.beginPath(); ctx.moveTo(sRing.pa.x, sRing.pa.y); ctx.lineTo(sRing.pb.x, sRing.pb.y); ctx.stroke(); }
   }
-  ctx.stroke(); ctx.restore();
+  ctx.restore();
 
-  const sc = evaluateScene3D(state.u3d);
-  for (const d of [sc.L, sc.F]) {
+  const shadowDancers = isFpv ? [sc.F] : [sc.L, sc.F];
+  for (const d of shadowDancers) {
     const sh = project3D([d.pos[0], 0.005, d.pos[2]], w, h);
     if (sh) {
       ctx.save(); ctx.fillStyle = tc.isLight ? 'rgba(15,23,42,0.14)' : 'rgba(0,0,0,0.38)';
-      ctx.beginPath(); ctx.ellipse(sh.x, sh.y, 0.24 * sh.scale, 0.11 * sh.scale, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      ctx.beginPath(); ctx.ellipse(sh.x, sh.y, Math.min(120, 0.24 * sh.scale), Math.min(55, 0.11 * sh.scale), 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     }
   }
 
   const palL = { torso: '#059669', head: '#059669', upperArm: '#10b981', forearm: '#6ee7b7', hand: '#a7f3d0', joint: '#047857', leg: '#065f46', shoeL: '#34d399', shoeR: '#064e3b' };
   const palF = { torso: '#be123c', head: '#e11d48', upperArm: '#f43f5e', forearm: '#fda4af', hand: '#ffe4e6', joint: '#9f1239', leg: '#881337', shoeL: '#fda4af', shoeR: '#881337' };
   const prims = [
-    ...buildDancerGeometry(sc.L, 'L', sc.hands, sc.feetL, palL),
-    ...buildDancerGeometry(sc.F, 'F', sc.hands, sc.feetF, palF),
+    ...buildDancerGeometry(sc.L, 'L', sc.hands, sc.feetL, palL, { firstPerson: isFpv }),
+    ...buildDancerGeometry(sc.F, 'F', sc.hands, sc.feetF, palF, { firstPerson: false }),
   ];
   for (const hObj of sc.activeHolds) prims.push({ type: 'hold', p: hObj.pos, r: 0.056, col: '#f59e0b', tag: hObj.pair.join('↔'), z: 0 });
   for (const cObj of sc.contacts) prims.push({ type: 'contact', p: cObj.pos, r: 0.048, col: '#38bdf8', z: 0 });
 
   const drawList = [];
+  let seqOrder = 0;
   for (const pr of prims) {
+    const order = seqOrder++;
     if (pr.type === 'seg') {
-      const pa = project3D(pr.a, w, h), pb = project3D(pr.b, w, h);
-      if (pa && pb) drawList.push({ ...pr, pa, pb, z: (pa.z + pb.z) * 0.5 });
+      const ps = projectSegment3D(pr.a, pr.b, w, h);
+      if (ps) {
+        const midPt = V.lerp(pr.a, pr.b, 0.5);
+        const selfAlpha = (isFpv && pr.selfFpv) ? smoothstep(clamp((V.len(V.sub(midPt, activeCam.eye)) - 0.11) / 0.12, 0, 1)) : 1;
+        if (selfAlpha > 0.02) {
+          const zBias = pr.selfFpv ? -0.004 : 0;
+          drawList.push({ ...pr, pa: ps.pa, pb: ps.pb, z: (ps.pa.z + ps.pb.z) * 0.5 + zBias, order, alpha: selfAlpha });
+        }
+      }
     } else if (pr.type === 'face') {
       const pp = project3D(pr.p, w, h);
       if (!pp) continue;
       const pEyeL = project3D(pr.eyeL, w, h), pEyeR = project3D(pr.eyeR, w, h);
       const pMouth = pr.mouthPts.map(pt => project3D(pt, w, h));
-      if (pEyeL && pEyeR && pEyeL.z < pp.z && pEyeR.z < pp.z) {
-        drawList.push({ ...pr, pp, pEyeL, pEyeR, pMouth, z: pp.z - 0.14 });
+      const dHead = V.len(V.sub(pr.p, activeCam.eye));
+      const dEyeL = V.len(V.sub(pr.eyeL, activeCam.eye));
+      const dEyeR = V.len(V.sub(pr.eyeR, activeCam.eye));
+      if (pEyeL && pEyeR && dEyeL < dHead && dEyeR < dHead) {
+        drawList.push({ ...pr, pp, pEyeL, pEyeR, pMouth, z: pp.z - 0.14, order, alpha: 1 });
       }
     } else {
+      const distEye = V.len(V.sub(pr.p, activeCam.eye));
       const pp = project3D(pr.p, w, h);
-      if (pp) drawList.push({ ...pr, pp, z: pr.type === 'roletag' ? pp.z - 0.20 : pp.z });
+      if (pp) {
+        const isSmallOrb = pr.type !== 'roletag' && (pr.r || 0) < 0.08;
+        const nearFade = (isFpv && isSmallOrb) ? smoothstep(clamp((pp.z - activeCam.nearZ) / 0.09, 0, 1)) : 1;
+        const selfFade = (isFpv && pr.selfFpv) ? smoothstep(clamp((distEye - 0.10) / 0.12, 0, 1)) : 1;
+        const alpha = nearFade * selfFade;
+        if (alpha <= 0.02) continue;
+        let zBias = 0;
+        if (pr.type === 'roletag') zBias = -0.20;
+        else if (pr.type === 'hold' || pr.type === 'contact') zBias = -0.028;
+        else if (pr.selfFpv) zBias = -0.015;
+        drawList.push({ ...pr, pp, z: pp.z + zBias, order, alpha });
+      }
     }
   }
-  drawList.sort((a, b) => b.z - a.z);
+  drawList.sort((a, b) => (Math.abs(b.z - a.z) > 1e-4 ? b.z - a.z : a.order - b.order));
 
   for (const d of drawList) {
+    const needAlpha = d.alpha !== undefined && d.alpha < 0.99;
+    if (needAlpha) { ctx.save(); ctx.globalAlpha *= d.alpha; }
     if (d.type === 'seg') {
-      const lw = Math.max(2, d.r * 2 * ((d.pa.scale + d.pb.scale) * 0.5));
+      // Use gentler endpoint scale weighting in FPV when either endpoint nears nearZ so neither L nor F arms blow up
+      const sMin = Math.min(d.pa.scale, d.pb.scale), sMax = Math.max(d.pa.scale, d.pb.scale);
+      const effScale = isFpv ? (sMin * 0.65 + Math.min(sMax, sMin * 1.75) * 0.35) : ((d.pa.scale + d.pb.scale) * 0.5);
+      const segCap = isFpv ? (d.r < 0.06 ? 46 : 160) : 160;
+      const lw = clamp(d.r * 2 * effScale, 2, segCap);
       ctx.strokeStyle = d.col; ctx.lineWidth = lw; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(d.pa.x, d.pa.y); ctx.lineTo(d.pb.x, d.pb.y); ctx.stroke();
     } else if (d.type === 'sph') {
-      const rr = Math.max(2.5, d.r * d.pp.scale);
-      ctx.fillStyle = d.col; ctx.beginPath(); ctx.arc(d.pp.x, d.pp.y, rr, 0, Math.PI * 2); ctx.fill();
+      const cap = isFpv ? (d.r < 0.08 ? 36 : 280) : 280;
+      const ell = (isFpv && d.r >= 0.08) ? projectSphere3D(d.p, d.r, w, h) : null;
+      ctx.fillStyle = d.col;
+      if (ell) {
+        const rx = clamp(ell.rx, 2.5, cap), ry = clamp(ell.ry, 2.5, cap);
+        ctx.beginPath(); ctx.ellipse(ell.x, ell.y, rx, ry, ell.rot, 0, Math.PI * 2); ctx.fill();
+      } else {
+        const rr = clamp(d.r * d.pp.scale, 2.5, cap);
+        ctx.beginPath(); ctx.arc(d.pp.x, d.pp.y, rr, 0, Math.PI * 2); ctx.fill();
+      }
     } else if (d.type === 'face') {
-      const er = Math.max(1.6, 0.015 * d.pp.scale);
+      const eyeScale = (d.pEyeL.scale + d.pEyeR.scale) * 0.5;
+      const er = clamp(0.014 * eyeScale, 1.6, 18);
       ctx.fillStyle = d.col;
       ctx.beginPath(); ctx.arc(d.pEyeL.x, d.pEyeL.y, er, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(d.pEyeR.x, d.pEyeR.y, er, 0, Math.PI * 2); ctx.fill();
       if (d.pMouth.every(Boolean)) {
-        ctx.strokeStyle = d.col; ctx.lineWidth = Math.max(1.5, 0.012 * d.pp.scale); ctx.lineCap = 'round';
+        ctx.strokeStyle = d.col; ctx.lineWidth = clamp(0.011 * eyeScale, 1.5, 11); ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(d.pMouth[0].x, d.pMouth[0].y);
         for (let i = 1; i < d.pMouth.length; i++) ctx.lineTo(d.pMouth[i].x, d.pMouth[i].y);
         ctx.stroke();
@@ -1745,12 +2070,13 @@ function render3D() {
       ctx.textAlign = 'center'; ctx.fillStyle = d.col;
       ctx.fillText(d.label, d.pp.x, d.pp.y); ctx.textAlign = 'left';
     } else if (d.type === 'hold' || d.type === 'contact') {
-      const rr = Math.max(4, d.r * d.pp.scale);
+      const rr = clamp(d.r * d.pp.scale, 4, isFpv ? 30 : 48);
       ctx.save(); ctx.fillStyle = d.col; ctx.globalAlpha = 0.26;
       ctx.beginPath(); ctx.arc(d.pp.x, d.pp.y, rr * 1.45, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = 0.95; ctx.beginPath(); ctx.arc(d.pp.x, d.pp.y, rr * 0.72, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
+    if (needAlpha) ctx.restore();
   }
 
   // Update Beat Pills & Caption
@@ -2591,18 +2917,38 @@ function refreshAll() {
   render3D();
 }
 
-// Orbit & Zoom on 3D Canvas
+// Orbit / 1st-Person Look & Zoom on 3D Canvas
 let dragging3d = false, lastX = 0, lastY = 0;
 stageCanvas.addEventListener('pointerdown', (e) => { dragging3d = true; lastX = e.clientX; lastY = e.clientY; stageCanvas.setPointerCapture(e.pointerId); });
 stageCanvas.addEventListener('pointermove', (e) => {
   if (!dragging3d) return;
-  cam.yaw -= (e.clientX - lastX) * 0.009;
-  cam.pitch = clamp(cam.pitch + (e.clientY - lastY) * 0.008, 0.05, 1.48);
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  if (cam.mode === 'leader_fpv') {
+    cam.fpvYawOff = clamp(cam.fpvYawOff - dx * 0.006, -1.65, 1.65);
+    cam.fpvPitchOff = clamp(cam.fpvPitchOff + dy * 0.005, -1.18, 0.72);
+  } else {
+    cam.yaw -= dx * 0.009;
+    cam.pitch = clamp(cam.pitch + dy * 0.008, 0.05, 1.48);
+  }
   lastX = e.clientX; lastY = e.clientY;
   render3D();
 });
 stageCanvas.addEventListener('pointerup', () => { dragging3d = false; });
-stageCanvas.addEventListener('wheel', (e) => { e.preventDefault(); cam.dist = clamp(cam.dist + e.deltaY * 0.003, 2.0, 6.8); render3D(); }, { passive: false });
+stageCanvas.addEventListener('dblclick', () => {
+  if (cam.mode === 'leader_fpv') {
+    cam.fpvYawOff = 0; cam.fpvPitchOff = -0.55; cam.fpvFovScale = 0.45;
+    render3D();
+  }
+});
+stageCanvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (cam.mode === 'leader_fpv') {
+    cam.fpvFovScale = clamp(cam.fpvFovScale - e.deltaY * 0.0005, 0.26, 1.05);
+  } else {
+    cam.dist = clamp(cam.dist + e.deltaY * 0.003, 2.0, 6.8);
+  }
+  render3D();
+}, { passive: false });
 
 // Animation Loop (1.0x = 2.50s per half-bar)
 let lastTs = performance.now();
@@ -2675,6 +3021,7 @@ function initUI() {
 
   // Camera buttons
   document.querySelectorAll('.cam-btn').forEach(btn => btn.addEventListener('click', () => setCamPreset(btn.dataset.cam)));
+  syncCamUI();
 
   // Playback controls
   document.getElementById('btn-3d-play').addEventListener('click', () => {
