@@ -37,6 +37,7 @@ jobs:
           python3 scripts/build_web.py --public
           mkdir -p _site
           cp web/index.html _site/index.html
+          cp -r web/audio _site/audio
           touch _site/.nojekyll
 
       - name: Setup Pages
