@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import sys
 from pathlib import Path
@@ -13,12 +14,23 @@ from validate import load_dataset, validate_dataset
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT_DIR / "web"
+AUDIO_DIR = WEB_DIR / "audio"
 TEMPLATE_PATH = WEB_DIR / "template.html"
 OUT_HTML = WEB_DIR / "index.html"
 OUT_JSON = WEB_DIR / "graph-data.json"
 MARKER = "/*__GRAPH_DATA__*/null/*__END_GRAPH_DATA__*/"
+AUDIO_MARKER = "/*__AUDIO_INLINE__*/null/*__END_AUDIO_INLINE__*/"
 ARTIFACT_TW_SRC = "https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"
 PUBLIC_TW_SRC = "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"
+
+
+def build_inline_audio_json() -> str:
+    """Encode web/audio/*.mp3 as a compact JSON map {stem: base64} for self-contained HTML."""
+    audio_map: dict[str, str] = {}
+    if AUDIO_DIR.exists():
+        for mp3_path in sorted(AUDIO_DIR.glob("*.mp3")):
+            audio_map[mp3_path.stem] = base64.b64encode(mp3_path.read_bytes()).decode("ascii")
+    return json.dumps(audio_map, separators=(",", ":")) if audio_map else "null"
 
 
 def main() -> int:
@@ -26,13 +38,18 @@ def main() -> int:
     parser.add_argument(
         "--public",
         action="store_true",
-        help="Strip private metadata (e.g. Google Drive file IDs) for public GitHub Pages publishing.",
+        help="Strip private metadata (e.g. Google Drive file IDs) and load external ./audio/*.mp3 for GitHub Pages.",
+    )
+    parser.add_argument(
+        "--inline-audio",
+        action="store_true",
+        help="Force Base64-inlining web/audio/*.mp3 into web/index.html even with --public.",
     )
     parser.add_argument(
         "--artifact-out",
         type=Path,
         default=None,
-        help="Optional path to also write an Antigravity artifact HTML (keeps gstatic Tailwind, no :root fallback).",
+        help="Optional path to also write an Antigravity artifact HTML (keeps gstatic Tailwind, inlines audio).",
     )
     args = parser.parse_args()
 
@@ -82,12 +99,18 @@ def main() -> int:
         return 1
 
     safe_json = json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/")
-    artifact_html = template.replace(MARKER, safe_json, 1)
+    base_html = template.replace(MARKER, safe_json, 1)
+
+    inline_audio_json = build_inline_audio_json()
     if args.artifact_out:
+        artifact_html = base_html.replace(AUDIO_MARKER, inline_audio_json, 1) if AUDIO_MARKER in base_html else base_html
         args.artifact_out.write_text(artifact_html, encoding="utf-8")
         print(f"Built artifact {args.artifact_out} ({len(artifact_html):,} bytes)")
 
-    html = artifact_html.replace(ARTIFACT_TW_SRC, PUBLIC_TW_SRC, 1)
+    use_inline_audio = (not args.public) or args.inline_audio
+    audio_payload = inline_audio_json if use_inline_audio else "null"
+    html = base_html.replace(AUDIO_MARKER, audio_payload, 1) if AUDIO_MARKER in base_html else base_html
+    html = html.replace(ARTIFACT_TW_SRC, PUBLIC_TW_SRC, 1)
 
     standalone_theme = """  <style>
     :root {
@@ -111,7 +134,7 @@ def main() -> int:
     standalone_html = html.replace("</head>", standalone_theme, 1)
     OUT_HTML.write_text(standalone_html, encoding="utf-8")
 
-    mode_tag = " [PUBLIC: drive_file_id stripped]" if args.public else ""
+    mode_tag = " [PUBLIC: drive_file_id stripped, external audio]" if (args.public and not args.inline_audio) else " [STANDALONE: inline audio]"
     print(
         f"VALIDATION PASSED ✓ ({len(nodes_doc['positions'])} positions, {len(nodes_doc['hands'])} hands, "
         f"{len(nodes_doc['stance_preps'])} stances, {len(edges_doc['families'])} families / {len(edges_doc['moves'])} moves, "
