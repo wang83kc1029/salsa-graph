@@ -40,7 +40,8 @@ SALSA_SAMPLES: list[tuple[str, int, int, int, int, float, float, str]] = [
     ("guiro_long",  9, 0, 74, 115, 0.55, 0.95, "96k"),  # Long Güiro
     ("maracas",     9, 0, 70, 112, 0.25, 0.55, "96k"),  # Maracas
 
-    # --- Acoustic Upright / Baby Bass (GM #32) for Am -> G -> F -> E7 Tumbao ---
+    # --- Acoustic Upright / Baby Bass (GM #32) for Tumbao I-IV-V-IV (C-F-G-F) ---
+    ("bass_c2",     0, 32, 36, 118, 0.65, 0.88, "80k"),  # C2
     ("bass_e2",     0, 32, 40, 116, 0.62, 0.85, "80k"),  # E2
     ("bass_f2",     0, 32, 41, 116, 0.62, 0.85, "80k"),  # F2
     ("bass_g2",     0, 32, 43, 116, 0.62, 0.85, "80k"),  # G2
@@ -62,7 +63,8 @@ SALSA_SAMPLES: list[tuple[str, int, int, int, int, float, float, str]] = [
     ("piano_d5",    0, 1, 74, 114, 0.36, 0.55, "80k"),  # D5
     ("piano_e5",    0, 1, 76, 114, 0.36, 0.55, "80k"),  # E5
 
-    # --- Tenor Saxophone (GM #66) for Salsa Moña / Horn Riff (G#4..E5) ---
+    # --- Tenor Saxophone (GM #66) for Salsa Moña / Horn Riff (G4..E5) ---
+    ("sax_g4",      0, 66, 67, 114, 0.45, 0.62, "80k"),  # G4
     ("sax_gs4",     0, 66, 68, 114, 0.45, 0.62, "80k"),  # G#4
     ("sax_a4",      0, 66, 69, 114, 0.45, 0.62, "80k"),  # A4
     ("sax_b4",      0, 66, 71, 114, 0.45, 0.62, "80k"),  # B4

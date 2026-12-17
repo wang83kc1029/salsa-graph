@@ -165,16 +165,16 @@
         <div class="flex flex-wrap items-center justify-between gap-1.5">
           <div id="rhythm-inst-row" class="flex flex-wrap items-center gap-1">
             <button data-inst="claves" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Claves — Son Clave backbone (follows 2-3 / 3-2 switch)"><span class="inst-led"></span><span>Claves</span></button>
-            <button data-inst="congas" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Congas (Tumbao) — Slap on beats 2 &amp; 6, Open/Low tones on 4, 4&amp;, 8, 8&amp;"><span class="inst-led"></span><span>Congas</span></button>
+            <button data-inst="congas" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Congas (Tumbao) — Slap on beats 2 &amp; 6, uniform open tones on 4, 4&amp;, 8, 8&amp;"><span class="inst-led"></span><span>Congas</span></button>
             <button data-inst="campana" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Campana (Cowbell) — Classic Salsa bongo bell pattern"><span class="inst-led"></span><span>Campana</span></button>
             <button data-inst="bongos" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Bongos (Martillo) — Steady 8th-note martillo with low hembra on 4 &amp; 8"><span class="inst-led"></span><span>Bongos</span></button>
             <button data-inst="timbales" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Timbales (Cáscara) — Clave-aligned shell rhythm + timbale accents"><span class="inst-led"></span><span>Timbales</span></button>
             <button data-inst="guiro" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Güiro — Long-short-short Salsa scraper groove"><span class="inst-led"></span><span>Güiro</span></button>
             <button data-inst="maracas" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Maracas — Crisp 8th-note pulse"><span class="inst-led"></span><span>Maracas</span></button>
             <span class="w-px h-4 bg-[var(--border)] mx-0.5 hidden sm:inline-block"></span>
-            <button data-inst="bass" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Bass (Tumbao) — Acoustic Upright / Baby Bass (Am→G→F→E7, anticipated on 2&amp; &amp; 4)"><span class="inst-led"></span><span>Bass</span></button>
-            <button data-inst="piano" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Piano (Montuno) — Bright Latin Piano syncopated montuno (follows 2-3 / 3-2 Clave)"><span class="inst-led"></span><span>Piano</span></button>
-            <button data-inst="sax" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Saxophone (Moña) — Tenor Sax Salsa horn riff (Am→G→F→E7)"><span class="inst-led"></span><span>Sax</span></button>
+            <button data-inst="bass" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Bass (Tumbao I-IV-V-IV) — C→F→G→F anticipated on 2&amp;, 4, 6&amp;, 8"><span class="inst-led"></span><span>Bass</span></button>
+            <button data-inst="piano" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Piano (Montuno I-IV-V-IV) — Bright Latin Piano C→F→G→F (follows 2-3 / 3-2 Clave)"><span class="inst-led"></span><span>Piano</span></button>
+            <button data-inst="sax" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Saxophone (Moña I-IV-V-IV) — Tenor Sax Salsa horn riff in C Major"><span class="inst-led"></span><span>Sax</span></button>
           </div>
           <div class="inline-flex items-center gap-1.5">
             <div class="inline-flex rounded border border-[var(--border)] overflow-hidden text-[10.5px] font-mono" title="Switch Son Clave direction (updates Claves, Campana, Timbales &amp; Piano Montuno)">
@@ -2645,14 +2645,14 @@ function stepCombo(delta, preserveClock = false) {
 // ============================================================
 const RHYTHM_SAMPLES = [
   'clave', 'cowbell',
-  'conga_slap', 'conga_open', 'conga_low',
+  'conga_slap', 'conga_open',
   'bongo_hi', 'bongo_lo',
   'timbale_hi', 'timbale_lo', 'cascara',
   'guiro_short', 'guiro_long',
   'maracas',
-  'bass_e2', 'bass_f2', 'bass_g2', 'bass_a2', 'bass_b2', 'bass_c3', 'bass_d3', 'bass_e3',
-  'piano_d4', 'piano_e4', 'piano_f4', 'piano_g4', 'piano_gs4', 'piano_a4', 'piano_b4', 'piano_c5', 'piano_d5', 'piano_e5',
-  'sax_gs4', 'sax_a4', 'sax_b4', 'sax_c5', 'sax_d5', 'sax_e5',
+  'bass_c2', 'bass_f2', 'bass_g2',
+  'piano_e4', 'piano_f4', 'piano_g4', 'piano_a4', 'piano_b4', 'piano_c5', 'piano_d5', 'piano_e5',
+  'sax_g4', 'sax_a4', 'sax_b4', 'sax_c5', 'sax_d5', 'sax_e5',
 ];
 
 const RHYTHM_PRESETS = {
@@ -2678,28 +2678,16 @@ const INST_MIX = {
 
 const INST_PREVIEW_HIT = {
   claves:   { sample: 'clave',       gain: 0.95, rate: 1.00 },
-  congas:   { sample: 'conga_slap',  gain: 0.95, rate: 1.00 },
+  congas:   { sample: 'conga_open',  gain: 0.95, rate: 1.00 },
   campana:  { sample: 'cowbell',     gain: 0.85, rate: 0.94 },
   bongos:   { sample: 'bongo_lo',    gain: 0.90, rate: 1.00 },
   timbales: { sample: 'timbale_hi',  gain: 0.85, rate: 1.00 },
   guiro:    { sample: 'guiro_long',  gain: 0.85, rate: 1.00 },
   maracas:  { sample: 'maracas',     gain: 0.85, rate: 1.00 },
-  bass:     { sample: 'bass_a2',     gain: 0.95, rate: 1.00, dur: 0.50 },
-  piano:    { sample: 'piano_a4',    gain: 0.90, rate: 1.00, dur: 0.32 },
+  bass:     { sample: 'bass_c2',     gain: 0.95, rate: 1.00, dur: 0.55 },
+  piano:    { sample: 'piano_c5',    gain: 0.90, rate: 1.00, dur: 0.32 },
   sax:      { sample: 'sax_e5',      gain: 0.90, rate: 1.00, dur: 0.36 },
 };
-
-// Classic 16-beat (4 half-bars) NY Salsa A-Minor progression: Am -> G -> F -> E7
-const SALSA_CHORDS = [
-  // Half-bar 0 (Bar 1, 1-4): Am (anticipates G on beat 4 / 4&)
-  { bass5: 'bass_e3', nextRoot: 'bass_g2', pLow: 'piano_e4', pDyad: ['piano_a4', 'piano_c5'], pTop: 'piano_e5', nextDyad: ['piano_g4', 'piano_b4'] },
-  // Half-bar 1 (Bar 1, 5-8): G (anticipates F on beat 8 / 8&)
-  { bass5: 'bass_d3', nextRoot: 'bass_f2', pLow: 'piano_d4', pDyad: ['piano_g4', 'piano_b4'], pTop: 'piano_d5', nextDyad: ['piano_f4', 'piano_a4'] },
-  // Half-bar 2 (Bar 2, 1-4): F (anticipates E7 on beat 4 / 4&)
-  { bass5: 'bass_c3', nextRoot: 'bass_e2', pLow: 'piano_f4', pDyad: ['piano_a4', 'piano_c5'], pTop: 'piano_c5', nextDyad: ['piano_gs4', 'piano_b4'] },
-  // Half-bar 3 (Bar 2, 5-8): E7 (anticipates Am on beat 8 / 8&)
-  { bass5: 'bass_b2', nextRoot: 'bass_a2', pLow: 'piano_e4', pDyad: ['piano_gs4', 'piano_d5'], pTop: 'piano_e5', nextDyad: ['piano_a4', 'piano_c5'] },
-];
 
 // 32-slot (16-beat, 2-bar) Salsa grid: slot16 = slot32 % 16
 // Beat 1=0, 1&=1, 2=2, 2&=3, 3=4, 3&=5, 4=6, 4&=7, 5=8, 5&=9, 6=10, 6&=11, 7=12, 7&=13, 8=14, 8&=15
@@ -2718,7 +2706,7 @@ function getHitsForSlot(inst, slot32, claveDir, eighthDur = 0.25) {
   }
 
   if (inst === 'congas') {
-    // Classic 2-drum Salsa Tumbao (Marcha): Slap on 2 & 6, Open on 4/4&/8, Low Tumba on 8&
+    // Classic Salsa Tumbao (Marcha): Slap on 2 & 6, uniform open-tone pitch ("kun-kun") on 4, 4&, 8, 8&
     switch (slot16) {
       case 0:  return [{ sample: 'conga_slap', gain: 0.24, rate: 0.84 }];
       case 1:  return [{ sample: 'conga_slap', gain: 0.20, rate: 0.95 }];
@@ -2726,16 +2714,16 @@ function getHitsForSlot(inst, slot32, claveDir, eighthDur = 0.25) {
       case 3:  return [{ sample: 'conga_slap', gain: 0.22, rate: 0.92 }];
       case 4:  return [{ sample: 'conga_slap', gain: 0.26, rate: 0.84 }];
       case 5:  return [{ sample: 'conga_slap', gain: 0.20, rate: 0.95 }];
-      case 6:  return [{ sample: 'conga_open', gain: 0.86, rate: 1.00, accent: true }]; // Beat 4 Open
-      case 7:  return [{ sample: 'conga_open', gain: 0.92, rate: 1.00, accent: true }]; // Beat 4& Open
+      case 6:  return [{ sample: 'conga_open', gain: 0.88, rate: 1.00, accent: true }]; // Beat 4 Open
+      case 7:  return [{ sample: 'conga_open', gain: 0.94, rate: 1.00, accent: true }]; // Beat 4& Open
       case 8:  return [{ sample: 'conga_slap', gain: 0.24, rate: 0.84 }];
       case 9:  return [{ sample: 'conga_slap', gain: 0.20, rate: 0.95 }];
       case 10: return [{ sample: 'conga_slap', gain: 0.96, rate: 1.00, accent: true }]; // Beat 6 Slap!
       case 11: return [{ sample: 'conga_slap', gain: 0.22, rate: 0.92 }];
       case 12: return [{ sample: 'conga_slap', gain: 0.26, rate: 0.84 }];
       case 13: return [{ sample: 'conga_slap', gain: 0.20, rate: 0.95 }];
-      case 14: return [{ sample: 'conga_open', gain: 0.84, rate: 1.00, accent: true }]; // Beat 8 Open
-      case 15: return [{ sample: 'conga_low',  gain: 0.96, rate: 1.00, accent: true }]; // Beat 8& Low Tumba
+      case 14: return [{ sample: 'conga_open', gain: 0.88, rate: 1.00, accent: true }]; // Beat 8 Open (same pitch!)
+      case 15: return [{ sample: 'conga_open', gain: 0.94, rate: 1.00, accent: true }]; // Beat 8& Open (same pitch!)
       default: return null;
     }
   }
@@ -2801,66 +2789,66 @@ function getHitsForSlot(inst, slot32, claveDir, eighthDur = 0.25) {
     return [{ sample: 'maracas', gain: down ? 0.62 : 0.28, rate: down ? 1.00 : 1.08, accent: down && (slot16 % 4 === 0) }];
   }
 
-  // --- Melodic Section (16-beat Am -> G -> F -> E7) ---
-  const hb = Math.floor((((slot32 % 32) + 32) % 32) / 8); // 0..3
-  const ch = SALSA_CHORDS[hb];
-  const m = slot16 % 8; // 0..7 within each 4-beat half-bar
-
+  // --- Melodic Section: Classic Salsa Beat Machine Tumbao I-IV-V-IV (C -> F -> G -> F) ---
+  // 8-beat harmonic cycle: Beat 1-2 = I (C), Beat 3-4 = IV (F), Beat 5-6 = V (G), Beat 7-8 = IV (F)
   if (inst === 'bass') {
-    // Authentic Salsa Baby Bass Tumbao: 5th on 2&/6&, anticipated next chord root on 4/8 (rings across 5/1!)
-    if (m === 3) return [{ sample: ch.bass5,    gain: 0.86, rate: 1.0, dur: Math.min(0.68, 1.55 * eighthDur) }];
-    if (m === 6) return [{ sample: ch.nextRoot, gain: 1.00, rate: 1.0, dur: Math.min(0.82, 2.35 * eighthDur), accent: true }];
-    return null;
+    // Classic Salsa Beat Machine Bass Tumbao (I-IV-V-IV):
+    // 8 (slot 14) = C2 (I), 2& (slot 3) = F2 (IV), 4 (slot 6) = G2 (V), 6& (slot 11) = F2 (IV)
+    switch (slot16) {
+      case 3:  return [{ sample: 'bass_f2', gain: 0.92, rate: 1.0, dur: Math.min(0.68, 1.55 * eighthDur) }]; // Beat 2& -> IV (F)
+      case 6:  return [{ sample: 'bass_g2', gain: 1.00, rate: 1.0, dur: Math.min(0.84, 2.35 * eighthDur), accent: true }]; // Beat 4 -> V (G)
+      case 11: return [{ sample: 'bass_f2', gain: 0.92, rate: 1.0, dur: Math.min(0.68, 1.55 * eighthDur) }]; // Beat 6& -> IV (F)
+      case 14: return [{ sample: 'bass_c2', gain: 1.00, rate: 1.0, dur: Math.min(0.84, 2.35 * eighthDur), accent: true }]; // Beat 8 -> I (C)
+      default: return null;
+    }
   }
 
   if (inst === 'piano') {
-    // Classic Salsa Piano Montuno synced to 2-3 / 3-2 Clave with 4& / 8& chord anticipation
-    const isTwoSide = is23 ? (hb % 2 === 0) : (hb % 2 === 1);
+    // Classic Bright Latin Piano Montuno over I-IV-V-IV (C -> F -> G -> F), synced to 2-3 / 3-2 Clave
     const dyad = (notes, gain, durMult, accent = false) =>
       notes.map((n, idx) => ({ sample: n, gain: gain * (idx === 0 ? 0.82 : 0.78), rate: 1.0, dur: Math.min(0.50, durMult * eighthDur), accent: accent && idx === 0 }));
-    if (isTwoSide) {
-      switch (m) {
-        case 0: return [{ sample: ch.pLow, gain: 0.78, rate: 1.0, dur: Math.min(0.42, 0.95 * eighthDur) }];
-        case 1: return dyad(ch.pDyad, 0.72, 0.85);
-        case 2: return [{ sample: ch.pTop, gain: 0.86, rate: 1.0, dur: Math.min(0.42, 0.95 * eighthDur), accent: true }];
-        case 3: return dyad(ch.pDyad, 0.76, 1.35);
-        case 5: return dyad(ch.pDyad, 0.84, 0.90);
-        case 6: return [{ sample: ch.pLow, gain: 0.74, rate: 1.0, dur: Math.min(0.40, 0.85 * eighthDur) }];
-        case 7: return dyad(ch.nextDyad, 0.90, 1.70, true); // 4& / 8& anticipation!
-        default: return null;
-      }
-    } else {
-      switch (m) {
-        case 1: return [{ sample: ch.pTop, gain: 0.86, rate: 1.0, dur: Math.min(0.42, 0.90 * eighthDur) }];
-        case 2: return dyad(ch.pDyad, 0.76, 0.85);
-        case 3: return [{ sample: ch.pTop, gain: 0.92, rate: 1.0, dur: Math.min(0.46, 1.40 * eighthDur), accent: true }]; // locks with Clave &!
-        case 5: return dyad(ch.pDyad, 0.84, 0.90);
-        case 6: return [{ sample: ch.pLow, gain: 0.74, rate: 1.0, dur: Math.min(0.40, 0.85 * eighthDur) }];
-        case 7: return dyad(ch.nextDyad, 0.90, 1.70, true); // 4& / 8& anticipation!
-        default: return null;
-      }
+    const C_DYAD = ['piano_g4', 'piano_c5'];
+    const F_DYAD = ['piano_a4', 'piano_c5'];
+    const G_DYAD = ['piano_b4', 'piano_d5'];
+    switch (slot16) {
+      case 0:  return is23 ? [{ sample: 'piano_e4', gain: 0.78, rate: 1.0, dur: Math.min(0.42, 0.95 * eighthDur) }] : null;
+      case 1:  return dyad(C_DYAD, 0.74, 0.85);
+      case 2:  return [{ sample: 'piano_e5', gain: 0.86, rate: 1.0, dur: Math.min(0.42, 0.95 * eighthDur), accent: is23 }];
+      case 3:  return dyad(F_DYAD, is23 ? 0.80 : 0.90, 1.35, !is23); // Beat 2& -> IV (F) with Bass!
+      case 5:  return dyad(F_DYAD, 0.84, 0.90);
+      case 6:  return [{ sample: 'piano_g4', gain: 0.74, rate: 1.0, dur: Math.min(0.40, 0.85 * eighthDur) }]; // Beat 4 -> V (G)
+      case 7:  return dyad(G_DYAD, 0.90, 1.65, true); // Beat 4& -> V (G) anticipation
+      case 8:  return !is23 ? [{ sample: 'piano_g4', gain: 0.78, rate: 1.0, dur: Math.min(0.42, 0.95 * eighthDur) }] : null;
+      case 9:  return [{ sample: 'piano_d5', gain: 0.84, rate: 1.0, dur: Math.min(0.42, 0.90 * eighthDur) }];
+      case 10: return dyad(['piano_g4', 'piano_b4'], 0.76, 0.85);
+      case 11: return dyad(F_DYAD, is23 ? 0.90 : 0.80, 1.35, is23); // Beat 6& -> IV (F) with Bass & 2-3 Clave!
+      case 13: return dyad(F_DYAD, 0.84, 0.90);
+      case 14: return [{ sample: 'piano_e4', gain: 0.74, rate: 1.0, dur: Math.min(0.40, 0.85 * eighthDur) }]; // Beat 8 -> I (C)
+      case 15: return dyad(C_DYAD, 0.90, 1.65, true); // Beat 8& -> I (C) anticipation
+      default: return null;
     }
   }
 
   if (inst === 'sax') {
-    // Classic 16-beat Tenor Sax Salsa Moña / Horn Riff (Am -> G -> F -> E7)
+    // Bright 16-beat Tenor Sax Salsa Moña over I-IV-V-IV (C -> F -> G -> F, call & response)
     const s32 = ((slot32 % 32) + 32) % 32;
     switch (s32) {
-      case 0:  return [{ sample: 'sax_a4',  gain: 0.86, rate: 1.0, dur: Math.min(0.55, 1.35 * eighthDur), accent: true }];
-      case 3:  return [{ sample: 'sax_c5',  gain: 0.86, rate: 1.0, dur: Math.min(0.55, 1.35 * eighthDur) }];
-      case 5:  return [{ sample: 'sax_e5',  gain: 0.94, rate: 1.0, dur: Math.min(0.58, 1.65 * eighthDur), accent: true }];
-      case 7:  return [{ sample: 'sax_d5',  gain: 0.84, rate: 1.0, dur: Math.min(0.55, 1.40 * eighthDur) }];
-      case 9:  return [{ sample: 'sax_b4',  gain: 0.82, rate: 1.0, dur: Math.min(0.50, 1.25 * eighthDur) }];
-      case 11: return [{ sample: 'sax_d5',  gain: 0.92, rate: 1.0, dur: Math.min(0.58, 1.70 * eighthDur), accent: true }];
-      case 14: return [{ sample: 'sax_c5',  gain: 0.78, rate: 1.0, dur: Math.min(0.46, 1.10 * eighthDur) }];
-      case 16: return [{ sample: 'sax_c5',  gain: 0.86, rate: 1.0, dur: Math.min(0.55, 1.35 * eighthDur), accent: true }];
-      case 19: return [{ sample: 'sax_a4',  gain: 0.82, rate: 1.0, dur: Math.min(0.55, 1.35 * eighthDur) }];
-      case 21: return [{ sample: 'sax_c5',  gain: 0.90, rate: 1.0, dur: Math.min(0.58, 1.60 * eighthDur), accent: true }];
-      case 23: return [{ sample: 'sax_b4',  gain: 0.86, rate: 1.0, dur: Math.min(0.55, 1.40 * eighthDur) }];
-      case 25: return [{ sample: 'sax_gs4', gain: 0.88, rate: 1.0, dur: Math.min(0.52, 1.30 * eighthDur) }];
-      case 27: return [{ sample: 'sax_b4',  gain: 0.92, rate: 1.0, dur: Math.min(0.55, 1.40 * eighthDur), accent: true }];
-      case 29: return [{ sample: 'sax_d5',  gain: 0.94, rate: 1.0, dur: Math.min(0.52, 1.30 * eighthDur), accent: true }];
-      case 31: return [{ sample: 'sax_e5',  gain: 0.92, rate: 1.0, dur: Math.min(0.44, 1.05 * eighthDur), accent: true }];
+      case 0:  return [{ sample: 'sax_e5', gain: 0.88, rate: 1.0, dur: Math.min(0.55, 1.35 * eighthDur), accent: true }];
+      case 2:  return [{ sample: 'sax_c5', gain: 0.82, rate: 1.0, dur: Math.min(0.45, 0.95 * eighthDur) }];
+      case 3:  return [{ sample: 'sax_a4', gain: 0.86, rate: 1.0, dur: Math.min(0.55, 1.35 * eighthDur) }];
+      case 5:  return [{ sample: 'sax_c5', gain: 0.92, rate: 1.0, dur: Math.min(0.58, 1.60 * eighthDur), accent: true }];
+      case 7:  return [{ sample: 'sax_d5', gain: 0.88, rate: 1.0, dur: Math.min(0.55, 1.45 * eighthDur) }];
+      case 9:  return [{ sample: 'sax_b4', gain: 0.82, rate: 1.0, dur: Math.min(0.50, 1.25 * eighthDur) }];
+      case 11: return [{ sample: 'sax_c5', gain: 0.92, rate: 1.0, dur: Math.min(0.58, 1.65 * eighthDur), accent: true }];
+      case 14: return [{ sample: 'sax_g4', gain: 0.80, rate: 1.0, dur: Math.min(0.48, 1.15 * eighthDur) }];
+      case 16: return [{ sample: 'sax_c5', gain: 0.86, rate: 1.0, dur: Math.min(0.55, 1.35 * eighthDur), accent: true }];
+      case 19: return [{ sample: 'sax_c5', gain: 0.84, rate: 1.0, dur: Math.min(0.52, 1.30 * eighthDur) }];
+      case 21: return [{ sample: 'sax_a4', gain: 0.90, rate: 1.0, dur: Math.min(0.58, 1.55 * eighthDur), accent: true }];
+      case 23: return [{ sample: 'sax_b4', gain: 0.86, rate: 1.0, dur: Math.min(0.55, 1.40 * eighthDur) }];
+      case 25: return [{ sample: 'sax_d5', gain: 0.92, rate: 1.0, dur: Math.min(0.55, 1.40 * eighthDur), accent: true }];
+      case 27: return [{ sample: 'sax_c5', gain: 0.92, rate: 1.0, dur: Math.min(0.55, 1.40 * eighthDur), accent: true }];
+      case 29: return [{ sample: 'sax_d5', gain: 0.92, rate: 1.0, dur: Math.min(0.52, 1.30 * eighthDur) }];
+      case 31: return [{ sample: 'sax_e5', gain: 0.92, rate: 1.0, dur: Math.min(0.46, 1.10 * eighthDur), accent: true }];
       default: return null;
     }
   }
