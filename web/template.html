@@ -173,7 +173,7 @@
             <button data-inst="maracas" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Maracas — Crisp 8th-note pulse"><span class="inst-led"></span><span>Maracas</span></button>
             <span class="w-px h-4 bg-[var(--border)] mx-0.5 hidden sm:inline-block"></span>
             <button data-inst="bass" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Bass (Tumbao I-IV-V-IV) — C→F→G→F anticipated on 2&amp;, 4, 6&amp;, 8"><span class="inst-led"></span><span>Bass</span></button>
-            <button data-inst="piano" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Piano (Montuno I-IV-V-IV) — Bright Latin Piano C→F→G→F (follows 2-3 / 3-2 Clave)"><span class="inst-led"></span><span>Piano</span></button>
+            <button data-inst="piano" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Piano (Montuno 3) — Warm mid-register Acoustic Grand Piano C→F→G→F (follows 2-3 / 3-2 Clave)"><span class="inst-led"></span><span>Piano</span></button>
             <button data-inst="sax" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Saxophone (Moña I-IV-V-IV) — Tenor Sax Salsa horn riff in C Major"><span class="inst-led"></span><span>Sax</span></button>
           </div>
           <div class="inline-flex items-center gap-1.5">
@@ -2651,7 +2651,7 @@ const RHYTHM_SAMPLES = [
   'guiro_short', 'guiro_long',
   'maracas',
   'bass_c2', 'bass_f2', 'bass_g2',
-  'piano_e4', 'piano_f4', 'piano_g4', 'piano_a4', 'piano_b4', 'piano_c5', 'piano_d5', 'piano_e5',
+  'piano_c3', 'piano_e3', 'piano_f3', 'piano_g3', 'piano_a3', 'piano_b3', 'piano_c4', 'piano_d4', 'piano_e4', 'piano_f4', 'piano_g4',
   'sax_g4', 'sax_a4', 'sax_b4', 'sax_c5', 'sax_d5', 'sax_e5',
 ];
 
@@ -2672,7 +2672,7 @@ const INST_MIX = {
   guiro: 0.48,
   maracas: 0.44,
   bass: 0.96,
-  piano: 0.58,
+  piano: 0.64,
   sax: 0.52,
 };
 
@@ -2685,7 +2685,7 @@ const INST_PREVIEW_HIT = {
   guiro:    { sample: 'guiro_long',  gain: 0.85, rate: 1.00 },
   maracas:  { sample: 'maracas',     gain: 0.85, rate: 1.00 },
   bass:     { sample: 'bass_c2',     gain: 0.95, rate: 1.00, dur: 0.55 },
-  piano:    { sample: 'piano_c5',    gain: 0.90, rate: 1.00, dur: 0.32 },
+  piano:    { sample: 'piano_c4',    gain: 0.90, rate: 1.00, dur: 0.36 },
   sax:      { sample: 'sax_e5',      gain: 0.90, rate: 1.00, dur: 0.36 },
 };
 
@@ -2804,27 +2804,34 @@ function getHitsForSlot(inst, slot32, claveDir, eighthDur = 0.25) {
   }
 
   if (inst === 'piano') {
-    // Classic Bright Latin Piano Montuno over I-IV-V-IV (C -> F -> G -> F), synced to 2-3 / 3-2 Clave
-    const dyad = (notes, gain, durMult, accent = false) =>
-      notes.map((n, idx) => ({ sample: n, gain: gain * (idx === 0 ? 0.82 : 0.78), rate: 1.0, dur: Math.min(0.50, durMult * eighthDur), accent: accent && idx === 0 }));
-    const C_DYAD = ['piano_g4', 'piano_c5'];
-    const F_DYAD = ['piano_a4', 'piano_c5'];
-    const G_DYAD = ['piano_b4', 'piano_d5'];
+    // Warm mid-register Cuban Montuno 3 (C3..G4, Acoustic Grand Piano) over I-IV-V-IV (C -> F -> G -> F)
+    const chord = (notes, gain, durMult, accent = false) => {
+      const perNote = gain / Math.sqrt(notes.length);
+      return notes.map((n, idx) => ({
+        sample: n,
+        gain: perNote * (idx === 0 ? 1.0 : 0.92),
+        rate: 1.0,
+        dur: Math.min(0.56, durMult * eighthDur),
+        accent: accent && idx === 0,
+      }));
+    };
     switch (slot16) {
-      case 0:  return is23 ? [{ sample: 'piano_e4', gain: 0.78, rate: 1.0, dur: Math.min(0.42, 0.95 * eighthDur) }] : null;
-      case 1:  return dyad(C_DYAD, 0.74, 0.85);
-      case 2:  return [{ sample: 'piano_e5', gain: 0.86, rate: 1.0, dur: Math.min(0.42, 0.95 * eighthDur), accent: is23 }];
-      case 3:  return dyad(F_DYAD, is23 ? 0.80 : 0.90, 1.35, !is23); // Beat 2& -> IV (F) with Bass!
-      case 5:  return dyad(F_DYAD, 0.84, 0.90);
-      case 6:  return [{ sample: 'piano_g4', gain: 0.74, rate: 1.0, dur: Math.min(0.40, 0.85 * eighthDur) }]; // Beat 4 -> V (G)
-      case 7:  return dyad(G_DYAD, 0.90, 1.65, true); // Beat 4& -> V (G) anticipation
-      case 8:  return !is23 ? [{ sample: 'piano_g4', gain: 0.78, rate: 1.0, dur: Math.min(0.42, 0.95 * eighthDur) }] : null;
-      case 9:  return [{ sample: 'piano_d5', gain: 0.84, rate: 1.0, dur: Math.min(0.42, 0.90 * eighthDur) }];
-      case 10: return dyad(['piano_g4', 'piano_b4'], 0.76, 0.85);
-      case 11: return dyad(F_DYAD, is23 ? 0.90 : 0.80, 1.35, is23); // Beat 6& -> IV (F) with Bass & 2-3 Clave!
-      case 13: return dyad(F_DYAD, 0.84, 0.90);
-      case 14: return [{ sample: 'piano_e4', gain: 0.74, rate: 1.0, dur: Math.min(0.40, 0.85 * eighthDur) }]; // Beat 8 -> I (C)
-      case 15: return dyad(C_DYAD, 0.90, 1.65, true); // Beat 8& -> I (C) anticipation
+      // Bar 1A: I (C) -> IV (F) -> anticipating V (G)
+      case 0:  return is23 ? chord(['piano_c3', 'piano_c4'], 0.84, 1.00) : null;
+      case 1:  return chord(['piano_e3', 'piano_g3', 'piano_e4'], 0.80, 0.90);
+      case 2:  return chord(['piano_g3', 'piano_g4'], 0.86, 0.95, is23);
+      case 3:  return chord(['piano_f3', 'piano_a3', 'piano_c4', 'piano_f4'], is23 ? 0.84 : 0.92, 1.45, !is23); // 2& -> IV (F)
+      case 5:  return chord(['piano_a3', 'piano_c4', 'piano_f4'], 0.84, 0.95); // 3& rolling F lift
+      case 6:  return chord(['piano_g3', 'piano_b3'], 0.78, 0.90); // 4 -> V (G)
+      case 7:  return chord(['piano_g3', 'piano_b3', 'piano_d4', 'piano_g4'], 0.92, 1.75, true); // 4& -> V (G) anticipation
+      // Bar 1B: V (G) -> IV (F) -> anticipating I (C)
+      case 8:  return !is23 ? chord(['piano_g3', 'piano_g4'], 0.84, 1.00) : null;
+      case 9:  return chord(['piano_b3', 'piano_d4', 'piano_g4'], 0.82, 0.90);
+      case 10: return chord(['piano_g3', 'piano_d4'], 0.78, 0.90);
+      case 11: return chord(['piano_f3', 'piano_a3', 'piano_c4', 'piano_f4'], is23 ? 0.92 : 0.84, 1.45, is23); // 6& -> IV (F)
+      case 13: return chord(['piano_a3', 'piano_c4', 'piano_f4'], 0.84, 0.95); // 7& rolling F lift
+      case 14: return chord(['piano_e3', 'piano_g3', 'piano_c4'], 0.80, 0.90); // 8 -> I (C)
+      case 15: return chord(['piano_c3', 'piano_e3', 'piano_g3', 'piano_c4'], 0.92, 1.75, true); // 8& -> I (C) anticipation
       default: return null;
     }
   }
