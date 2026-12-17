@@ -138,10 +138,11 @@ footwork_presets:
   et2_f_right_turn_123:
     beats: "123"
     start_beat: 1
-    L: [L_in_place, R_break_back, L_recover_fwd]
-    F: [R_fwd_prep, L_break_fwd_cw180, R_finish_cw180]
-    L_stride: [-0.10, -0.22, 0.05]
-    F_stride: [0.12, 0.16, -0.04]
+    L: [L_compact_back, R_compact_break, L_recover_fwd]
+    F: [R_fwd_basic, L_2oclock_prep, R_pivot_cw360]
+    L_stride: [-0.06, -0.16, -0.08]
+    F_stride: [0.08, 0.27, 0.08]
+    F_side: [0.00, 0.28, 0.00]
 
   et2_f_left_turn_123:
     beats: "123"
@@ -195,10 +196,11 @@ footwork_presets:
     beats: "123"
     start_beat: 1
     L: [L_side_right_prep, R_side_right_step, L_pivot_ccw180_away]
-    F: [R_fwd_prep, L_break_fwd_cw180, R_finish_cw180]
+    F: [R_fwd_basic, L_2oclock_prep, R_pivot_cw360]
     L_stride: [0.00, 0.00, 0.08]
     L_side: [0.00, 0.24, 0.00]
-    F_stride: [0.12, 0.16, -0.04]
+    F_stride: [0.08, 0.19, 0.08]
+    F_side: [0.00, 0.28, 0.00]
 
   et2_l_fwd_56_cw180_7:
     beats: "567"

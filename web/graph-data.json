@@ -217,24 +217,29 @@
         "beats": "123",
         "start_beat": 1,
         "L": [
-          "L_in_place",
-          "R_break_back",
+          "L_compact_back",
+          "R_compact_break",
           "L_recover_fwd"
         ],
         "F": [
-          "R_fwd_prep",
-          "L_break_fwd_cw180",
-          "R_finish_cw180"
+          "R_fwd_basic",
+          "L_2oclock_prep",
+          "R_pivot_cw360"
         ],
         "L_stride": [
-          -0.1,
-          -0.22,
-          0.05
+          -0.06,
+          -0.16,
+          -0.08
         ],
         "F_stride": [
-          0.12,
-          0.16,
-          -0.04
+          0.08,
+          0.27,
+          0.08
+        ],
+        "F_side": [
+          0.0,
+          0.28,
+          0.0
         ]
       },
       "et2_f_left_turn_123": {
@@ -390,9 +395,9 @@
           "L_pivot_ccw180_away"
         ],
         "F": [
-          "R_fwd_prep",
-          "L_break_fwd_cw180",
-          "R_finish_cw180"
+          "R_fwd_basic",
+          "L_2oclock_prep",
+          "R_pivot_cw360"
         ],
         "L_stride": [
           0.0,
@@ -405,9 +410,14 @@
           0.0
         ],
         "F_stride": [
-          0.12,
-          0.16,
-          -0.04
+          0.08,
+          0.19,
+          0.08
+        ],
+        "F_side": [
+          0.0,
+          0.28,
+          0.0
         ]
       },
       "et2_l_fwd_56_cw180_7": {
@@ -1954,10 +1964,58 @@
         "IMG_0403"
       ]
     },
-    "f_rt": {
+    "f_rt_R": {
       "family": "follower_right_turn",
-      "name": "Standard (Overhead)",
-      "full_name": "Follower Right Turn · Standard",
+      "name": "Standard · Right Hand Lead",
+      "full_name": "Follower Right Turn · Right Hand Lead",
+      "precondition": {
+        "positions": [
+          "open"
+        ],
+        "beats": [
+          1
+        ],
+        "hands": [
+          "RL",
+          "RR",
+          "RR_L",
+          "LR+RL",
+          "LR+RL_H",
+          "LR_H+RL_H",
+          "RR/LL"
+        ],
+        "stances": [
+          "neutral"
+        ]
+      },
+      "end_pose": {
+        "beat": 5,
+        "position_rule": "same",
+        "hand_rule": "f_rt_R_standard",
+        "default_prep": "neutral"
+      },
+      "footwork": "et2_f_right_turn_123",
+      "description": "In-place 360° CW Follower Right Turn led by Leader's RIGHT hand (available whenever L.R holds an F hand, including LR+RL series and RR/LL; excluding LL/RR & Hammerlock). Beat 1: L raises right hand high (releasing left hand if two-hand parallel); Beat 2: F steps left foot to 2 o'clock diagonal while L extends prep; Beat 3–4: F pivots 360° CW on right foot under the overhead halo.",
+      "motion": {
+        "travel": "in_place",
+        "turns": {
+          "L_deg": 0,
+          "F_deg": 360
+        },
+        "style": "f_right_turn_R"
+      },
+      "usage_count": 4,
+      "combos": [
+        "IMG_0023",
+        "IMG_0445",
+        "IMG_0626",
+        "IMG_0711"
+      ]
+    },
+    "f_rt_L": {
+      "family": "follower_right_turn",
+      "name": "Standard · Left Hand Lead",
+      "full_name": "Follower Right Turn · Left Hand Lead",
       "precondition": {
         "positions": [
           "open"
@@ -1968,13 +2026,11 @@
         "hands": [
           "LR",
           "LR_H",
-          "RL",
-          "LR+RL_H",
-          "RR",
-          "RR_L",
           "LL",
           "LL_H",
-          "RR/LL"
+          "LR+RL",
+          "LR+RL_H",
+          "LR_H+RL_H"
         ],
         "stances": [
           "neutral"
@@ -1983,27 +2039,24 @@
       "end_pose": {
         "beat": 5,
         "position_rule": "same",
-        "hand_rule": "f_rt_standard",
+        "hand_rule": "f_rt_L_standard",
         "default_prep": "neutral"
       },
       "footwork": "et2_f_right_turn_123",
-      "description": "Standard in-place 360° CW Follower Right Turn overhead from any unambiguous Open hold (excluding Crossed LL/RR and parallel LR+RL). Automatically leads with the active overhead hand (releasing top R-R when starting from RR/LL).",
+      "description": "In-place 360° CW Follower Right Turn led by Leader's LEFT hand (available whenever L.L holds an F hand, including LR+RL series; excluding RR/LL, LL/RR & Hammerlock). Beat 1: L raises left hand high (releasing right hand if two-hand parallel); Beat 2: F steps left foot to 2 o'clock diagonal while L extends prep; Beat 3–4: F pivots 360° CW on right foot under the overhead halo.",
       "motion": {
         "travel": "in_place",
         "turns": {
           "L_deg": 0,
           "F_deg": 360
         },
-        "style": "f_right_turn_auto"
+        "style": "f_right_turn_L"
       },
-      "usage_count": 8,
+      "usage_count": 4,
       "combos": [
-        "IMG_0023",
         "IMG_0403",
-        "IMG_0445",
         "IMG_0532",
         "IMG_0626",
-        "IMG_0711",
         "IMG_0822"
       ]
     },
@@ -2119,8 +2172,11 @@
           1
         ],
         "hands": [
+          "LR",
           "LR_H",
-          "LR"
+          "LR+RL",
+          "LR+RL_H",
+          "LR_H+RL_H"
         ],
         "stances": [
           "neutral"
@@ -2141,7 +2197,7 @@
         "default_prep": "neutral"
       },
       "footwork": "et2_l_sidestep_ccw180_123",
-      "description": "From L-R (high or mid), Leader takes a right side step on beats 1-2 while leading Follower's 360° CW Right Turn overhead, then pivots 180° CCW left on beat 3 to face away (shadow_rev), combing L-R over his own head and releasing L.L so F.R lands on his right shoulder.",
+      "description": "From any Open hold containing L-R (regardless of height or whether R-L is also held; R-L releases on beat 1), Leader steps right on beat 2 while leading Follower's 360° CW Right Turn over her head, then pivots 180° CCW left on his left foot on beat 3 once F passes 180°, combing L-R over his crown and releasing L.L so F.R lands on his right shoulder.",
       "motion": {
         "travel": "in_place",
         "turns": {
@@ -3408,7 +3464,7 @@
             4.6,
             5.9
           ],
-          "move": "f_rt",
+          "move": "f_rt_R",
           "resolved_in": {
             "position": "open",
             "hands": "RL",
@@ -3660,7 +3716,7 @@
             6.7,
             8.2
           ],
-          "move": "f_rt",
+          "move": "f_rt_L",
           "resolved_in": {
             "position": "open",
             "hands": "LL",
@@ -4017,7 +4073,7 @@
             51.7,
             53.7
           ],
-          "move": "f_rt",
+          "move": "f_rt_R",
           "resolved_in": {
             "position": "open",
             "hands": "RR",
@@ -4247,7 +4303,7 @@
             15.7,
             17.7
           ],
-          "move": "f_rt",
+          "move": "f_rt_L",
           "resolved_in": {
             "position": "open",
             "hands": "LL_H",
@@ -4352,7 +4408,7 @@
             1.2,
             2.7
           ],
-          "move": "f_rt",
+          "move": "f_rt_R",
           "resolved_in": {
             "position": "open",
             "hands": "LR+RL_H",
@@ -4394,7 +4450,7 @@
             4.3,
             5.8
           ],
-          "move": "f_rt",
+          "move": "f_rt_L",
           "resolved_in": {
             "position": "open",
             "hands": "LR",
@@ -4715,7 +4771,7 @@
             8.95,
             10.15
           ],
-          "move": "f_rt",
+          "move": "f_rt_R",
           "resolved_in": {
             "position": "open",
             "hands": "RR/LL",
@@ -4862,7 +4918,7 @@
             5.0,
             6.3
           ],
-          "move": "f_rt",
+          "move": "f_rt_L",
           "resolved_in": {
             "position": "open",
             "hands": "LR_H",

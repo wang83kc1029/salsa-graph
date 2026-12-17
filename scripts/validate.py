@@ -108,20 +108,34 @@ def compute_move_allowed_end_hands(
         default = in_hand if in_hand in allowed else ("LR+RL" if "LR+RL" in allowed else (allowed[0] if allowed else in_hand))
         return allowed, default
 
-    if rule == "f_rt_standard":
+    if rule == "f_rt_R_standard":
         in_hand = start_state["hands"]
-        f_rt_map = {
-            "LR":      (["LR", "LR+RL"],            "LR"),
-            "LR_H":    (["LR", "LR+RL"],            "LR"),
-            "RL":      (["LR+RL_H", "LR+RL", "RL"], "LR+RL_H"),
-            "LR+RL_H": (["LR+RL_H", "LR+RL", "RL"], "LR+RL_H"),
-            "RR":      (["RR", "LR+RL", "LR+RL_H"], "RR"),
-            "RR_L":    (["RR", "LR+RL", "LR+RL_H"], "RR"),
-            "LL":      (["LL", "LL_H", "LR+RL"],    "LL"),
-            "LL_H":    (["LL", "LL_H", "LR+RL"],    "LL"),
-            "RR/LL":   (["LL_H", "LL"],             "LL_H"),
+        f_rt_r_map = {
+            "RL":        (["LR+RL_H", "LR+RL", "RL"],        "LR+RL_H"),
+            "LR+RL":     (["LR+RL", "LR+RL_H", "RL"],        "LR+RL"),
+            "LR+RL_H":   (["LR+RL_H", "LR+RL", "RL"],        "LR+RL_H"),
+            "LR_H+RL_H": (["LR+RL", "LR+RL_H", "RL"],        "LR+RL"),
+            "RR":        (["RR", "LR+RL", "LR+RL_H"],        "RR"),
+            "RR_L":      (["RR", "LR+RL", "LR+RL_H"],        "RR"),
+            "RR/LL":     (["LL_H", "LL", "RR", "LR+RL"],     "LL_H"),
         }
-        cand, def_h = f_rt_map.get(in_hand, ([in_hand], in_hand))
+        cand, def_h = f_rt_r_map.get(in_hand, ([in_hand], in_hand))
+        allowed = [hid for hid in cand if hid in hands_def and end_pos in hands_def[hid].get("positions", [])]
+        default = def_h if def_h in allowed else (allowed[0] if allowed else in_hand)
+        return allowed, default
+
+    if rule == "f_rt_L_standard":
+        in_hand = start_state["hands"]
+        f_rt_l_map = {
+            "LR":        (["LR", "LR+RL", "LR+RL_H"],        "LR"),
+            "LR_H":      (["LR", "LR+RL", "LR+RL_H"],        "LR"),
+            "LR+RL":     (["LR+RL", "LR", "LR+RL_H"],        "LR+RL"),
+            "LR+RL_H":   (["LR+RL", "LR", "LR+RL_H"],        "LR+RL"),
+            "LR_H+RL_H": (["LR+RL", "LR", "LR+RL_H"],        "LR+RL"),
+            "LL":        (["LL", "LL_H", "LR+RL"],           "LL"),
+            "LL_H":      (["LL", "LL_H", "LR+RL"],           "LL"),
+        }
+        cand, def_h = f_rt_l_map.get(in_hand, ([in_hand], in_hand))
         allowed = [hid for hid in cand if hid in hands_def and end_pos in hands_def[hid].get("positions", [])]
         default = def_h if def_h in allowed else (allowed[0] if allowed else in_hand)
         return allowed, default

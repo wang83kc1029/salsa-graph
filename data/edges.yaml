@@ -480,26 +480,47 @@ moves:
       style: apache_outside_turn_RL
 
   # ==================== 8. FOLLOWER RIGHT TURN ====================
-  f_rt:
+  f_rt_R:
     family: follower_right_turn
-    name: "Standard (Overhead)"
-    full_name: "Follower Right Turn · Standard"
+    name: "Standard · Right Hand Lead"
+    full_name: "Follower Right Turn · Right Hand Lead"
     precondition:
       positions: [open]
       beats: [1]
-      hands: ["LR", "LR_H", "RL", "LR+RL_H", "RR", "RR_L", "LL", "LL_H", "RR/LL"]
+      hands: ["RL", "RR", "RR_L", "LR+RL", "LR+RL_H", "LR_H+RL_H", "RR/LL"]
       stances: [neutral]
     end_pose:
       beat: 5
       position_rule: same
-      hand_rule: f_rt_standard
+      hand_rule: f_rt_R_standard
       default_prep: neutral
     footwork: et2_f_right_turn_123
-    description: "Standard in-place 360° CW Follower Right Turn overhead from any unambiguous Open hold (excluding Crossed LL/RR and parallel LR+RL). Automatically leads with the active overhead hand (releasing top R-R when starting from RR/LL)."
+    description: "In-place 360° CW Follower Right Turn led by Leader's RIGHT hand (available whenever L.R holds an F hand, including LR+RL series and RR/LL; excluding LL/RR & Hammerlock). Beat 1: L raises right hand high (releasing left hand if two-hand parallel); Beat 2: F steps left foot to 2 o'clock diagonal while L extends prep; Beat 3–4: F pivots 360° CW on right foot under the overhead halo."
     motion:
       travel: in_place
       turns: { L_deg: 0, F_deg: 360 }
-      style: f_right_turn_auto
+      style: f_right_turn_R
+
+  f_rt_L:
+    family: follower_right_turn
+    name: "Standard · Left Hand Lead"
+    full_name: "Follower Right Turn · Left Hand Lead"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["LR", "LR_H", "LL", "LL_H", "LR+RL", "LR+RL_H", "LR_H+RL_H"]
+      stances: [neutral]
+    end_pose:
+      beat: 5
+      position_rule: same
+      hand_rule: f_rt_L_standard
+      default_prep: neutral
+    footwork: et2_f_right_turn_123
+    description: "In-place 360° CW Follower Right Turn led by Leader's LEFT hand (available whenever L.L holds an F hand, including LR+RL series; excluding RR/LL, LL/RR & Hammerlock). Beat 1: L raises left hand high (releasing right hand if two-hand parallel); Beat 2: F steps left foot to 2 o'clock diagonal while L extends prep; Beat 3–4: F pivots 360° CW on right foot under the overhead halo."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 360 }
+      style: f_right_turn_L
 
   f_rt_catch_crossed:
     family: follower_right_turn
@@ -556,7 +577,7 @@ moves:
     precondition:
       positions: [open]
       beats: [1]
-      hands: ["LR_H", "LR"]
+      hands: ["LR", "LR_H", "LR+RL", "LR+RL_H", "LR_H+RL_H"]
       stances: [neutral]
     end_pose:
       beat: 5
@@ -567,7 +588,7 @@ moves:
       default_position: shadow_rev
       default_prep: neutral
     footwork: et2_l_sidestep_ccw180_123
-    description: "From L-R (high or mid), Leader takes a right side step on beats 1-2 while leading Follower's 360° CW Right Turn overhead, then pivots 180° CCW left on beat 3 to face away (shadow_rev), combing L-R over his own head and releasing L.L so F.R lands on his right shoulder."
+    description: "From any Open hold containing L-R (regardless of height or whether R-L is also held; R-L releases on beat 1), Leader steps right on beat 2 while leading Follower's 360° CW Right Turn over her head, then pivots 180° CCW left on his left foot on beat 3 once F passes 180°, combing L-R over his crown and releasing L.L so F.R lands on his right shoulder."
     motion:
       travel: in_place
       turns: { L_deg: -180, F_deg: 360 }
