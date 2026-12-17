@@ -179,7 +179,7 @@
             <button data-inst="sax" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Saxophone (Lyrical Alto) — Smooth singing Salsa Romántica melody in C Major with warm reverb"><span class="inst-led"></span><span>Sax</span></button>
           </div>
           <div class="inline-flex flex-wrap items-center gap-1.5">
-            <span id="rhythm-mode-badge" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[10px] font-medium text-[var(--muted-foreground)]" title="Move/Preview uses Claves + Congas + Mic; select a Combo to customize the full band">🔒 Move Mix · Full band in Combo</span>
+            <span id="rhythm-mode-badge" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[10px] font-medium text-[var(--muted-foreground)]" title="Move/Preview uses Claves + Congas + Mic; click Play Combo to unlock and customize the full band">🔒 Move Mix · Full band on Play Combo</span>
             <div class="inline-flex rounded border border-[var(--border)] overflow-hidden text-[10.5px] font-mono" title="Switch Son Clave direction (updates Claves, Campana, Timbales &amp; Piano Montuno)">
               <button data-clave-dir="2-3" class="clave-dir-btn px-1.5 py-0.5 cursor-pointer transition">2-3</button>
               <button data-clave-dir="3-2" class="clave-dir-btn px-1.5 py-0.5 border-l border-[var(--border)] cursor-pointer transition">3-2</button>
@@ -2668,12 +2668,14 @@ const MOVE_PREVIEW_INSTRUMENTS = {
 };
 
 function isComboAudioMode() {
-  return state.mode3d === 'combo';
+  return state.mode3d === 'combo' && Boolean(state.comboPlaying);
 }
 
 function getEffectiveInstruments() {
   return isComboAudioMode() ? state.instruments : MOVE_PREVIEW_INSTRUMENTS;
 }
+
+const MASTER_GAIN_SCALE = 0.5;
 
 const RHYTHM_PRESETS = {
   salsa_band: { claves: true,  congas: true,  mic: true,  campana: false, bongos: false, timbales: false, guiro: false, maracas: false, bass: true,  piano: true,  sax: true  },
@@ -2694,7 +2696,7 @@ const INST_MIX = {
   maracas: 0.44,
   bass: 0.96,
   piano: 0.64,
-  sax: 0.68,
+  sax: 0.48,
 };
 
 const INST_PREVIEW_HIT = {
@@ -3004,7 +3006,7 @@ const rhythm = {
       comp.attack.value = 0.003;
       comp.release.value = 0.12;
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = state.rhythmVol;
+      this.masterGain.gain.value = state.rhythmVol * MASTER_GAIN_SCALE;
       comp.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
       this.comp = comp;
@@ -3082,7 +3084,7 @@ const rhythm = {
   setVolume(v) {
     state.rhythmVol = clamp(v, 0, 1);
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(state.rhythmVol, this.ctx.currentTime, 0.015);
+      this.masterGain.gain.setTargetAtTime(state.rhythmVol * MASTER_GAIN_SCALE, this.ctx.currentTime, 0.015);
     }
   },
 
@@ -3346,7 +3348,7 @@ function updateRhythmUI() {
       badge.style.color = 'var(--success)';
       badge.style.background = 'color-mix(in srgb, var(--success) 12%, var(--card))';
     } else {
-      badge.textContent = '🔒 Move Mix · Full band in Combo';
+      badge.textContent = '🔒 Move Mix · Full band on Play Combo';
       badge.style.borderColor = 'var(--border)';
       badge.style.color = 'var(--muted-foreground)';
       badge.style.background = 'var(--card)';
@@ -3445,7 +3447,9 @@ async function setRhythmEnabled(enabled) {
 
 function syncPlayBtn() {
   document.getElementById('btn-3d-play').textContent = state.playing3d ? '⏸ Pause' : '▶ Play';
+  if (!isComboAudioMode()) rhythm.stopActiveSax();
   rhythm.syncTransport();
+  updateRhythmUI();
 }
 
 function refreshAll() {
