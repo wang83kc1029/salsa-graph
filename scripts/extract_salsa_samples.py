@@ -263,7 +263,54 @@ def main() -> int:
             tag = f"DRUM#{note:<2d}" if ch == 9 else f"GM#{prog:<2d} n{note:<2d}"
             print(f"  ✓ {out_mp3.name:16s}  {tag:10s}  {dur_ms:5.0f} ms  {size:6,d} B")
 
-    print(f"\nExtracted {len(SALSA_SAMPLES)} samples to {OUT_DIR} ({total_bytes / 1024:.1f} KB total)")
+    print(f"\nExtracted {len(SALSA_SAMPLES)} SoundFont samples to {OUT_DIR} ({total_bytes / 1024:.1f} KB total)")
+
+    # Optional: generate spoken 1-2-3, 5-6-7 voice counts via Festival TTS (BSD/MIT-style license)
+    if shutil.which("text2wave"):
+        voice_words = [
+            ("voice_1", "one"), ("voice_2", "two"), ("voice_3", "three"),
+            ("voice_5", "five"), ("voice_6", "six"), ("voice_7", "seven"),
+        ]
+        voice_bytes = 0
+        with tempfile.TemporaryDirectory(prefix="salsa_voice_") as vtd:
+            vdir = Path(vtd)
+            for stem, word in voice_words:
+                raw = vdir / f"{stem}_raw.wav"
+                trim = vdir / f"{stem}_trim.wav"
+                mp3 = OUT_DIR / f"{stem}.mp3"
+                subprocess.run(["text2wave", "-o", str(raw)], input=(word + "\n").encode(), check=True)
+                af = (
+                    "aformat=channel_layouts=mono,"
+                    "highpass=f=110,lowpass=f=6800,"
+                    "equalizer=f=2400:t=q:w=1.2:g=3.0,"
+                    "silenceremove=start_periods=1:start_duration=0:start_threshold=-38dB,"
+                    "areverse,"
+                    "silenceremove=start_periods=1:start_duration=0:start_threshold=-42dB,"
+                    "areverse,"
+                    "atempo=1.12"
+                )
+                subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw), "-af", af, str(trim)], check=True)
+                probe = subprocess.run(["ffmpeg", "-i", str(trim), "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True, check=True)
+                mv = 0.0
+                for line in probe.stderr.splitlines():
+                    if "max_volume:" in line:
+                        try:
+                            mv = float(line.split("max_volume:")[1].strip().split()[0])
+                        except ValueError:
+                            pass
+                        break
+                gain = -1.5 - mv
+                dur = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(trim)]).decode().strip() or "0.2")
+                fd = min(0.015, dur * 0.15)
+                subprocess.run(
+                    ["ffmpeg", "-y", "-loglevel", "error", "-i", str(trim),
+                     "-af", f"volume={gain:.2f}dB,afade=t=out:st={max(0.0, dur - fd):.4f}:d={fd:.4f}",
+                     "-c:a", "libmp3lame", "-b:a", "80k", "-ar", "44100", "-ac", "1", str(mp3)],
+                    check=True,
+                )
+                voice_bytes += mp3.stat().st_size
+                print(f"  ✓ {mp3.name:16s}  TTS({word:5s})  {dur * 1000:5.0f} ms  {mp3.stat().st_size:6,d} B")
+        print(f"Extracted {len(voice_words)} voice count samples ({voice_bytes / 1024:.1f} KB total)")
     return 0
 
 

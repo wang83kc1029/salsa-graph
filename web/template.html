@@ -154,18 +154,20 @@
           <input id="chk-loop" type="checkbox" checked class="accent-[var(--primary)]" />
           Loop
         </label>
-        <button id="btn-rhythm-toggle" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] font-medium inline-flex items-center gap-1 cursor-pointer transition" title="Toggle Salsa Rhythm Machine (FluidR3 GM MIT)">
-          <span id="rhythm-toggle-icon">🔇</span>
-          <span id="rhythm-toggle-text">Band Off</span>
+        <button id="btn-rhythm-toggle" class="px-2 py-1 rounded border border-[var(--success)] bg-[var(--success)] text-white font-medium inline-flex items-center gap-1 cursor-pointer transition" title="Toggle Salsa Rhythm Machine (FluidR3 GM MIT)">
+          <span id="rhythm-toggle-icon">🔊</span>
+          <span id="rhythm-toggle-text">Band On</span>
         </button>
       </div>
 
-      <!-- Salsa Rhythm Machine Strip (FluidR3 GM: Percussion + Melodic) -->
+      <!-- Salsa Rhythm Machine Strip (Move: Claves + Congas + Mic | Combo: Full Band) -->
       <div id="rhythm-panel" class="px-3 py-2 border-t border-[var(--border)] surf-bg flex flex-col gap-1.5 text-[11px]">
         <div class="flex flex-wrap items-center justify-between gap-1.5">
           <div id="rhythm-inst-row" class="flex flex-wrap items-center gap-1">
             <button data-inst="claves" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Claves — Son Clave backbone (follows 2-3 / 3-2 switch)"><span class="inst-led"></span><span>Claves</span></button>
             <button data-inst="congas" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Congas (Tumbao) — Slap on beats 2 &amp; 6, uniform open tones on 4, 4&amp;, 8, 8&amp;"><span class="inst-led"></span><span>Congas</span></button>
+            <button data-inst="mic" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Mic — Spoken On2 count (1-2-3, 5-6-7)"><span class="inst-led"></span><span>🎤 Mic</span></button>
+            <span class="w-px h-4 bg-[var(--border)] mx-0.5 hidden sm:inline-block"></span>
             <button data-inst="campana" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Campana (Cowbell) — Classic Salsa bongo bell pattern"><span class="inst-led"></span><span>Campana</span></button>
             <button data-inst="bongos" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Bongos (Martillo) — Steady 8th-note martillo with low hembra on 4 &amp; 8"><span class="inst-led"></span><span>Bongos</span></button>
             <button data-inst="timbales" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Timbales (Cáscara) — Clave-aligned shell rhythm + timbale accents"><span class="inst-led"></span><span>Timbales</span></button>
@@ -176,12 +178,13 @@
             <button data-inst="piano" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Piano (Montuno 3) — Warm mid-register Acoustic Grand Piano C→F→G→F (follows 2-3 / 3-2 Clave)"><span class="inst-led"></span><span>Piano</span></button>
             <button data-inst="sax" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Saxophone (Lyrical Alto) — Smooth singing Salsa Romántica melody in C Major with warm reverb"><span class="inst-led"></span><span>Sax</span></button>
           </div>
-          <div class="inline-flex items-center gap-1.5">
+          <div class="inline-flex flex-wrap items-center gap-1.5">
+            <span id="rhythm-mode-badge" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[10px] font-medium text-[var(--muted-foreground)]" title="Move/Preview uses Claves + Congas + Mic; select a Combo to customize the full band">🔒 Move Mix · Full band in Combo</span>
             <div class="inline-flex rounded border border-[var(--border)] overflow-hidden text-[10.5px] font-mono" title="Switch Son Clave direction (updates Claves, Campana, Timbales &amp; Piano Montuno)">
               <button data-clave-dir="2-3" class="clave-dir-btn px-1.5 py-0.5 cursor-pointer transition">2-3</button>
               <button data-clave-dir="3-2" class="clave-dir-btn px-1.5 py-0.5 border-l border-[var(--border)] cursor-pointer transition">3-2</button>
             </div>
-            <select id="rhythm-preset" class="bg-[var(--card)] border border-[var(--border)] rounded px-1.5 py-0.5 text-[10.5px] text-[var(--foreground)] cursor-pointer" title="Quick band presets">
+            <select id="rhythm-preset" class="bg-[var(--card)] border border-[var(--border)] rounded px-1.5 py-0.5 text-[10.5px] text-[var(--foreground)] cursor-pointer" title="Quick band presets (available in Combo mode)">
               <option value="salsa_band" selected>Salsa Band</option>
               <option value="on2_basic">On2 Core</option>
               <option value="timing">Timing Drill</option>
@@ -191,7 +194,8 @@
             </select>
             <label class="inline-flex items-center gap-1 text-[var(--muted-foreground)]" title="Band Volume">
               <span>🔊</span>
-              <input id="rhythm-vol" type="range" min="0" max="100" value="80" class="w-[54px] accent-[var(--primary)] cursor-pointer" />
+              <input id="rhythm-vol" type="range" min="0" max="100" value="30" class="w-[54px] accent-[var(--primary)] cursor-pointer" />
+              <span id="rhythm-vol-label" class="font-mono text-[10px] min-w-[26px]">30%</span>
             </label>
             <span id="rhythm-status" class="text-[10px] text-[var(--muted-foreground)] hidden sm:inline" title="Samples rendered from FluidR3 GM SoundFont (MIT License, Copyright © 2000-2002, 2008 Frank Wen)">FluidR3 GM · MIT</span>
           </div>
@@ -311,13 +315,14 @@ const state = {
   bpm: 100,
   loop3d: true,
   slotFlipped: false,
-  // Salsa Rhythm Machine (FluidR3 GM: Percussion + Melodic)
-  rhythmEnabled: false,
-  rhythmVol: 0.8,
+  // Salsa Rhythm Machine (Default ON at 30%; Move: Claves+Congas+Mic, Combo: Full Band)
+  rhythmEnabled: true,
+  rhythmVol: 0.30,
   claveDir: '2-3',
   instruments: {
     claves: true,
     congas: true,
+    mic: true,
     campana: false,
     bongos: false,
     timbales: false,
@@ -2653,19 +2658,35 @@ const RHYTHM_SAMPLES = [
   'bass_c2', 'bass_f2', 'bass_g2',
   'piano_c3', 'piano_e3', 'piano_f3', 'piano_g3', 'piano_a3', 'piano_b3', 'piano_c4', 'piano_d4', 'piano_e4', 'piano_f4', 'piano_g4',
   'sax_c4', 'sax_d4', 'sax_e4', 'sax_f4', 'sax_g4', 'sax_a4', 'sax_b4', 'sax_c5',
+  'voice_1', 'voice_2', 'voice_3', 'voice_5', 'voice_6', 'voice_7',
 ];
 
+const MOVE_PREVIEW_INSTRUMENTS = {
+  claves: true,  congas: true,  mic: true,
+  campana: false, bongos: false, timbales: false, guiro: false, maracas: false,
+  bass: false,   piano: false,  sax: false,
+};
+
+function isComboAudioMode() {
+  return state.mode3d === 'combo';
+}
+
+function getEffectiveInstruments() {
+  return isComboAudioMode() ? state.instruments : MOVE_PREVIEW_INSTRUMENTS;
+}
+
 const RHYTHM_PRESETS = {
-  salsa_band: { claves: true,  congas: true,  campana: false, bongos: false, timbales: false, guiro: false, maracas: false, bass: true,  piano: true,  sax: true  },
-  on2_basic:  { claves: true,  congas: true,  campana: false, bongos: false, timbales: false, guiro: false, maracas: false, bass: false, piano: false, sax: false },
-  timing:     { claves: false, congas: true,  campana: true,  bongos: false, timbales: false, guiro: false, maracas: true,  bass: true,  piano: false, sax: false },
-  perc_only:  { claves: true,  congas: true,  campana: true,  bongos: true,  timbales: true,  guiro: true,  maracas: true,  bass: false, piano: false, sax: false },
-  full:       { claves: true,  congas: true,  campana: true,  bongos: true,  timbales: true,  guiro: true,  maracas: true,  bass: true,  piano: true,  sax: true  },
+  salsa_band: { claves: true,  congas: true,  mic: true,  campana: false, bongos: false, timbales: false, guiro: false, maracas: false, bass: true,  piano: true,  sax: true  },
+  on2_basic:  { claves: true,  congas: true,  mic: true,  campana: false, bongos: false, timbales: false, guiro: false, maracas: false, bass: false, piano: false, sax: false },
+  timing:     { claves: false, congas: true,  mic: true,  campana: true,  bongos: false, timbales: false, guiro: false, maracas: true,  bass: true,  piano: false, sax: false },
+  perc_only:  { claves: true,  congas: true,  mic: false, campana: true,  bongos: true,  timbales: true,  guiro: true,  maracas: true,  bass: false, piano: false, sax: false },
+  full:       { claves: true,  congas: true,  mic: true,  campana: true,  bongos: true,  timbales: true,  guiro: true,  maracas: true,  bass: true,  piano: true,  sax: true  },
 };
 
 const INST_MIX = {
   claves: 0.72,
   congas: 0.96,
+  mic: 1.00,
   campana: 0.56,
   bongos: 0.62,
   timbales: 0.56,
@@ -2679,6 +2700,7 @@ const INST_MIX = {
 const INST_PREVIEW_HIT = {
   claves:   { sample: 'clave',       gain: 0.95, rate: 1.00 },
   congas:   { sample: 'conga_open',  gain: 0.95, rate: 1.00 },
+  mic:      { sample: 'voice_1',     gain: 1.00, rate: 1.00 },
   campana:  { sample: 'cowbell',     gain: 0.85, rate: 0.94 },
   bongos:   { sample: 'bongo_lo',    gain: 0.90, rate: 1.00 },
   timbales: { sample: 'timbale_hi',  gain: 0.85, rate: 1.00 },
@@ -2875,6 +2897,19 @@ function getHitsForSlot(inst, slot32, claveDir, eighthDur = 0.25) {
       case 54: return note('sax_g4', 3.0, 0.86, false, false);  // Beat 4: G4 on V
       case 57: return note('sax_f4', 1.1, 0.82, false, false);  // Beat 5&: F4 passing
       case 58: return note('sax_e4', 4.5, 0.84, false, false);  // Beat 6: long tender resolution into reverb!
+      default: return null;
+    }
+  }
+
+  if (inst === 'mic') {
+    // Spoken Salsa On2 voice count: 1, 2, 3 ... 5, 6, 7
+    switch (slot16) {
+      case 0:  return [{ sample: 'voice_1', gain: 1.00, rate: 1.0, accent: true }];
+      case 2:  return [{ sample: 'voice_2', gain: 1.00, rate: 1.0, accent: true }];
+      case 4:  return [{ sample: 'voice_3', gain: 1.00, rate: 1.0, accent: true }];
+      case 8:  return [{ sample: 'voice_5', gain: 1.00, rate: 1.0, accent: true }];
+      case 10: return [{ sample: 'voice_6', gain: 1.00, rate: 1.0, accent: true }];
+      case 12: return [{ sample: 'voice_7', gain: 1.00, rate: 1.0, accent: true }];
       default: return null;
     }
   }
@@ -3232,7 +3267,8 @@ const rhythm = {
       const baseSlot64 = (meta.beat === 1) ? ((meta.phraseBar * 16 + 62) % 64) : (meta.phraseBar * 16 + 6);
       const slot64 = (baseSlot64 + k) % 64;
 
-      for (const [inst, enabled] of Object.entries(state.instruments)) {
+      const effInst = getEffectiveInstruments();
+      for (const [inst, enabled] of Object.entries(effInst)) {
         if (!enabled) continue;
         const hits = getHitsForSlot(inst, slot64, state.claveDir, eighthDur);
         if (!hits) continue;
@@ -3284,6 +3320,9 @@ const rhythm = {
 };
 
 function updateRhythmUI() {
+  const comboMode = isComboAudioMode();
+  const effInst = getEffectiveInstruments();
+
   const toggleBtn = document.getElementById('btn-rhythm-toggle');
   const toggleIcon = document.getElementById('rhythm-toggle-icon');
   const toggleText = document.getElementById('rhythm-toggle-text');
@@ -3299,20 +3338,39 @@ function updateRhythmUI() {
     }
   }
 
+  const badge = document.getElementById('rhythm-mode-badge');
+  if (badge) {
+    if (comboMode) {
+      badge.textContent = '🎵 Combo Band';
+      badge.style.borderColor = 'var(--success)';
+      badge.style.color = 'var(--success)';
+      badge.style.background = 'color-mix(in srgb, var(--success) 12%, var(--card))';
+    } else {
+      badge.textContent = '🔒 Move Mix · Full band in Combo';
+      badge.style.borderColor = 'var(--border)';
+      badge.style.color = 'var(--muted-foreground)';
+      badge.style.background = 'var(--card)';
+    }
+  }
+
   document.querySelectorAll('[data-inst]').forEach(btn => {
     const inst = btn.dataset.inst;
-    const on = Boolean(state.instruments[inst]);
+    const on = Boolean(effInst[inst]);
+    btn.disabled = !comboMode;
     btn.classList.toggle('is-on', on);
+    btn.style.cursor = comboMode ? 'pointer' : 'not-allowed';
     if (on) {
-      btn.style.borderColor = state.rhythmEnabled ? 'var(--primary)' : 'var(--border)';
-      btn.style.background = state.rhythmEnabled ? 'color-mix(in srgb, var(--primary) 16%, var(--card))' : 'var(--card)';
+      btn.style.borderColor = state.rhythmEnabled ? (comboMode ? 'var(--primary)' : 'var(--warning)') : 'var(--border)';
+      btn.style.background = state.rhythmEnabled
+        ? (comboMode ? 'color-mix(in srgb, var(--primary) 16%, var(--card))' : 'color-mix(in srgb, var(--warning) 14%, var(--card))')
+        : 'var(--card)';
       btn.style.color = 'var(--foreground)';
       btn.style.opacity = state.rhythmEnabled ? '1' : '0.82';
     } else {
       btn.style.borderColor = 'var(--border)';
       btn.style.background = 'var(--background)';
       btn.style.color = 'var(--muted-foreground)';
-      btn.style.opacity = '0.7';
+      btn.style.opacity = comboMode ? '0.7' : '0.38';
     }
   });
 
@@ -3323,18 +3381,27 @@ function updateRhythmUI() {
     btn.style.fontWeight = active ? '700' : '500';
   });
 
-  // Sync preset dropdown
+  // Sync preset dropdown (enabled in Combo mode only)
   const presetSel = document.getElementById('rhythm-preset');
   if (presetSel) {
+    presetSel.disabled = !comboMode;
+    presetSel.style.opacity = comboMode ? '1' : '0.45';
+    presetSel.style.cursor = comboMode ? 'pointer' : 'not-allowed';
     let matched = 'custom';
     for (const [pid, pmap] of Object.entries(RHYTHM_PRESETS)) {
-      if (Object.keys(pmap).every(k => Boolean(state.instruments[k]) === pmap[k])) {
+      if (Object.keys(pmap).every(k => Boolean(effInst[k]) === pmap[k])) {
         matched = pid;
         break;
       }
     }
     presetSel.value = matched;
   }
+
+  const volSlider = document.getElementById('rhythm-vol');
+  const volLabel = document.getElementById('rhythm-vol-label');
+  const volPct = Math.round(state.rhythmVol * 100);
+  if (volSlider && Number(volSlider.value) !== volPct) volSlider.value = String(volPct);
+  if (volLabel) volLabel.textContent = `${volPct}%`;
 
   const statusEl = document.getElementById('rhythm-status');
   if (statusEl) {
@@ -3383,11 +3450,13 @@ function syncPlayBtn() {
 
 function refreshAll() {
   hoverTip.style.display = 'none';
+  if (!isComboAudioMode()) rhythm.stopActiveSax();
   renderPoseControlBar();
   renderStageCmdPanel();
   renderGraph();
   renderInspector();
   render3D();
+  updateRhythmUI();
 }
 
 // Orbit & Zoom on 3D Canvas
@@ -3515,6 +3584,7 @@ function initUI() {
   // Salsa Rhythm Machine controls
   document.getElementById('btn-rhythm-toggle').addEventListener('click', () => setRhythmEnabled(!state.rhythmEnabled));
   document.querySelectorAll('[data-inst]').forEach(btn => btn.addEventListener('click', async () => {
+    if (!isComboAudioMode()) return;
     const inst = btn.dataset.inst;
     const nextOn = !state.instruments[inst];
     state.instruments[inst] = nextOn;
@@ -3534,6 +3604,7 @@ function initUI() {
     updateRhythmUI();
   }));
   document.getElementById('rhythm-preset').addEventListener('change', async (e) => {
+    if (!isComboAudioMode()) return;
     const pmap = RHYTHM_PRESETS[e.target.value];
     if (!pmap) return;
     Object.assign(state.instruments, pmap);
@@ -3545,8 +3616,19 @@ function initUI() {
     }
   });
   document.getElementById('rhythm-vol').addEventListener('input', (e) => {
-    rhythm.setVolume(Number(e.target.value) / 100);
+    const pct = Number(e.target.value);
+    rhythm.setVolume(pct / 100);
+    const lbl = document.getElementById('rhythm-vol-label');
+    if (lbl) lbl.textContent = `${Math.round(pct)}%`;
   });
+  // Preload & unlock Web Audio on the very first user gesture since Band is ON by default
+  const unlockAudioOnce = () => {
+    if (state.rhythmEnabled && !rhythm.loaded) rhythm.ensureLoaded();
+    document.removeEventListener('pointerdown', unlockAudioOnce);
+    document.removeEventListener('keydown', unlockAudioOnce);
+  };
+  document.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
+  document.addEventListener('keydown', unlockAudioOnce, { passive: true });
   setBpmUI(state.bpm);
   updateRhythmUI();
 
