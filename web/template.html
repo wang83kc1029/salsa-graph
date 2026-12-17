@@ -174,7 +174,7 @@
             <span class="w-px h-4 bg-[var(--border)] mx-0.5 hidden sm:inline-block"></span>
             <button data-inst="bass" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Bass (Tumbao I-IV-V-IV) — C→F→G→F anticipated on 2&amp;, 4, 6&amp;, 8"><span class="inst-led"></span><span>Bass</span></button>
             <button data-inst="piano" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Piano (Montuno 3) — Warm mid-register Acoustic Grand Piano C→F→G→F (follows 2-3 / 3-2 Clave)"><span class="inst-led"></span><span>Piano</span></button>
-            <button data-inst="sax" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Saxophone (Moña I-IV-V-IV) — Tenor Sax Salsa horn riff in C Major"><span class="inst-led"></span><span>Sax</span></button>
+            <button data-inst="sax" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Saxophone (Lyrical Alto) — Smooth singing Salsa Romántica melody in C Major with warm reverb"><span class="inst-led"></span><span>Sax</span></button>
           </div>
           <div class="inline-flex items-center gap-1.5">
             <div class="inline-flex rounded border border-[var(--border)] overflow-hidden text-[10.5px] font-mono" title="Switch Son Clave direction (updates Claves, Campana, Timbales &amp; Piano Montuno)">
@@ -2652,7 +2652,7 @@ const RHYTHM_SAMPLES = [
   'maracas',
   'bass_c2', 'bass_f2', 'bass_g2',
   'piano_c3', 'piano_e3', 'piano_f3', 'piano_g3', 'piano_a3', 'piano_b3', 'piano_c4', 'piano_d4', 'piano_e4', 'piano_f4', 'piano_g4',
-  'sax_g4', 'sax_a4', 'sax_b4', 'sax_c5', 'sax_d5', 'sax_e5',
+  'sax_c4', 'sax_d4', 'sax_e4', 'sax_f4', 'sax_g4', 'sax_a4', 'sax_b4', 'sax_c5',
 ];
 
 const RHYTHM_PRESETS = {
@@ -2673,7 +2673,7 @@ const INST_MIX = {
   maracas: 0.44,
   bass: 0.96,
   piano: 0.64,
-  sax: 0.52,
+  sax: 0.68,
 };
 
 const INST_PREVIEW_HIT = {
@@ -2686,7 +2686,7 @@ const INST_PREVIEW_HIT = {
   maracas:  { sample: 'maracas',     gain: 0.85, rate: 1.00 },
   bass:     { sample: 'bass_c2',     gain: 0.95, rate: 1.00, dur: 0.55 },
   piano:    { sample: 'piano_c4',    gain: 0.90, rate: 1.00, dur: 0.36 },
-  sax:      { sample: 'sax_e5',      gain: 0.90, rate: 1.00, dur: 0.36 },
+  sax:      { sample: 'sax_a4',      gain: 0.92, rate: 1.00, dur: 1.15, sax: true, scoop: true },
 };
 
 // 32-slot (16-beat, 2-bar) Salsa grid: slot16 = slot32 % 16
@@ -2837,25 +2837,44 @@ function getHitsForSlot(inst, slot32, claveDir, eighthDur = 0.25) {
   }
 
   if (inst === 'sax') {
-    // Bright 16-beat Tenor Sax Salsa Moña over I-IV-V-IV (C -> F -> G -> F, call & response)
-    const s32 = ((slot32 % 32) + 32) % 32;
-    switch (s32) {
-      case 0:  return [{ sample: 'sax_e5', gain: 0.88, rate: 1.0, dur: Math.min(0.55, 1.35 * eighthDur), accent: true }];
-      case 2:  return [{ sample: 'sax_c5', gain: 0.82, rate: 1.0, dur: Math.min(0.45, 0.95 * eighthDur) }];
-      case 3:  return [{ sample: 'sax_a4', gain: 0.86, rate: 1.0, dur: Math.min(0.55, 1.35 * eighthDur) }];
-      case 5:  return [{ sample: 'sax_c5', gain: 0.92, rate: 1.0, dur: Math.min(0.58, 1.60 * eighthDur), accent: true }];
-      case 7:  return [{ sample: 'sax_d5', gain: 0.88, rate: 1.0, dur: Math.min(0.55, 1.45 * eighthDur) }];
-      case 9:  return [{ sample: 'sax_b4', gain: 0.82, rate: 1.0, dur: Math.min(0.50, 1.25 * eighthDur) }];
-      case 11: return [{ sample: 'sax_c5', gain: 0.92, rate: 1.0, dur: Math.min(0.58, 1.65 * eighthDur), accent: true }];
-      case 14: return [{ sample: 'sax_g4', gain: 0.80, rate: 1.0, dur: Math.min(0.48, 1.15 * eighthDur) }];
-      case 16: return [{ sample: 'sax_c5', gain: 0.86, rate: 1.0, dur: Math.min(0.55, 1.35 * eighthDur), accent: true }];
-      case 19: return [{ sample: 'sax_c5', gain: 0.84, rate: 1.0, dur: Math.min(0.52, 1.30 * eighthDur) }];
-      case 21: return [{ sample: 'sax_a4', gain: 0.90, rate: 1.0, dur: Math.min(0.58, 1.55 * eighthDur), accent: true }];
-      case 23: return [{ sample: 'sax_b4', gain: 0.86, rate: 1.0, dur: Math.min(0.55, 1.40 * eighthDur) }];
-      case 25: return [{ sample: 'sax_d5', gain: 0.92, rate: 1.0, dur: Math.min(0.55, 1.40 * eighthDur), accent: true }];
-      case 27: return [{ sample: 'sax_c5', gain: 0.92, rate: 1.0, dur: Math.min(0.55, 1.40 * eighthDur), accent: true }];
-      case 29: return [{ sample: 'sax_d5', gain: 0.92, rate: 1.0, dur: Math.min(0.52, 1.30 * eighthDur) }];
-      case 31: return [{ sample: 'sax_e5', gain: 0.92, rate: 1.0, dur: Math.min(0.46, 1.10 * eighthDur), accent: true }];
+    // Lyrical 32-beat (4-bar, 64-slot) Salsa Romántica Alto Sax melody over I-IV-V-IV (C -> F -> G -> F)
+    // Long singing legato phrases with natural breaths, warm vibrato, and subtle romantic pitch scoops
+    const s64 = ((slot32 % 64) + 64) % 64;
+    const note = (sample, beats8, gain = 0.88, scoop = false, accent = false) => ([{
+      sample,
+      gain,
+      rate: 1.0,
+      dur: Math.min(1.80, beats8 * eighthDur),
+      sax: true,
+      scoop,
+      accent,
+    }]);
+    switch (s64) {
+      // Bar 1 (0..15): Opening lyrical call
+      case 0:  return note('sax_e4', 5.0, 0.88, true,  true);   // Beat 1: warm singing E4 (2.5 beats)
+      case 5:  return note('sax_a4', 4.0, 0.92, true,  true);   // Beat 3&: soulful leap to A4 on IV
+      case 9:  return note('sax_g4', 3.0, 0.86, false, false);  // Beat 5&: sighing G4 on V
+      case 12: return note('sax_f4', 1.1, 0.82, false, false);  // Beat 7: F4 passing
+      case 13: return note('sax_e4', 2.0, 0.84, false, false);  // Beat 7&: gentle E4 release + breath on 8&
+      // Bar 2 (16..31): Tender warm answer
+      case 16: return note('sax_g4', 5.0, 0.88, true,  true);   // Beat 1: warm G4 (2.5 beats)
+      case 21: return note('sax_f4', 2.0, 0.84, false, false);  // Beat 3&: F4
+      case 23: return note('sax_d4', 4.0, 0.86, false, false);  // Beat 4&: warm D4 anticipating V
+      case 27: return note('sax_c4', 3.8, 0.84, false, false);  // Beat 6&: deep warm C4 rest + breath
+      // Bar 3 (32..47): Romantic soaring peak (C5)
+      case 32: return note('sax_g4', 2.0, 0.86, false, false);  // Beat 1: pickup G4
+      case 34: return note('sax_a4', 1.1, 0.88, false, false);  // Beat 2: step up A4
+      case 35: return note('sax_c5', 5.0, 0.96, true,  true);   // Beat 2&: emotional peak C5 on IV!
+      case 40: return note('sax_b4', 2.0, 0.88, false, false);  // Beat 5: singing B4 on V
+      case 42: return note('sax_a4', 1.1, 0.86, false, false);  // Beat 6: A4 passing
+      case 43: return note('sax_g4', 3.8, 0.88, false, true);   // Beat 6&: warm G4 + breath
+      // Bar 4 (48..63): Sweet resolution & breathing space
+      case 48: return note('sax_e4', 2.0, 0.84, false, false);  // Beat 1: E4
+      case 50: return note('sax_g4', 1.1, 0.86, false, false);  // Beat 2: G4
+      case 51: return note('sax_a4', 3.0, 0.90, true,  true);   // Beat 2&: tender A4 on IV
+      case 54: return note('sax_g4', 3.0, 0.86, false, false);  // Beat 4: G4 on V
+      case 57: return note('sax_f4', 1.1, 0.82, false, false);  // Beat 5&: F4 passing
+      case 58: return note('sax_e4', 4.5, 0.84, false, false);  // Beat 6: long tender resolution into reverb!
       default: return null;
     }
   }
@@ -2866,6 +2885,8 @@ function getHitsForSlot(inst, slot32, claveDir, eighthDur = 0.25) {
 const rhythm = {
   ctx: null,
   masterGain: null,
+  saxBus: null,
+  lastSaxVoice: null,
   buffers: {},
   loaded: false,
   loadingPromise: null,
@@ -2904,6 +2925,27 @@ const rhythm = {
     return out;
   },
 
+  createWarmHallIR(ctx, durationSec = 1.45, decay = 2.8) {
+    const sr = ctx.sampleRate;
+    const len = Math.floor(sr * durationSec);
+    const ir = ctx.createBuffer(2, len, sr);
+    for (let c = 0; c < 2; c++) {
+      const data = ir.getChannelData(c);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / len;
+        const env = Math.pow(1 - t, decay);
+        // One-pole lowpass on white noise for silky warm velvet tail (no metallic fizz)
+        const white = Math.random() * 2 - 1;
+        lp = lp * 0.78 + white * 0.22;
+        // Subtle 18ms pre-delay bloom
+        const pre = i < sr * 0.018 ? (i / (sr * 0.018)) : 1.0;
+        data[i] = lp * env * pre * 0.65;
+      }
+    }
+    return ir;
+  },
+
   decodeBase64ToArrayBuffer(b64) {
     const bin = atob(b64);
     const bytes = new Uint8Array(bin.length);
@@ -2931,6 +2973,33 @@ const rhythm = {
       comp.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
       this.comp = comp;
+
+      // Dedicated warm Alto Sax bus: velvety lowpass + stereo hall reverb
+      const saxIn = this.ctx.createGain();
+      const saxLP = this.ctx.createBiquadFilter();
+      saxLP.type = 'lowpass';
+      saxLP.frequency.value = 2850;
+      saxLP.Q.value = 0.65;
+      const saxWarm = this.ctx.createBiquadFilter();
+      saxWarm.type = 'peaking';
+      saxWarm.frequency.value = 650;
+      saxWarm.Q.value = 0.9;
+      saxWarm.gain.value = 2.5;
+      const saxDry = this.ctx.createGain();
+      saxDry.gain.value = 0.76;
+      const saxConv = this.ctx.createConvolver();
+      saxConv.buffer = this.createWarmHallIR(this.ctx, 1.45, 2.8);
+      const saxWet = this.ctx.createGain();
+      saxWet.gain.value = 0.44;
+
+      saxIn.connect(saxWarm);
+      saxWarm.connect(saxLP);
+      saxLP.connect(saxDry);
+      saxDry.connect(comp);
+      saxLP.connect(saxConv);
+      saxConv.connect(saxWet);
+      saxWet.connect(comp);
+      this.saxBus = saxIn;
     }
     if (this.ctx.state === 'suspended') {
       try { await this.ctx.resume(); } catch (_) {}
@@ -2984,28 +3053,69 @@ const rhythm = {
 
   loopPhraseBar: 0,
 
-  triggerSample(sampleKey, whenSec, gainVal, rate = 1.0, durSec = null) {
+  stopActiveSax(fadeAtSec = null) {
+    if (!this.lastSaxVoice || !this.ctx) return;
+    const v = this.lastSaxVoice;
+    const t = fadeAtSec != null ? Math.max(this.ctx.currentTime, fadeAtSec) : this.ctx.currentTime;
+    try {
+      v.gain.gain.cancelScheduledValues(t);
+      v.gain.gain.setTargetAtTime(0.0001, t, 0.022);
+      v.src.stop(t + 0.08);
+    } catch (_) {}
+    this.lastSaxVoice = null;
+  },
+
+  triggerSample(sampleKey, whenSec, gainVal, rate = 1.0, durSec = null, opts = null) {
     const buf = this.buffers[sampleKey];
     if (!buf || !this.ctx || !this.comp) return;
+    const isSax = Boolean(opts && opts.sax && this.saxBus);
+    const startT = Math.max(this.ctx.currentTime, whenSec);
+
+    if (isSax) {
+      // Monophonic legato: smoothly release previous sax note as the new one enters
+      this.stopActiveSax(startT);
+    }
+
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
-    if (rate !== 1.0) src.playbackRate.value = rate;
+    if (isSax && opts.scoop) {
+      // Subtle 32-cent romantic upward pitch scoop into singing notes
+      src.playbackRate.setValueAtTime(rate * 0.982, startT);
+      src.playbackRate.exponentialRampToValueAtTime(rate, startT + 0.055);
+    } else if (rate !== 1.0) {
+      src.playbackRate.value = rate;
+    }
+
     const g = this.ctx.createGain();
-    const startT = Math.max(this.ctx.currentTime, whenSec);
-    if (durSec && durSec > 0.04) {
+    const dest = isSax ? this.saxBus : this.comp;
+    if (isSax) {
+      const playDur = Math.min(buf.duration - 0.03, durSec || 1.2);
+      const atk = 0.028; // soft breathy onset
+      const rel = Math.min(0.16, playDur * 0.28);
+      const holdEnd = startT + Math.max(atk + 0.03, playDur - rel);
+      g.gain.setValueAtTime(0.0005, startT);
+      g.gain.linearRampToValueAtTime(gainVal, startT + atk);
+      g.gain.setValueAtTime(gainVal, holdEnd);
+      g.gain.exponentialRampToValueAtTime(0.0005, holdEnd + rel);
+      src.connect(g);
+      g.connect(dest);
+      src.start(startT);
+      src.stop(holdEnd + rel + 0.02);
+      this.lastSaxVoice = { src, gain: g };
+    } else if (durSec && durSec > 0.04) {
       const rel = Math.min(0.06, durSec * 0.25);
       const holdEnd = startT + Math.max(0.02, durSec - rel);
       g.gain.setValueAtTime(gainVal, startT);
       g.gain.setValueAtTime(gainVal, holdEnd);
       g.gain.linearRampToValueAtTime(0.0001, holdEnd + rel);
       src.connect(g);
-      g.connect(this.comp);
+      g.connect(dest);
       src.start(startT);
       src.stop(holdEnd + rel + 0.015);
     } else {
       g.gain.value = gainVal;
       src.connect(g);
-      g.connect(this.comp);
+      g.connect(dest);
       src.start(startT);
     }
   },
@@ -3025,7 +3135,7 @@ const rhythm = {
     const spec = INST_PREVIEW_HIT[inst];
     if (!spec || !this.loaded || !this.ctx) return;
     const now = this.ctx.currentTime + 0.005;
-    this.triggerSample(spec.sample, now, spec.gain * (INST_MIX[inst] || 0.7), spec.rate, spec.dur || null);
+    this.triggerSample(spec.sample, now, spec.gain * (INST_MIX[inst] || 0.7), spec.rate, spec.dur || null, spec);
     this.flashLed(inst, now);
   },
 
@@ -3060,9 +3170,9 @@ const rhythm = {
   getCurrentPhraseBar() {
     if (state.mode3d === 'combo' && state.activeComboId && state.comboStepIdx >= 0) {
       const st = GRAPH_DATA.combos[state.activeComboId]?.steps[state.comboStepIdx];
-      if (st && st.bar != null) return (Math.max(1, Number(st.bar)) - 1) % 2;
+      if (st && st.bar != null) return (Math.max(1, Number(st.bar)) - 1) % 4;
     }
-    return this.loopPhraseBar & 1;
+    return this.loopPhraseBar % 4;
   },
 
   peekNextHalfBarMeta(curBeat, curPhraseBar) {
@@ -3071,15 +3181,15 @@ const rhythm = {
       if (!c) return null;
       if (state.comboStepIdx + 1 < c.steps.length) {
         const nxt = c.steps[state.comboStepIdx + 1];
-        return { beat: nxt.resolved_in.beat, phraseBar: (Math.max(1, Number(nxt.bar) || 1) - 1) % 2 };
+        return { beat: nxt.resolved_in.beat, phraseBar: (Math.max(1, Number(nxt.bar) || 1) - 1) % 4 };
       }
       if (state.loop3d) {
         const nxt = c.steps[0];
-        return { beat: nxt.resolved_in.beat, phraseBar: (Math.max(1, Number(nxt.bar) || 1) - 1) % 2 };
+        return { beat: nxt.resolved_in.beat, phraseBar: (Math.max(1, Number(nxt.bar) || 1) - 1) % 4 };
       }
       return null;
     }
-    return state.loop3d ? { beat: curBeat, phraseBar: curPhraseBar ^ 1 } : null;
+    return state.loop3d ? { beat: curBeat, phraseBar: (curPhraseBar + 1) % 4 } : null;
   },
 
   scheduleAhead() {
@@ -3117,20 +3227,19 @@ const rhythm = {
       if (slotTime < now - 0.03) continue; // skip stale slots after tab switch
 
       const k = ((g % 8) + 8) % 8;
-      // Map half-bar 8th-note k (0..7) to continuous 32-slot (16-beat, 2-bar) Salsa cycle:
-      // Bar 1 (phraseBar=0): 123 -> [30,31,0..5], 567 -> [6..13]
-      // Bar 2 (phraseBar=1): 123 -> [14,15,16..21], 567 -> [22..29]
-      const baseSlot32 = (meta.beat === 1) ? ((meta.phraseBar * 16 + 30) % 32) : (meta.phraseBar * 16 + 6);
-      const slot32 = (baseSlot32 + k) % 32;
+      // Map half-bar 8th-note k (0..7) to continuous 64-slot (32-beat, 4-bar) Salsa cycle:
+      // Bar 1 (pb=0): 123 -> [62,63,0..5], 567 -> [6..13]; Bar 2..4 continue seamlessly
+      const baseSlot64 = (meta.beat === 1) ? ((meta.phraseBar * 16 + 62) % 64) : (meta.phraseBar * 16 + 6);
+      const slot64 = (baseSlot64 + k) % 64;
 
       for (const [inst, enabled] of Object.entries(state.instruments)) {
         if (!enabled) continue;
-        const hits = getHitsForSlot(inst, slot32, state.claveDir, eighthDur);
+        const hits = getHitsForSlot(inst, slot64, state.claveDir, eighthDur);
         if (!hits) continue;
         const mix = INST_MIX[inst] || 0.7;
         let flashed = false;
         for (const h of hits) {
-          this.triggerSample(h.sample, slotTime, h.gain * mix, h.rate || 1.0, h.dur || null);
+          this.triggerSample(h.sample, slotTime, h.gain * mix, h.rate || 1.0, h.dur || null, h);
           if (h.accent && !flashed) {
             this.flashLed(inst, slotTime);
             flashed = true;
@@ -3150,6 +3259,7 @@ const rhythm = {
       clearInterval(this.timerId);
       this.timerId = null;
     }
+    this.stopActiveSax();
   },
 
   syncTransport() {
@@ -3326,7 +3436,7 @@ function tick() {
           state.u3d = 1; state.playing3d = false; state.comboPlaying = false; syncPlayBtn();
         }
       } else if (state.loop3d) {
-        rhythm.loopPhraseBar ^= 1;
+        rhythm.loopPhraseBar = (rhythm.loopPhraseBar + 1) % 4;
         wrapAdvance();
       } else {
         state.u3d = 1; state.playing3d = false; syncPlayBtn();
@@ -3408,6 +3518,7 @@ function initUI() {
     const inst = btn.dataset.inst;
     const nextOn = !state.instruments[inst];
     state.instruments[inst] = nextOn;
+    if (inst === 'sax' && !nextOn) rhythm.stopActiveSax();
     if (nextOn && !state.rhythmEnabled) {
       await setRhythmEnabled(true);
     } else {
@@ -3426,6 +3537,7 @@ function initUI() {
     const pmap = RHYTHM_PRESETS[e.target.value];
     if (!pmap) return;
     Object.assign(state.instruments, pmap);
+    if (!state.instruments.sax) rhythm.stopActiveSax();
     if (!state.rhythmEnabled) {
       await setRhythmEnabled(true);
     } else {

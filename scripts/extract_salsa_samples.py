@@ -57,13 +57,15 @@ SALSA_SAMPLES: list[tuple[str, int, int, int, int, float, float, str]] = [
     ("piano_f4",    0, 0, 65, 112, 0.40, 0.60, "80k"),  # F4
     ("piano_g4",    0, 0, 67, 112, 0.40, 0.60, "80k"),  # G4
 
-    # --- Tenor Saxophone (GM #66) for Salsa Moña / Horn Riff (G4..E5) ---
-    ("sax_g4",      0, 66, 67, 114, 0.45, 0.62, "80k"),  # G4
-    ("sax_a4",      0, 66, 69, 114, 0.45, 0.62, "80k"),  # A4
-    ("sax_b4",      0, 66, 71, 114, 0.45, 0.62, "80k"),  # B4
-    ("sax_c5",      0, 66, 72, 115, 0.45, 0.62, "80k"),  # C5
-    ("sax_d5",      0, 66, 74, 115, 0.45, 0.62, "80k"),  # D5
-    ("sax_e5",      0, 66, 76, 116, 0.45, 0.62, "80k"),  # E5
+    # --- Expressive Alto Saxophone (GM #65) for Lyrical Salsa Melody (C4..C5) ---
+    ("sax_c4",      0, 65, 60, 108, 1.65, 1.90, "80k"),  # C4
+    ("sax_d4",      0, 65, 62, 108, 1.65, 1.90, "80k"),  # D4
+    ("sax_e4",      0, 65, 64, 110, 1.65, 1.90, "80k"),  # E4
+    ("sax_f4",      0, 65, 65, 110, 1.65, 1.90, "80k"),  # F4
+    ("sax_g4",      0, 65, 67, 110, 1.65, 1.90, "80k"),  # G4
+    ("sax_a4",      0, 65, 69, 110, 1.65, 1.90, "80k"),  # A4
+    ("sax_b4",      0, 65, 71, 110, 1.65, 1.90, "80k"),  # B4
+    ("sax_c5",      0, 65, 72, 110, 1.65, 1.90, "80k"),  # C5
 ]
 
 
@@ -80,7 +82,7 @@ def encode_vlq(value: int) -> bytes:
 def write_single_note_midi(
     path: Path, channel: int, program: int, note: int, velocity: int, dur_sec: float, tail_sec: float
 ) -> None:
-    """Write a minimal Type-0 MIDI file triggering one note on the given channel & GM program."""
+    """Write a minimal Type-0 MIDI file triggering one note (with breath swell + vibrato for Sax)."""
     ppq = 480
     tempo_us = 500_000  # 120 BPM => 960 ticks per second
     ticks_per_sec = ppq * (1_000_000 / tempo_us)
@@ -93,10 +95,30 @@ def write_single_note_midi(
     events += encode_vlq(0) + bytes([0xFF, 0x51, 0x03]) + tempo_us.to_bytes(3, "big")
     # Program change
     events += encode_vlq(0) + bytes([0xC0 | ch, program & 0x7F])
-    # Note On
-    events += encode_vlq(0) + bytes([0x90 | ch, note & 0x7F, velocity & 0x7F])
-    # Note Off
-    events += encode_vlq(dur_ticks) + bytes([0x80 | ch, note & 0x7F, 0x00])
+
+    if ch == 0 and program in (65, 66):
+        # Expressive Saxophone: gentle breath swell (CC#11) + natural delayed vibrato (CC#1)
+        events += encode_vlq(0) + bytes([0xB0 | ch, 1, 0])    # Mod wheel 0 at onset
+        events += encode_vlq(0) + bytes([0xB0 | ch, 11, 86])  # Soft breath start
+        events += encode_vlq(0) + bytes([0x90 | ch, note & 0x7F, velocity & 0x7F])
+        elapsed = 0
+        # Smooth breath swell over ~115ms (110 ticks)
+        for dt, expr in ((28, 98), (28, 110), (28, 120), (28, 126)):
+            events += encode_vlq(dt) + bytes([0xB0 | ch, 11, expr])
+            elapsed += dt
+        # Natural delayed vibrato blooming smoothly from ~260ms onward
+        for dt, mod in ((150, 18), (150, 34), (160, 46), (180, 52)):
+            if elapsed + dt < dur_ticks:
+                events += encode_vlq(dt) + bytes([0xB0 | ch, 1, mod])
+                elapsed += dt
+        rem_ticks = max(1, dur_ticks - elapsed)
+        events += encode_vlq(rem_ticks) + bytes([0x80 | ch, note & 0x7F, 0x00])
+    else:
+        # Note On
+        events += encode_vlq(0) + bytes([0x90 | ch, note & 0x7F, velocity & 0x7F])
+        # Note Off
+        events += encode_vlq(dur_ticks) + bytes([0x80 | ch, note & 0x7F, 0x00])
+
     # End of Track after tail
     events += encode_vlq(tail_ticks) + bytes([0xFF, 0x2F, 0x00])
 
