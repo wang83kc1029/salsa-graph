@@ -176,7 +176,8 @@
             <span class="w-px h-4 bg-[var(--border)] mx-0.5 hidden sm:inline-block"></span>
             <button data-inst="bass" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Bass (Tumbao I-IV-V-IV) — C→F→G→F anticipated on 2&amp;, 4, 6&amp;, 8"><span class="inst-led"></span><span>Bass</span></button>
             <button data-inst="piano" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Piano (Montuno 3) — Warm mid-register Acoustic Grand Piano C→F→G→F (follows 2-3 / 3-2 Clave)"><span class="inst-led"></span><span>Piano</span></button>
-            <button data-inst="sax" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Saxophone (Lyrical Alto) — Smooth singing Salsa Romántica melody in C Major with warm reverb"><span class="inst-led"></span><span>Sax</span></button>
+            <button data-inst="sax1" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Sax 1 (Salsa Romántica) — Syncopated lyrical Alto Sax with Latin chromatic turns (Eb/F#/Bb) &amp; warm reverb"><span class="inst-led"></span><span>Sax 1</span></button>
+            <button data-inst="sax2" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Sax 2 (Salsa Mambo) — Punchy club Tenor Sax + Brass Moña horn riff"><span class="inst-led"></span><span>Sax 2</span></button>
           </div>
           <div class="inline-flex flex-wrap items-center gap-1.5">
             <span id="rhythm-mode-badge" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[10px] font-medium text-[var(--muted-foreground)]" title="Move/Preview uses Claves + Congas + Mic; click Play Combo to unlock and customize the full band">🔒 Move Mix · Full band on Play Combo</span>
@@ -330,7 +331,8 @@ const state = {
     maracas: false,
     bass: true,
     piano: true,
-    sax: true,
+    sax1: true,
+    sax2: false,
   },
   // 2D Graph
   view: { x: 0, y: 0, scale: 1 },
@@ -2657,14 +2659,15 @@ const RHYTHM_SAMPLES = [
   'maracas',
   'bass_c2', 'bass_f2', 'bass_g2',
   'piano_c3', 'piano_e3', 'piano_f3', 'piano_g3', 'piano_a3', 'piano_b3', 'piano_c4', 'piano_d4', 'piano_e4', 'piano_f4', 'piano_g4',
-  'sax_c4', 'sax_d4', 'sax_e4', 'sax_f4', 'sax_g4', 'sax_a4', 'sax_b4', 'sax_c5',
+  'sax_c4', 'sax_d4', 'sax_eb4', 'sax_e4', 'sax_f4', 'sax_fs4', 'sax_g4', 'sax_a4', 'sax_bb4', 'sax_b4', 'sax_c5',
+  'mambo_g4', 'mambo_a4', 'mambo_bb4', 'mambo_b4', 'mambo_c5', 'mambo_d5', 'mambo_e5',
   'voice_1', 'voice_2', 'voice_3', 'voice_5', 'voice_6', 'voice_7',
 ];
 
 const MOVE_PREVIEW_INSTRUMENTS = {
   claves: true,  congas: true,  mic: true,
   campana: false, bongos: false, timbales: false, guiro: false, maracas: false,
-  bass: false,   piano: false,  sax: false,
+  bass: false,   piano: false,  sax1: false, sax2: false,
 };
 
 function isComboAudioMode() {
@@ -2678,11 +2681,11 @@ function getEffectiveInstruments() {
 const MASTER_GAIN_SCALE = 0.5;
 
 const RHYTHM_PRESETS = {
-  salsa_band: { claves: true,  congas: true,  mic: true,  campana: false, bongos: false, timbales: false, guiro: false, maracas: false, bass: true,  piano: true,  sax: true  },
-  on2_basic:  { claves: true,  congas: true,  mic: true,  campana: false, bongos: false, timbales: false, guiro: false, maracas: false, bass: false, piano: false, sax: false },
-  timing:     { claves: false, congas: true,  mic: true,  campana: true,  bongos: false, timbales: false, guiro: false, maracas: true,  bass: true,  piano: false, sax: false },
-  perc_only:  { claves: true,  congas: true,  mic: false, campana: true,  bongos: true,  timbales: true,  guiro: true,  maracas: true,  bass: false, piano: false, sax: false },
-  full:       { claves: true,  congas: true,  mic: true,  campana: true,  bongos: true,  timbales: true,  guiro: true,  maracas: true,  bass: true,  piano: true,  sax: true  },
+  salsa_band: { claves: true,  congas: true,  mic: true,  campana: false, bongos: false, timbales: false, guiro: false, maracas: false, bass: true,  piano: true,  sax1: true,  sax2: false },
+  on2_basic:  { claves: true,  congas: true,  mic: true,  campana: false, bongos: false, timbales: false, guiro: false, maracas: false, bass: false, piano: false, sax1: false, sax2: false },
+  timing:     { claves: false, congas: true,  mic: true,  campana: true,  bongos: false, timbales: false, guiro: false, maracas: true,  bass: true,  piano: false, sax1: false, sax2: false },
+  perc_only:  { claves: true,  congas: true,  mic: false, campana: true,  bongos: true,  timbales: true,  guiro: true,  maracas: true,  bass: false, piano: false, sax1: false, sax2: false },
+  full:       { claves: true,  congas: true,  mic: true,  campana: true,  bongos: true,  timbales: true,  guiro: true,  maracas: true,  bass: true,  piano: true,  sax1: false, sax2: true  },
 };
 
 const INST_MIX = {
@@ -2696,7 +2699,8 @@ const INST_MIX = {
   maracas: 0.44,
   bass: 0.96,
   piano: 0.64,
-  sax: 0.48,
+  sax1: 0.48,
+  sax2: 0.46,
 };
 
 const INST_PREVIEW_HIT = {
@@ -2710,7 +2714,8 @@ const INST_PREVIEW_HIT = {
   maracas:  { sample: 'maracas',     gain: 0.85, rate: 1.00 },
   bass:     { sample: 'bass_c2',     gain: 0.95, rate: 1.00, dur: 0.55 },
   piano:    { sample: 'piano_c4',    gain: 0.90, rate: 1.00, dur: 0.36 },
-  sax:      { sample: 'sax_a4',      gain: 0.92, rate: 1.00, dur: 1.15, sax: true, scoop: true },
+  sax1:     { sample: 'sax_a4',      gain: 0.92, rate: 1.00, dur: 1.10, sax: true, scoop: true },
+  sax2:     { sample: 'mambo_c5',    gain: 0.92, rate: 1.00, dur: 0.42, mambo: true },
 };
 
 // 32-slot (16-beat, 2-bar) Salsa grid: slot16 = slot32 % 16
@@ -2860,45 +2865,92 @@ function getHitsForSlot(inst, slot32, claveDir, eighthDur = 0.25) {
     }
   }
 
-  if (inst === 'sax') {
-    // Lyrical 32-beat (4-bar, 64-slot) Salsa Romántica Alto Sax melody over I-IV-V-IV (C -> F -> G -> F)
-    // Long singing legato phrases with natural breaths, warm vibrato, and subtle romantic pitch scoops
+  if (inst === 'sax1') {
+    // Sax 1 — Salsa Romántica Lyrical Alto Sax (64-slot / 4-bar over C -> F -> G -> F)
+    // Syncopated Latin phrasing: enters on upbeats (8&, 1&, 4&), uses Eb->E, F#->G, Bb->A (C7->F) color tones + breath rests
     const s64 = ((slot32 % 64) + 64) % 64;
-    const note = (sample, beats8, gain = 0.88, scoop = false, accent = false) => ([{
+    const note = (sample, beats8, gain = 0.90, scoop = false, accent = false) => ([{
       sample,
       gain,
       rate: 1.0,
-      dur: Math.min(1.80, beats8 * eighthDur),
+      dur: Math.min(1.65, beats8 * eighthDur),
       sax: true,
       scoop,
       accent,
     }]);
     switch (s64) {
-      // Bar 1 (0..15): Opening lyrical call
-      case 0:  return note('sax_e4', 5.0, 0.88, true,  true);   // Beat 1: warm singing E4 (2.5 beats)
-      case 5:  return note('sax_a4', 4.0, 0.92, true,  true);   // Beat 3&: soulful leap to A4 on IV
-      case 9:  return note('sax_g4', 3.0, 0.86, false, false);  // Beat 5&: sighing G4 on V
-      case 12: return note('sax_f4', 1.1, 0.82, false, false);  // Beat 7: F4 passing
-      case 13: return note('sax_e4', 2.0, 0.84, false, false);  // Beat 7&: gentle E4 release + breath on 8&
-      // Bar 2 (16..31): Tender warm answer
-      case 16: return note('sax_g4', 5.0, 0.88, true,  true);   // Beat 1: warm G4 (2.5 beats)
-      case 21: return note('sax_f4', 2.0, 0.84, false, false);  // Beat 3&: F4
-      case 23: return note('sax_d4', 4.0, 0.86, false, false);  // Beat 4&: warm D4 anticipating V
-      case 27: return note('sax_c4', 3.8, 0.84, false, false);  // Beat 6&: deep warm C4 rest + breath
-      // Bar 3 (32..47): Romantic soaring peak (C5)
-      case 32: return note('sax_g4', 2.0, 0.86, false, false);  // Beat 1: pickup G4
-      case 34: return note('sax_a4', 1.1, 0.88, false, false);  // Beat 2: step up A4
-      case 35: return note('sax_c5', 5.0, 0.96, true,  true);   // Beat 2&: emotional peak C5 on IV!
-      case 40: return note('sax_b4', 2.0, 0.88, false, false);  // Beat 5: singing B4 on V
-      case 42: return note('sax_a4', 1.1, 0.86, false, false);  // Beat 6: A4 passing
-      case 43: return note('sax_g4', 3.8, 0.88, false, true);   // Beat 6&: warm G4 + breath
-      // Bar 4 (48..63): Sweet resolution & breathing space
-      case 48: return note('sax_e4', 2.0, 0.84, false, false);  // Beat 1: E4
-      case 50: return note('sax_g4', 1.1, 0.86, false, false);  // Beat 2: G4
-      case 51: return note('sax_a4', 3.0, 0.90, true,  true);   // Beat 2&: tender A4 on IV
-      case 54: return note('sax_g4', 3.0, 0.86, false, false);  // Beat 4: G4 on V
-      case 57: return note('sax_f4', 1.1, 0.82, false, false);  // Beat 5&: F4 passing
-      case 58: return note('sax_e4', 4.5, 0.84, false, false);  // Beat 6: long tender resolution into reverb!
+      // Bar 1 (0..15): Signature Latin flourish (8& Eb -> E -> G -> Bb -> anticipated A on 2&!)
+      case 0:  return note('sax_e4',  1.05, 0.84, false, false);
+      case 1:  return note('sax_g4',  1.05, 0.86, false, false);
+      case 2:  return note('sax_bb4', 1.05, 0.92, false, false);  // C7 Salsa spice!
+      case 3:  return note('sax_a4',  3.50, 0.96, true,  true);   // Beat 2& anticipated singing A4 on IV!
+      case 7:  return note('sax_fs4', 0.95, 0.84, false, false);  // Beat 4& chromatic lift F# -> G!
+      case 8:  return note('sax_g4',  2.30, 0.88, false, false);  // Beat 5 warm G4 on V
+      case 11: return note('sax_f4',  1.05, 0.84, false, false);  // Beat 6& F4
+      case 12: return note('sax_e4',  2.10, 0.86, false, false);  // Beat 7 gentle E4 + breath on 8, 8&
+      // Bar 2 (16..31): Syncopated answer starting on 1& with chromatic climb into Bar 3
+      case 17: return note('sax_g4',  1.05, 0.86, false, false);  // Beat 1&
+      case 18: return note('sax_bb4', 1.05, 0.92, false, false);  // Beat 2 C7 tension
+      case 19: return note('sax_a4',  2.00, 0.92, true,  true);   // Beat 2& anticipated A4
+      case 21: return note('sax_f4',  1.60, 0.84, false, false);  // Beat 3&
+      case 23: return note('sax_d4',  3.40, 0.86, false, false);  // Beat 4& anticipated warm D4 on V
+      case 27: return note('sax_e4',  1.05, 0.82, false, false);  // Beat 6& chromatic turnaround climb
+      case 28: return note('sax_f4',  1.05, 0.84, false, false);
+      case 29: return note('sax_fs4', 1.05, 0.88, false, false);  // F# -> G!
+      case 30: return note('sax_g4',  1.80, 0.88, false, false);  // Beat 8 G4
+      // Bar 3 (32..47): Romantic soaring peak (1& G -> Bb -> anticipated C5 on 2&!)
+      case 33: return note('sax_g4',  1.05, 0.88, false, false);  // Beat 1&
+      case 34: return note('sax_bb4', 1.05, 0.92, false, false);  // Beat 2 C7 lift
+      case 35: return note('sax_c5',  3.80, 0.98, true,  true);   // Beat 2& emotional peak C5!
+      case 39: return note('sax_b4',  1.70, 0.90, false, false);  // Beat 4& anticipated B4 on V
+      case 41: return note('sax_a4',  1.05, 0.86, false, false);  // Beat 5&
+      case 42: return note('sax_g4',  1.05, 0.86, false, false);  // Beat 6
+      case 43: return note('sax_a4',  3.10, 0.90, true,  true);   // Beat 6& locks with Clave 6& + breath on 8!
+      // Bar 4 (48..63): Classic Salsa turnaround & breathing space -> 8& Eb4 pickup back to Bar 1
+      case 49: return note('sax_e4',  1.05, 0.84, false, false);  // Beat 1&
+      case 50: return note('sax_g4',  1.05, 0.86, false, false);  // Beat 2
+      case 51: return note('sax_a4',  2.00, 0.90, true,  true);   // Beat 2&
+      case 53: return note('sax_g4',  1.05, 0.84, false, false);  // Beat 3&
+      case 54: return note('sax_fs4', 0.95, 0.86, false, false);  // Beat 4 F# -> G!
+      case 55: return note('sax_g4',  2.80, 0.90, false, false);  // Beat 4& anticipated G4
+      case 58: return note('sax_f4',  1.05, 0.82, false, false);  // Beat 6
+      case 59: return note('sax_e4',  2.70, 0.86, false, false);  // Beat 6& tender E4 resolution + breath on 8
+      case 63: return note('sax_eb4', 0.90, 0.84, false, false);  // Beat 8& chromatic Eb4 pickup into Bar 1!
+      default: return null;
+    }
+  }
+
+  if (inst === 'sax2') {
+    // Sax 2 — Dance-floor Salsa Mambo / Moña Horn Section (Tenor Sax + Brass unison, 32-slot / 16-beat over C7->F->G->F)
+    const s32 = ((slot32 % 32) + 32) % 32;
+    const hit = (sample, beats8, gain = 0.92, accent = false) => ([{
+      sample,
+      gain,
+      rate: 1.0,
+      dur: Math.min(0.68, beats8 * eighthDur),
+      mambo: true,
+      accent,
+    }]);
+    switch (s32) {
+      // Bar 1 (0..15): Classic punchy Mambo call with Bb4 dominant funk
+      case 0:  return hit('mambo_c5',  0.85, 0.88, false); // Beat 1
+      case 2:  return hit('mambo_bb4', 0.85, 0.92, false); // Beat 2 C7 Salsa bite!
+      case 3:  return hit('mambo_a4',  1.75, 0.96, true);  // Beat 2& anticipated punch on IV!
+      case 6:  return hit('mambo_b4',  0.85, 0.86, false); // Beat 4
+      case 7:  return hit('mambo_d5',  1.85, 0.96, true);  // Beat 4& anticipated punch on V!
+      case 10: return hit('mambo_b4',  0.85, 0.86, false); // Beat 6
+      case 11: return hit('mambo_c5',  1.95, 0.98, true);  // Beat 6& Clave-locked punch on IV!
+      case 15: return hit('mambo_g4',  0.85, 0.86, false); // Beat 8& upbeat kick into Bar 2
+      // Bar 2 (16..31): Energetic Mambo response + syncopated turnaround
+      case 16: return hit('mambo_c5',  0.85, 0.90, false); // Beat 1
+      case 18: return hit('mambo_e5',  0.85, 0.94, false); // Beat 2 bright horn lift
+      case 19: return hit('mambo_c5',  1.55, 0.94, true);  // Beat 2&
+      case 21: return hit('mambo_a4',  1.25, 0.88, false); // Beat 3&
+      case 23: return hit('mambo_d5',  1.75, 0.96, true);  // Beat 4& anticipated V
+      case 25: return hit('mambo_b4',  0.90, 0.88, false); // Beat 5&
+      case 27: return hit('mambo_c5',  1.30, 0.96, true);  // Beat 6&
+      case 29: return hit('mambo_a4',  0.90, 0.88, false); // Beat 7&
+      case 31: return hit('mambo_g4',  0.85, 0.90, true);  // Beat 8& kick right back into Bar 1!
       default: return null;
     }
   }
@@ -3026,17 +3078,34 @@ const rhythm = {
       saxDry.gain.value = 0.76;
       const saxConv = this.ctx.createConvolver();
       saxConv.buffer = this.createWarmHallIR(this.ctx, 1.45, 2.8);
-      const saxWet = this.ctx.createGain();
-      saxWet.gain.value = 0.44;
+      const saxSend = this.ctx.createGain();
+      saxSend.gain.value = 0.44;
 
       saxIn.connect(saxWarm);
       saxWarm.connect(saxLP);
       saxLP.connect(saxDry);
       saxDry.connect(comp);
-      saxLP.connect(saxConv);
-      saxConv.connect(saxWet);
-      saxWet.connect(comp);
+      saxLP.connect(saxSend);
+      saxSend.connect(saxConv);
+      saxConv.connect(comp);
       this.saxBus = saxIn;
+
+      // Punchy Salsa Mambo Horn bus for Sax 2: crisp presence + light club room ambience
+      const mamboIn = this.ctx.createGain();
+      const mamboLP = this.ctx.createBiquadFilter();
+      mamboLP.type = 'lowpass';
+      mamboLP.frequency.value = 5200;
+      mamboLP.Q.value = 0.6;
+      const mamboDry = this.ctx.createGain();
+      mamboDry.gain.value = 0.88;
+      const mamboSend = this.ctx.createGain();
+      mamboSend.gain.value = 0.20;
+      mamboIn.connect(mamboLP);
+      mamboLP.connect(mamboDry);
+      mamboDry.connect(comp);
+      mamboLP.connect(mamboSend);
+      mamboSend.connect(saxConv);
+      this.mamboBus = mamboIn;
     }
     if (this.ctx.state === 'suspended') {
       try { await this.ctx.resume(); } catch (_) {}
@@ -3106,6 +3175,7 @@ const rhythm = {
     const buf = this.buffers[sampleKey];
     if (!buf || !this.ctx || !this.comp) return;
     const isSax = Boolean(opts && opts.sax && this.saxBus);
+    const isMambo = Boolean(opts && opts.mambo && this.mamboBus);
     const startT = Math.max(this.ctx.currentTime, whenSec);
 
     if (isSax) {
@@ -3124,7 +3194,7 @@ const rhythm = {
     }
 
     const g = this.ctx.createGain();
-    const dest = isSax ? this.saxBus : this.comp;
+    const dest = isSax ? this.saxBus : (isMambo ? this.mamboBus : this.comp);
     if (isSax) {
       const playDur = Math.min(buf.duration - 0.03, durSec || 1.2);
       const atk = 0.028; // soft breathy onset
@@ -3592,7 +3662,7 @@ function initUI() {
     const inst = btn.dataset.inst;
     const nextOn = !state.instruments[inst];
     state.instruments[inst] = nextOn;
-    if (inst === 'sax' && !nextOn) rhythm.stopActiveSax();
+    if (inst === 'sax1' && !nextOn) rhythm.stopActiveSax();
     if (nextOn && !state.rhythmEnabled) {
       await setRhythmEnabled(true);
     } else {
@@ -3612,7 +3682,7 @@ function initUI() {
     const pmap = RHYTHM_PRESETS[e.target.value];
     if (!pmap) return;
     Object.assign(state.instruments, pmap);
-    if (!state.instruments.sax) rhythm.stopActiveSax();
+    if (!state.instruments.sax1) rhythm.stopActiveSax();
     if (!state.rhythmEnabled) {
       await setRhythmEnabled(true);
     } else {

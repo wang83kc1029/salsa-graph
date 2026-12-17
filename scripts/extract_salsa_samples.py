@@ -57,15 +57,27 @@ SALSA_SAMPLES: list[tuple[str, int, int, int, int, float, float, str]] = [
     ("piano_f4",    0, 0, 65, 112, 0.40, 0.60, "80k"),  # F4
     ("piano_g4",    0, 0, 67, 112, 0.40, 0.60, "80k"),  # G4
 
-    # --- Expressive Alto Saxophone (GM #65) for Lyrical Salsa Melody (C4..C5) ---
+    # --- Expressive Alto Saxophone (GM #65) for Lyrical Salsa Romántica Sax 1 (C4..C5 + Latin chromatics) ---
     ("sax_c4",      0, 65, 60, 108, 1.65, 1.90, "80k"),  # C4
     ("sax_d4",      0, 65, 62, 108, 1.65, 1.90, "80k"),  # D4
+    ("sax_eb4",     0, 65, 63, 110, 1.10, 1.35, "80k"),  # Eb4 (Latin blues approach -> E4)
     ("sax_e4",      0, 65, 64, 110, 1.65, 1.90, "80k"),  # E4
     ("sax_f4",      0, 65, 65, 110, 1.65, 1.90, "80k"),  # F4
+    ("sax_fs4",     0, 65, 66, 110, 1.10, 1.35, "80k"),  # F#4 (Latin chromatic lift -> G4)
     ("sax_g4",      0, 65, 67, 110, 1.65, 1.90, "80k"),  # G4
     ("sax_a4",      0, 65, 69, 110, 1.65, 1.90, "80k"),  # A4
+    ("sax_bb4",     0, 65, 70, 110, 1.25, 1.50, "80k"),  # Bb4 (C7 -> F Salsa turnaround!)
     ("sax_b4",      0, 65, 71, 110, 1.65, 1.90, "80k"),  # B4
     ("sax_c5",      0, 65, 72, 110, 1.65, 1.90, "80k"),  # C5
+
+    # --- Salsa Mambo Horn Section (Tenor Sax GM #66 + Brass GM #61 unison) for Sax 2 ---
+    ("mambo_g4",    0, 166, 67, 116, 0.55, 0.78, "80k"),  # G4
+    ("mambo_a4",    0, 166, 69, 116, 0.55, 0.78, "80k"),  # A4
+    ("mambo_bb4",   0, 166, 70, 116, 0.55, 0.78, "80k"),  # Bb4
+    ("mambo_b4",    0, 166, 71, 116, 0.55, 0.78, "80k"),  # B4
+    ("mambo_c5",    0, 166, 72, 118, 0.55, 0.78, "80k"),  # C5
+    ("mambo_d5",    0, 166, 74, 118, 0.55, 0.78, "80k"),  # D5
+    ("mambo_e5",    0, 166, 76, 118, 0.55, 0.78, "80k"),  # E5
 ]
 
 
@@ -82,7 +94,7 @@ def encode_vlq(value: int) -> bytes:
 def write_single_note_midi(
     path: Path, channel: int, program: int, note: int, velocity: int, dur_sec: float, tail_sec: float
 ) -> None:
-    """Write a minimal Type-0 MIDI file triggering one note (with breath swell + vibrato for Sax)."""
+    """Write a minimal Type-0 MIDI file triggering one note (supports expressive Sax and Mambo Sax+Brass layer)."""
     ppq = 480
     tempo_us = 500_000  # 120 BPM => 960 ticks per second
     ticks_per_sec = ppq * (1_000_000 / tempo_us)
@@ -93,10 +105,18 @@ def write_single_note_midi(
     events = bytearray()
     # Set Tempo meta event
     events += encode_vlq(0) + bytes([0xFF, 0x51, 0x03]) + tempo_us.to_bytes(3, "big")
-    # Program change
-    events += encode_vlq(0) + bytes([0xC0 | ch, program & 0x7F])
 
-    if ch == 0 and program in (65, 66):
+    if ch == 0 and program == 166:
+        # Layered Salsa Mambo Horn Section: Ch0 Tenor Sax (GM#66) + Ch1 Brass Section (GM#61) unison punch
+        events += encode_vlq(0) + bytes([0xC0, 66])
+        events += encode_vlq(0) + bytes([0xC1, 61])
+        events += encode_vlq(0) + bytes([0x90, note & 0x7F, min(127, velocity)])
+        events += encode_vlq(0) + bytes([0x91, note & 0x7F, min(127, int(velocity * 0.76))])
+        events += encode_vlq(dur_ticks) + bytes([0x80, note & 0x7F, 0x00])
+        events += encode_vlq(0) + bytes([0x81, note & 0x7F, 0x00])
+    elif ch == 0 and program in (65, 66):
+        # Program change
+        events += encode_vlq(0) + bytes([0xC0 | ch, program & 0x7F])
         # Expressive Saxophone: gentle breath swell (CC#11) + natural delayed vibrato (CC#1)
         events += encode_vlq(0) + bytes([0xB0 | ch, 1, 0])    # Mod wheel 0 at onset
         events += encode_vlq(0) + bytes([0xB0 | ch, 11, 86])  # Soft breath start
@@ -114,6 +134,8 @@ def write_single_note_midi(
         rem_ticks = max(1, dur_ticks - elapsed)
         events += encode_vlq(rem_ticks) + bytes([0x80 | ch, note & 0x7F, 0x00])
     else:
+        # Program change
+        events += encode_vlq(0) + bytes([0xC0 | ch, program & 0x7F])
         # Note On
         events += encode_vlq(0) + bytes([0x90 | ch, note & 0x7F, velocity & 0x7F])
         # Note Off
