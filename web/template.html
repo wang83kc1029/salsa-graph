@@ -92,32 +92,38 @@
   <main id="stage-main" class="relative flex-1 min-h-0 w-full overflow-hidden bg-[var(--background)]">
     <canvas id="stage3d" class="absolute inset-0 w-full h-full block"></canvas>
 
-    <!-- Left Collapsed Pill (shown when Left HUD is collapsed) -->
-    <button id="btn-left-expand" type="button" class="hidden pointer-events-auto absolute top-3 left-3 z-20 px-2.5 py-1.5 rounded-full hud-glass border border-[var(--border)] shadow-md text-xs font-medium text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer items-center gap-1">
-      <span>Controls</span><span class="text-[var(--muted-foreground)]">›</span>
-    </button>
-
-    <!-- Left Floating HUD Column: Pose Control (Top) + Vertically Centered Move Panel -->
-    <div id="left-dock-col" class="pointer-events-none absolute top-3 bottom-14 left-3 z-20 flex flex-col gap-2 max-w-[min(45vw,520px)]">
-      <!-- Top-Left Floating Pose Control -->
-      <div id="pose-control-wrap" class="pointer-events-auto relative hud-glass border border-[var(--border)] rounded-xl shadow-lg overflow-hidden shrink-0">
-        <button id="btn-left-collapse" type="button" title="Collapse left controls" class="absolute top-1.5 right-1.5 z-10 w-5 h-5 rounded-md border border-[var(--border)] bg-[var(--card)]/90 text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] flex items-center justify-center text-xs leading-none cursor-pointer transition">‹</button>
-        <div id="pose-control-bar" class="px-2.5 py-2 pr-8 flex flex-col gap-1.5 text-[11px]"></div>
+    <!-- Left Floating HUD Column: Independent Pose Control (Top) + Vertically Centered Move Panel -->
+    <div id="left-dock-col" class="pointer-events-none absolute top-3 bottom-14 left-3 z-20 flex flex-col items-start gap-2 max-w-[min(45vw,520px)]">
+      <!-- Top-Left Collapsible Pose Control -->
+      <div id="pose-dock" class="pointer-events-none shrink-0 flex flex-col items-start">
+        <button id="btn-pose-expand" type="button" class="hidden pointer-events-auto px-3 py-1.5 rounded-full hud-glass border border-[var(--border)] shadow-md text-xs font-semibold text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer items-center gap-1.5">
+          <span>Pose</span>
+          <span class="text-[var(--primary)] font-bold text-sm leading-none">+</span>
+        </button>
+        <div id="pose-control-wrap" class="pointer-events-auto relative hud-glass border border-[var(--border)] rounded-xl shadow-lg overflow-hidden">
+          <button id="btn-pose-collapse" type="button" title="Minimize Pose Control" class="absolute top-1.5 right-1.5 z-10 w-5 h-5 rounded-md border border-[var(--border)] bg-[var(--card)]/90 text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] flex items-center justify-center text-[11px] font-bold leading-none cursor-pointer transition">−</button>
+          <div id="pose-control-bar" class="px-2.5 py-2 pr-8 flex flex-col gap-1.5 text-[11px]"></div>
+        </div>
       </div>
 
-      <!-- Vertically-Centered Move Floating Panel -->
-      <div class="flex-1 min-h-0 flex items-center pointer-events-none">
+      <!-- Vertically-Centered Collapsible Move Floating Panel -->
+      <div id="move-dock" class="flex-1 min-h-0 flex items-center pointer-events-none">
+        <button id="btn-move-expand" type="button" class="hidden pointer-events-auto px-3 py-1.5 rounded-full hud-glass border border-[var(--border)] shadow-md text-xs font-semibold text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer items-center gap-1.5">
+          <span>Moves</span>
+          <span class="text-[var(--primary)] font-bold text-sm leading-none">+</span>
+        </button>
         <div id="stage-cmd-panel" class="pointer-events-auto h-full flex items-center gap-2"></div>
       </div>
     </div>
 
-    <!-- Top-Center HUD: Beat Pills + Combo Stepper (drops below Pose Control if colliding) -->
-    <div id="top-center-hud" class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-10 flex flex-wrap items-center justify-center gap-1.5 max-w-[46vw]">
-      <div class="pointer-events-none inline-flex items-center gap-1 shrink-0" id="beat-pills"></div>
-      <div id="preview-beat-pills" class="hidden pointer-events-none items-center gap-1 shrink-0"></div>
+    <!-- Top-Center HUD (3 stacked rows): 1. Move Name, 2. Beat Counter, 3. Combo Stepper -->
+    <div id="top-center-hud" class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-1 max-w-[36vw]">
+      <div id="hud-move-name" class="hidden pointer-events-none px-2.5 py-0.5 rounded-lg hud-glass border border-[var(--border)] shadow-sm text-[11.5px] font-semibold text-[var(--foreground)] max-w-full truncate text-center"></div>
+      <div class="hidden pointer-events-none items-center justify-center gap-1 shrink-0" id="beat-pills"></div>
+      <div id="preview-beat-pills" class="hidden pointer-events-none items-center justify-center gap-1 shrink-0"></div>
       <div id="combo-stepper" class="hidden pointer-events-auto items-center gap-1 hud-glass border border-[var(--border)] shadow-sm rounded-lg px-1.5 py-0.5 text-[11px] shrink-0">
         <button id="btn-prev-step" class="px-1.5 py-0.5 rounded hover:bg-[var(--background)] cursor-pointer" title="Previous step">◀</button>
-        <span id="combo-step-label" class="font-mono font-semibold px-1 text-[11px]">1/8</span>
+        <span id="combo-step-label" class="font-mono font-semibold px-1 text-[11px] whitespace-nowrap">1/8</span>
         <button id="btn-next-step" class="px-1.5 py-0.5 rounded hover:bg-[var(--background)] cursor-pointer" title="Next step">▶</button>
       </div>
     </div>
@@ -494,9 +500,10 @@ const state = {
     piano: true,
     sax: true,
   },
-  // Floating HUD Panels (Graph open by default on wide screens; Detail closed until toggled or Play Combo)
+  // Floating HUD Panels (Pose, Moves & Graph open by default on wide screens; Detail closed until toggled or Play Combo)
   uiPanels: {
-    leftOpen: true,
+    poseOpen: true,
+    moveOpen: true,
     graphOpen: typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
     detailOpen: false,
     graphWidth: null,
@@ -2644,7 +2651,7 @@ function computeDancerDip(basis, feet) {
 
 function computeHudCxRatio(w, isFpv = false) {
   const safeW = Math.max(w || 1200, 480);
-  const leftOcc = state.uiPanels.leftOpen
+  const leftOcc = state.uiPanels.moveOpen
     ? (state.mode3d === 'node'
       ? (state.previewMoveId ? Math.min(safeW * 0.36, 460) : Math.min(safeW * 0.22, 232))
       : Math.min(safeW * 0.16, 172))
@@ -2996,42 +3003,60 @@ function render3D() {
     if (needAlpha) ctx.restore();
   }
 
-  // Update Beat Pills & Caption
+  // Update Top-Center HUD (Row 1: Move Name, Row 2: Beat Pills, Row 3: Combo Stepper) & Caption
+  const moveNameEl = document.getElementById('hud-move-name');
   const beatPills = document.getElementById('beat-pills');
   const prevPills = document.getElementById('preview-beat-pills');
   const captionEl = document.getElementById('stage-caption');
 
   if (sc.tr && sc.tr.isNodePreview) {
+    const mObj = GRAPH_DATA.moves[sc.tr.moveId];
+    if (moveNameEl) {
+      moveNameEl.textContent = mObj.full_name;
+      moveNameEl.classList.remove('hidden');
+    }
     beatPills.innerHTML = '';
+    beatPills.classList.add('hidden'); beatPills.classList.remove('inline-flex');
     prevPills.classList.remove('hidden'); prevPills.classList.add('flex');
     prevPills.innerHTML = buildBeatPillsHtml(sc.beats, state.u3d);
-    const mObj = GRAPH_DATA.moves[sc.tr.moveId];
     captionEl.classList.remove('hidden');
     captionEl.textContent = `Preview: ${mObj.full_name} → ${GRAPH_DATA.positions[sc.tr.endSt.position].name} [${fmtHandHigh(sc.tr.endSt.hands, sc.tr.endSt.hand_high)} · ${GRAPH_DATA.stance_preps[sc.tr.endSt.stance_prep].label}]`;
   } else if (sc.tr) {
-    prevPills.classList.add('hidden'); prevPills.classList.remove('flex');
     const mObj = GRAPH_DATA.moves[sc.tr.moveId];
-    beatPills.innerHTML = `<span class="px-2 py-0.5 rounded surf-card border border-[var(--border)] text-[11px] font-semibold mr-1">${escapeHtml(mObj.full_name)}</span>` + buildBeatPillsHtml(sc.beats, state.u3d);
+    if (moveNameEl) {
+      moveNameEl.textContent = mObj.full_name;
+      moveNameEl.classList.remove('hidden');
+    }
+    prevPills.classList.add('hidden'); prevPills.classList.remove('flex');
+    beatPills.classList.remove('hidden'); beatPills.classList.add('inline-flex');
+    beatPills.innerHTML = buildBeatPillsHtml(sc.beats, state.u3d);
     captionEl.classList.remove('hidden');
     captionEl.textContent = `${fmtHandHigh(sc.tr.startSt.hands, sc.tr.startSt.hand_high)} (${sc.tr.startSt.stance_prep}) → ${fmtHandHigh(sc.tr.endSt.hands, sc.tr.endSt.hand_high)} (${sc.tr.endSt.stance_prep})`;
   } else {
+    if (moveNameEl) {
+      moveNameEl.textContent = '';
+      moveNameEl.classList.add('hidden');
+    }
     beatPills.innerHTML = '';
+    beatPills.classList.add('hidden'); beatPills.classList.remove('inline-flex');
     prevPills.classList.add('hidden'); prevPills.classList.remove('flex');
     captionEl.classList.add('hidden');
   }
 }
 
 // Helper: render two compact Leader High toggles (↑L / ↑R)
-function buildHighToggleHtml({ handId, curHigh, allowedHighs, dataAttr, compact = false }) {
+function buildHighToggleHtml({ handId, curHigh, allowedHighs, dataAttr, compact = false, readOnly = false }) {
   const raisable = GRAPH_DATA.hands[handId]?.raisable || [];
   const allowSet = allowedHighs ? new Set(allowedHighs) : new Set(validHighsForHand(handId));
   return ['L', 'R'].map(side => {
     const on = hasHighSide(curHigh || 'none', side);
     const toggled = toggleHighSide(curHigh || 'none', side);
     const physOk = raisable.includes(side);
-    const ok = physOk && allowSet.has(toggled);
+    const ok = !readOnly && physOk && allowSet.has(toggled);
     let tip = '';
-    if (!physOk) {
+    if (readOnly) {
+      tip = `Combo start pose (read-only): Leader ${side === 'L' ? 'Left' : 'Right'} hand ${on ? 'High' : 'Normal'}`;
+    } else if (!physOk) {
       tip = `Leader ${side === 'L' ? 'Left' : 'Right'} hand is not a raisable hold in ${shortHand(handId)}.`;
     } else if (!allowSet.has(toggled)) {
       tip = `↑${side} cannot be ${on ? 'turned off' : 'turned on'} for this move/hand combination.`;
@@ -3039,36 +3064,18 @@ function buildHighToggleHtml({ handId, curHigh, allowedHighs, dataAttr, compact 
       tip = `Toggle Leader ${side === 'L' ? 'Left' : 'Right'} hand height (${on ? 'High → Normal' : 'Normal → High'})`;
     }
     const pad = compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-1.5 py-0.5 text-[10.5px]';
-    return `<button ${ok ? '' : 'disabled'} ${dataAttr}="${side}" data-tip="${escapeHtml(tip)}" class="${pad} rounded border font-mono font-semibold transition ${
-      ok ? 'cursor-pointer' : 'opacity-35 cursor-not-allowed'
-    } ${
-      on ? 'bg-[var(--success)] text-white border-[var(--success)]' : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:border-[var(--success)]'
-    }">↑${side}</button>`;
+    const stateCls = readOnly
+      ? (on ? 'bg-[var(--success)] text-white border-[var(--success)] cursor-default' : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] opacity-40 cursor-default')
+      : `${ok ? 'cursor-pointer' : 'opacity-35 cursor-not-allowed'} ${on ? 'bg-[var(--success)] text-white border-[var(--success)]' : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:border-[var(--success)]'}`;
+    return `<button ${ok ? '' : 'disabled'} ${dataAttr}="${side}" data-tip="${escapeHtml(tip)}" class="${pad} rounded border font-mono font-semibold transition ${stateCls}">↑${side}</button>`;
   }).join('');
 }
 
 // ============================================================
-// 4. TOP POSE CONTROL BAR (5D: POSE + HANDS & HIGH + STANCE)
+// 4. TOP POSE CONTROL BAR (5D: POSE + HANDS & HIGH + STANCE + BEAT)
 // ============================================================
 function renderPoseControlBar() {
   const bar = document.getElementById('pose-control-bar');
-  if (state.mode3d === 'combo') {
-    const c = GRAPH_DATA.combos[state.activeComboId];
-    const st = c?.steps[state.comboStepIdx];
-    if (!st) { bar.innerHTML = ''; return; }
-    const m = GRAPH_DATA.moves[st.move];
-    bar.innerHTML = `
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="px-1.5 py-0.5 rounded font-mono font-bold text-[10px]" style="background:${st.beats==='123'?'var(--warning)':'var(--primary)'};color:#fff">Bar ${st.bar} (${st.beats})</span>
-          <span class="font-semibold text-xs truncate">${escapeHtml(m.full_name)}</span>
-        </div>
-        <div class="text-[10.5px] font-mono text-[var(--muted-foreground)]">
-          ${st.resolved_in.position}[${fmtHandHigh(st.resolved_in.hands, st.resolved_in.hand_high)} · ${st.resolved_in.stance_prep}] → ${st.resolved_out.position}[${fmtHandHigh(st.resolved_out.hands, st.resolved_out.hand_high)} · ${st.resolved_out.stance_prep}]
-        </div>
-      </div>`;
-    return;
-  }
 
   if (state.mode3d === 'edge' && state.edgeMoveId) {
     const m = GRAPH_DATA.moves[state.edgeMoveId];
@@ -3158,22 +3165,34 @@ function renderPoseControlBar() {
     return;
   }
 
-  // Node Mode: 4-row Orthogonal Switcher (Pose, Hands + High, Stance, Beat)
+  // Node Mode (interactive) & Combo Mode (read-only mirror of current move's start pose)
+  const isCombo = state.mode3d === 'combo';
+  let st = state.curState;
+  if (isCombo) {
+    const c = GRAPH_DATA.combos[state.activeComboId];
+    const step = c?.steps[state.comboStepIdx];
+    if (!step) { bar.innerHTML = ''; return; }
+    st = step.resolved_in;
+  }
+
   const POS_SHORT = {
     open: 'Open',
     closed: 'Closed',
     hammerlock: 'Hammerlock',
     shadow_rev: 'Rev. Shadow',
   };
-  const st = state.curState;
   const posHands = getHandsForPosition(st.position);
   bar.innerHTML = `
     <div class="flex flex-wrap items-center gap-1.5">
       <span class="font-semibold text-[var(--muted-foreground)] uppercase text-[10px] w-11 shrink-0">Pose</span>
       <div class="flex flex-wrap items-center gap-1">
-        ${Object.entries(GRAPH_DATA.positions).map(([pid, pdef]) => `
-          <button data-set-pos="${pid}" data-tip="${escapeHtml(pdef.name)}" class="px-2 py-0.5 rounded border font-medium cursor-pointer transition ${pid===st.position?'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]':'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]'}">${escapeHtml(POS_SHORT[pid] || pdef.name)}</button>
-        `).join('')}
+        ${Object.entries(GRAPH_DATA.positions).map(([pid, pdef]) => {
+          const active = pid === st.position;
+          const cls = isCombo
+            ? (active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] cursor-default' : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] opacity-40 cursor-default')
+            : (active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] cursor-pointer' : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer');
+          return `<button ${isCombo ? 'disabled' : ''} data-set-pos="${pid}" data-tip="${escapeHtml(pdef.name)}" class="px-2 py-0.5 rounded border font-medium transition ${cls}">${escapeHtml(POS_SHORT[pid] || pdef.name)}</button>`;
+        }).join('')}
       </div>
     </div>
     <div class="flex items-start gap-1.5">
@@ -3182,11 +3201,14 @@ function renderPoseControlBar() {
         ${posHands.map(hid => {
           const hdef = GRAPH_DATA.hands[hid];
           const active = hid === st.hands;
-          return `<button data-set-hand="${escapeHtml(hid)}" data-tip="${escapeHtml(`${hid}: ${hdef.label}`)}" class="px-1.5 py-0.5 rounded border font-mono text-[10.5px] cursor-pointer transition ${active?'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold':'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]'}">${escapeHtml(shortHand(hid))}</button>`;
+          const cls = isCombo
+            ? (active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold cursor-default' : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] opacity-40 cursor-default')
+            : (active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold cursor-pointer' : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer');
+          return `<button ${isCombo ? 'disabled' : ''} data-set-hand="${escapeHtml(hid)}" data-tip="${escapeHtml(`${hid}: ${hdef.label}`)}" class="px-1.5 py-0.5 rounded border font-mono text-[10.5px] transition ${cls}">${escapeHtml(shortHand(hid))}</button>`;
         }).join('')}
         <span class="text-[var(--muted-foreground)] mx-1">|</span>
         <span class="text-[10px] uppercase text-[var(--muted-foreground)] font-semibold mr-0.5">High</span>
-        ${buildHighToggleHtml({ handId: st.hands, curHigh: st.hand_high, dataAttr: 'data-toggle-high' })}
+        ${buildHighToggleHtml({ handId: st.hands, curHigh: st.hand_high, dataAttr: 'data-toggle-high', readOnly: isCombo })}
       </div>
     </div>
     <div class="flex items-center gap-1.5">
@@ -3194,27 +3216,36 @@ function renderPoseControlBar() {
       <div class="flex flex-wrap gap-1">
         ${Object.entries(GRAPH_DATA.stance_preps).map(([sid, sdef]) => {
           const comp = checkStanceCompatibility(sid, st.position, st.hands, st.beat);
-          // In Hammerlock, allow clicking any Hammerlock-valid stance directly (auto-switches hand to match!)
           const posOk = (sdef.compatible_positions || ['any']).includes('any') || (sdef.compatible_positions || []).includes(st.position);
           const beatOk = (sdef.allowed_beats || [1, 5]).includes(st.beat);
           const canQuickSwitch = st.position === 'hammerlock' && posOk && beatOk;
-          const clickable = comp.ok || canQuickSwitch;
+          const clickable = !isCombo && (comp.ok || canQuickSwitch);
           const active = sid === st.stance_prep;
-          const tip = comp.ok
+          const tip = isCombo
             ? sdef.description
-            : (canQuickSwitch ? `${sdef.description} (clicking will auto-select matching Hammerlock hold)` : comp.reason);
-          return `<button ${clickable?'':'disabled'} data-set-stance="${sid}" data-tip="${escapeHtml(tip)}" class="px-2 py-0.5 rounded border text-[10.5px] transition ${clickable?'cursor-pointer':'opacity-35 cursor-not-allowed'} ${active && comp.ok?'bg-[var(--warning)] text-white border-[var(--warning)] font-semibold':'border-[var(--border)] bg-[var(--card)] hover:border-[var(--warning)]'}">${escapeHtml(sdef.label)}</button>`;
+            : (comp.ok ? sdef.description : (canQuickSwitch ? `${sdef.description} (clicking will auto-select matching Hammerlock hold)` : comp.reason));
+          const cls = isCombo
+            ? (active ? 'bg-[var(--warning)] text-white border-[var(--warning)] font-semibold cursor-default' : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] opacity-40 cursor-default')
+            : `${clickable ? 'cursor-pointer' : 'opacity-35 cursor-not-allowed'} ${active && comp.ok ? 'bg-[var(--warning)] text-white border-[var(--warning)] font-semibold' : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--warning)]'}`;
+          return `<button ${clickable ? '' : 'disabled'} data-set-stance="${sid}" data-tip="${escapeHtml(tip)}" class="px-2 py-0.5 rounded border text-[10.5px] transition ${cls}">${escapeHtml(sdef.label)}</button>`;
         }).join('')}
       </div>
     </div>
     <div class="flex flex-wrap items-center gap-1.5">
       <span class="font-semibold text-[var(--muted-foreground)] uppercase text-[10px] w-11 shrink-0">Beat</span>
       <div class="flex flex-wrap items-center gap-1">
-        ${[1, 5].map(b => `
-          <button data-set-beat="${b}" class="px-2 py-0.5 rounded border font-mono font-semibold cursor-pointer transition ${b===st.beat ? (b===1?'bg-[var(--warning)] text-white border-[var(--warning)]':'bg-[var(--primary)] text-white border-[var(--primary)]') : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">${b} (${b===1?'123':'567'})</button>
-        `).join('')}
+        ${[1, 5].map(b => {
+          const active = b === st.beat;
+          const actCls = b === 1 ? 'bg-[var(--warning)] text-white border-[var(--warning)]' : 'bg-[var(--primary)] text-white border-[var(--primary)]';
+          const cls = isCombo
+            ? (active ? `${actCls} cursor-default` : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] opacity-40 cursor-default')
+            : (active ? `${actCls} cursor-pointer` : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer');
+          return `<button ${isCombo ? 'disabled' : ''} data-set-beat="${b}" class="px-2 py-0.5 rounded border font-mono font-semibold transition ${cls}">${b} (${b===1?'123':'567'})</button>`;
+        }).join('')}
       </div>
     </div>`;
+
+  if (isCombo) return;
 
   bar.querySelectorAll('[data-set-pos]').forEach(btn => btn.addEventListener('click', () => {
     const pid = btn.dataset.setPos;
@@ -3342,22 +3373,28 @@ function renderStageCmdPanel() {
 
   if (state.mode3d === 'combo') {
     panel.innerHTML = `
-      <div class="surf-card backdrop-blur-sm border border-[var(--border)] rounded-xl p-2 shadow-md">
+      <div class="hud-glass border border-[var(--border)] rounded-xl p-2 shadow-md flex items-center gap-1.5">
         <button id="btn-combo-select-move" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer">
           Inspect This Move
         </button>
+        <button type="button" data-move-collapse title="Minimize Move Panel" class="w-5 h-5 rounded-md border border-[var(--border)] bg-[var(--card)]/90 text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] flex items-center justify-center text-[11px] font-bold leading-none cursor-pointer transition">−</button>
       </div>`;
     panel.querySelector('#btn-combo-select-move')?.addEventListener('click', () => {
       const st = GRAPH_DATA.combos[state.activeComboId]?.steps[state.comboStepIdx];
       if (!st) return;
       exitComboToEdge(st.move, st.resolved_in, st.resolved_out);
     });
+    panel.querySelector('[data-move-collapse]')?.addEventListener('click', () => setMoveOpen(false));
     return;
   }
 
   if (state.mode3d === 'edge' && state.edgeMoveId) {
     panel.innerHTML = `
-      <div class="surf-card backdrop-blur-sm border border-[var(--border)] rounded-xl p-2 shadow-md flex flex-col gap-1.5 w-[158px]">
+      <div class="hud-glass border border-[var(--border)] rounded-xl p-2 shadow-md flex flex-col gap-1.5 w-[166px]">
+        <div class="flex items-center justify-between px-0.5 pb-0.5 border-b border-[var(--border)]">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Move Nav</span>
+          <button type="button" data-move-collapse title="Minimize Move Panel" class="w-5 h-5 rounded-md border border-[var(--border)] bg-[var(--card)]/90 text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] flex items-center justify-center text-[11px] font-bold leading-none cursor-pointer transition">−</button>
+        </div>
         <button id="btn-go-start-pose" class="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-xs font-medium cursor-pointer text-left">
           ← Go to Start Pose
         </button>
@@ -3377,6 +3414,7 @@ function renderStageCmdPanel() {
       state.mode3d = 'node'; state.edgeMoveId = null;
       setCurState(eSt);
     });
+    panel.querySelector('[data-move-collapse]')?.addEventListener('click', () => setMoveOpen(false));
     return;
   }
 
@@ -3513,10 +3551,13 @@ function renderStageCmdPanel() {
   }
 
   panel.innerHTML = `
-    <div id="cmd-panel-1" class="w-[214px] max-h-full surf-card backdrop-blur-sm border border-[var(--border)] rounded-xl shadow-lg flex flex-col overflow-hidden">
-      <div class="px-2.5 py-2 border-b border-[var(--border)] flex items-center justify-between shrink-0">
-        <span class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Pick Next Move</span>
-        <span class="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold" style="background:${st.beat===1?'var(--warning)':'var(--primary)'};color:#fff">${st.beat===1?'123':'567'}</span>
+    <div id="cmd-panel-1" class="w-[218px] max-h-full hud-glass border border-[var(--border)] rounded-xl shadow-lg flex flex-col overflow-hidden">
+      <div class="px-2.5 py-2 border-b border-[var(--border)] flex items-center justify-between gap-1.5 shrink-0">
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)] truncate">Pick Next Move</span>
+        <div class="flex items-center gap-1 shrink-0">
+          <span class="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold" style="background:${st.beat===1?'var(--warning)':'var(--primary)'};color:#fff">${st.beat===1?'123':'567'}</span>
+          <button type="button" data-move-collapse title="Minimize Next Move Panel" class="w-5 h-5 rounded-md border border-[var(--border)] bg-[var(--card)]/90 text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] flex items-center justify-center text-[11px] font-bold leading-none cursor-pointer transition">−</button>
+        </div>
       </div>
       <div class="p-1.5 space-y-0.5 overflow-y-auto scrollbar-thin flex-1">
         ${availFams.map(renderFamilyBlock).join('')}
@@ -3525,6 +3566,8 @@ function renderStageCmdPanel() {
       </div>
     </div>
     ${panel2Html}`;
+
+  panel.querySelector('[data-move-collapse]')?.addEventListener('click', () => setMoveOpen(false));
 
   panel.querySelectorAll('[data-toggle-fam]').forEach(btn => btn.addEventListener('click', () => {
     const fid = btn.dataset.toggleFam;
@@ -3942,7 +3985,7 @@ function positionTopCenterHud() {
   const main = document.getElementById('stage-main');
   const poseWrap = document.getElementById('pose-control-wrap');
   if (!hud || !main) return;
-  if (!state.uiPanels.leftOpen || !poseWrap) {
+  if (!state.uiPanels.poseOpen || !poseWrap) {
     hud.style.top = '12px';
     return;
   }
@@ -3962,18 +4005,27 @@ function positionTopCenterHud() {
 }
 
 function syncPanelsUI({ renderCanvas = false } = {}) {
-  if (isNarrowViewport() && state.uiPanels.leftOpen && (state.uiPanels.graphOpen || state.uiPanels.detailOpen)) {
+  const anyLeftOpen = state.uiPanels.poseOpen || state.uiPanels.moveOpen;
+  if (isNarrowViewport() && anyLeftOpen && (state.uiPanels.graphOpen || state.uiPanels.detailOpen)) {
     state.uiPanels.graphOpen = false;
     state.uiPanels.detailOpen = false;
   }
 
-  const leftCol = document.getElementById('left-dock-col');
-  const leftExpand = document.getElementById('btn-left-expand');
-  if (leftCol && leftExpand) {
-    leftCol.classList.toggle('hidden', !state.uiPanels.leftOpen);
-    leftCol.classList.toggle('flex', state.uiPanels.leftOpen);
-    leftExpand.classList.toggle('hidden', state.uiPanels.leftOpen);
-    leftExpand.classList.toggle('inline-flex', !state.uiPanels.leftOpen);
+  const poseWrap = document.getElementById('pose-control-wrap');
+  const poseExpand = document.getElementById('btn-pose-expand');
+  if (poseWrap && poseExpand) {
+    poseWrap.classList.toggle('hidden', !state.uiPanels.poseOpen);
+    poseExpand.classList.toggle('hidden', state.uiPanels.poseOpen);
+    poseExpand.classList.toggle('inline-flex', !state.uiPanels.poseOpen);
+  }
+
+  const cmdPanel = document.getElementById('stage-cmd-panel');
+  const moveExpand = document.getElementById('btn-move-expand');
+  if (cmdPanel && moveExpand) {
+    cmdPanel.classList.toggle('hidden', !state.uiPanels.moveOpen);
+    cmdPanel.classList.toggle('flex', state.uiPanels.moveOpen);
+    moveExpand.classList.toggle('hidden', state.uiPanels.moveOpen);
+    moveExpand.classList.toggle('inline-flex', !state.uiPanels.moveOpen);
   }
 
   const graphCard = document.getElementById('graph-card');
@@ -4031,9 +4083,19 @@ function syncPanelsUI({ renderCanvas = false } = {}) {
   if (renderCanvas) render3D();
 }
 
-function setLeftOpen(open) {
-  state.uiPanels.leftOpen = Boolean(open);
-  if (state.uiPanels.leftOpen && isNarrowViewport()) {
+function setPoseOpen(open) {
+  state.uiPanels.poseOpen = Boolean(open);
+  if (state.uiPanels.poseOpen && isNarrowViewport()) {
+    state.uiPanels.graphOpen = false;
+    state.uiPanels.detailOpen = false;
+    closePopover();
+  }
+  syncPanelsUI({ renderCanvas: true });
+}
+
+function setMoveOpen(open) {
+  state.uiPanels.moveOpen = Boolean(open);
+  if (state.uiPanels.moveOpen && isNarrowViewport()) {
     state.uiPanels.graphOpen = false;
     state.uiPanels.detailOpen = false;
     closePopover();
@@ -4044,7 +4106,8 @@ function setLeftOpen(open) {
 function setGraphOpen(open) {
   state.uiPanels.graphOpen = Boolean(open);
   if (state.uiPanels.graphOpen && isNarrowViewport()) {
-    state.uiPanels.leftOpen = false;
+    state.uiPanels.poseOpen = false;
+    state.uiPanels.moveOpen = false;
   }
   if (!state.uiPanels.graphOpen) closePopover();
   syncPanelsUI({ renderCanvas: true });
@@ -4054,7 +4117,8 @@ function setGraphOpen(open) {
 function setDetailOpen(open) {
   state.uiPanels.detailOpen = Boolean(open);
   if (state.uiPanels.detailOpen && isNarrowViewport()) {
-    state.uiPanels.leftOpen = false;
+    state.uiPanels.poseOpen = false;
+    state.uiPanels.moveOpen = false;
   }
   syncPanelsUI({ renderCanvas: true });
 }
@@ -4111,9 +4175,10 @@ function selectCombo(cid, autoPlay = false) {
   state.activeComboId = cid;
   const stepper = document.getElementById('combo-stepper');
   if (!cid || !GRAPH_DATA.combos[cid]) {
-    state.comboStepIdx = -1; state.comboPlaying = false;
+    state.comboStepIdx = -1; state.comboPlaying = false; state.playing3d = false;
     stepper.classList.add('hidden'); stepper.classList.remove('flex');
     state.mode3d = 'node';
+    syncPlayBtn();
     refreshAll();
     return;
   }
@@ -4121,12 +4186,16 @@ function selectCombo(cid, autoPlay = false) {
   state.slotFlipped = false;
   state.comboStepIdx = 0;
   state.u3d = 0;
-  state.comboPlaying = autoPlay;
-  state.playing3d = true;
+  const scrub = document.getElementById('scrub-3d');
+  if (scrub) scrub.value = '0';
+  state.comboPlaying = Boolean(autoPlay);
+  state.playing3d = Boolean(autoPlay);
   stepper.classList.remove('hidden'); stepper.classList.add('flex');
-  if (autoPlay) {
-    state.uiPanels.detailOpen = true;
-    if (isNarrowViewport()) state.uiPanels.leftOpen = false;
+  // Immediately show Combo Steps / Detail even before clicking Play Combo
+  state.uiPanels.detailOpen = true;
+  if (isNarrowViewport()) {
+    state.uiPanels.poseOpen = false;
+    state.uiPanels.moveOpen = false;
   }
   updateComboStepperUI();
   syncPlayBtn();
@@ -4196,7 +4265,7 @@ const RHYTHM_SAMPLES = [
 ];
 
 function isComboAudioMode() {
-  return state.mode3d === 'combo' && Boolean(state.comboPlaying);
+  return state.mode3d === 'combo';
 }
 
 function getEffectiveInstruments() {
@@ -5025,9 +5094,10 @@ function initUI() {
   }
   fSel.addEventListener('change', (e) => { state.familyFilter = e.target.value; renderGraph(); });
 
-  // Floating HUD panel toggles & mutual exclusion
-  document.getElementById('btn-left-collapse')?.addEventListener('click', () => setLeftOpen(false));
-  document.getElementById('btn-left-expand')?.addEventListener('click', () => setLeftOpen(true));
+  // Floating HUD panel toggles & mutual exclusion (Pose, Moves, Graph, Detail all independent)
+  document.getElementById('btn-pose-collapse')?.addEventListener('click', () => setPoseOpen(false));
+  document.getElementById('btn-pose-expand')?.addEventListener('click', () => setPoseOpen(true));
+  document.getElementById('btn-move-expand')?.addEventListener('click', () => setMoveOpen(true));
   document.getElementById('btn-graph-toggle')?.addEventListener('click', () => setGraphOpen(true));
   document.getElementById('btn-graph-collapse')?.addEventListener('click', () => setGraphOpen(false));
   document.getElementById('btn-detail-toggle')?.addEventListener('click', () => setDetailOpen(!state.uiPanels.detailOpen));
@@ -5094,6 +5164,7 @@ function initUI() {
       return;
     }
     state.playing3d = !state.playing3d;
+    if (state.mode3d === 'combo') state.comboPlaying = state.playing3d;
     if (state.playing3d && state.u3d >= 0.99) state.u3d = 0;
     syncPlayBtn();
   });
