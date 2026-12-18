@@ -1,5 +1,5 @@
 # Combo traversal records linking source videos in Google Drive to orthogonal Moves.
-# Each step auto-chains its full 4D State = (position, hands, stance_prep, beat)
+# Each step auto-chains its full 5D State = (position, hands, hand_high, stance_prep, beat)
 # from each move's precondition and end_pose rules, with optional explicit boundary overrides.
 
 combos:
@@ -11,15 +11,15 @@ combos:
     style: salsa_on2_et2
     perspective: leader
     bpm_approx: 150
-    start_state: { position: closed, hands: "LR+L.R@F.back+F.L@L.Rsh", stance_prep: cbl_prep, beat: 1 }
+    start_state: { position: closed, hands: "LR+L.R@F.back+F.L@L.Rsh", hand_high: "none", stance_prep: cbl_prep, beat: 1 }
     steps:
-      - { bar: 1, beats: "123", t: [0.0, 1.2],   move: cbl_closed }
+      - { bar: 1, beats: "123", t: [0.0, 1.2],   move: cbl_to_open }
       - { bar: 1, beats: "567", t: [1.6, 2.7],   move: hand_switch, out_hand: "RR/LL", out_prep: neutral }
       - { bar: 2, beats: "123", t: [3.1, 4.3],   move: f_rt_hammerlock }
       - { bar: 2, beats: "567", t: [4.8, 6.0],   move: hc_f_hammerlock_RR }
       - { bar: 3, beats: "123", t: [6.4, 8.3],   move: inside_turn_hammerlock_LL }
       - { bar: 3, beats: "567", t: [8.5, 9.9],   move: hc_l_LL_to_closed }
-      - { bar: 4, beats: "123", t: [10.0, 11.0], move: cbl_closed }
+      - { bar: 4, beats: "123", t: [10.0, 11.0], move: cbl_to_open }
       - { bar: 4, beats: "567", t: [11.1, 12.4], move: basic, out_hand: "LR", out_prep: neutral }
 
   IMG_0023:
@@ -30,18 +30,18 @@ combos:
     style: salsa_on2_et2
     perspective: leader
     bpm_approx: 155
-    start_state: { position: open, hands: "LR+RL", stance_prep: neutral, beat: 5 }
+    start_state: { position: open, hands: "LR+RL", hand_high: "none", stance_prep: neutral, beat: 5 }
     steps:
-      - { bar: 1, beats: "567", t: [0.0, 1.0],   move: basic, out_hand: "LR+RL_H", out_prep: cbl_prep }
+      - { bar: 1, beats: "567", t: [0.0, 1.0],   move: basic, out_hand: "LR+RL", out_high: "R", out_prep: cbl_prep }
       - { bar: 2, beats: "123", t: [1.1, 2.7],   move: outside_turn_high_RL }
       - { bar: 2, beats: "567", t: [2.9, 4.4],   move: l_rt_behind_back_RL, out_hand: "RL", out_prep: neutral }
-      - { bar: 3, beats: "123", t: [4.6, 5.9],   move: f_rt_R }
+      - { bar: 3, beats: "123", t: [4.6, 5.9],   move: f_rt_R, out_hand: "LR+RL", out_high: "R" }
       - { bar: 3, beats: "567", t: [6.0, 7.8],   move: hc_f_RL_to_closed }
       - { bar: 4, beats: "123", t: [7.9, 9.2],   move: inside_turn_closed_LR }
       - { bar: 4, beats: "567", t: [9.3, 10.8],  move: hc_l_LR_slide_to_RR }
       - { bar: 5, beats: "123", t: [10.9, 12.2], move: f_rt_catch_crossed }
       - { bar: 5, beats: "567", t: [12.3, 13.8], move: sombrero_to_closed }
-      - { bar: 6, beats: "123", t: [13.9, 14.4], move: cbl_closed, partial: true }
+      - { bar: 6, beats: "123", t: [13.9, 14.4], move: cbl_to_open, partial: true }
 
   IMG_0403:
     title: "Apache → R-L Shoulder Slide → Pizza Hand Shoulder Slide → Waist R-R Inside Turn"
@@ -51,10 +51,10 @@ combos:
     style: salsa_on2_et2
     perspective: leader
     bpm_approx: 152
-    start_state: { position: closed, hands: "LR+L.R@F.back+F.L@L.Rsh", stance_prep: cbl_prep, beat: 1 }
+    start_state: { position: closed, hands: "LR+L.R@F.back+F.L@L.Rsh", hand_high: "none", stance_prep: cbl_prep, beat: 1 }
     steps:
-      - { bar: 1, beats: "123", t: [0.3, 2.0],   move: cbl_closed, out_hand: "LR+RL" }
-      - { bar: 1, beats: "567", t: [2.0, 3.6],   move: basic, out_hand: "LR_H+RL_H", out_prep: rev_cbl_prep }
+      - { bar: 1, beats: "123", t: [0.3, 2.0],   move: cbl_to_open, out_hand: "LR+RL" }
+      - { bar: 1, beats: "567", t: [2.0, 3.6],   move: basic, out_hand: "LR+RL", out_high: "LR", out_prep: rev_cbl_prep }
       - { bar: 2, beats: "123", t: [3.7, 5.0],   move: apache_reverse_outside_RL }
       - { bar: 2, beats: "567", t: [5.0, 6.6],   move: hc_l_RL_slide_to_LL }
       - { bar: 3, beats: "123", t: [6.7, 8.2],   move: f_rt_L }
@@ -74,9 +74,9 @@ combos:
     style: salsa_on2_et2
     perspective: leader
     bpm_approx: 145
-    start_state: { position: open, hands: "LR+RL", stance_prep: neutral, beat: 1 }
+    start_state: { position: open, hands: "LR+RL", hand_high: "none", stance_prep: neutral, beat: 1 }
     steps:
-      - { bar: 1, beats: "123", t: [3.5, 5.8],   move: f_lt_both }
+      - { bar: 1, beats: "123", t: [3.5, 5.8],   move: f_lt_L }
       - { bar: 1, beats: "567", t: [15.2, 17.2], move: basic, out_hand: "LR", out_prep: cbl_prep }
       - { bar: 2, beats: "123", t: [17.5, 20.7], move: outside_turn_LR }
       - { bar: 2, beats: "567", t: [20.8, 23.2], move: l_rt_behind_back_LR_to_RR }
@@ -95,7 +95,7 @@ combos:
     style: salsa_on2_et2
     perspective: leader
     bpm_approx: 148
-    start_state: { position: open, hands: "LR+RL", stance_prep: neutral, beat: 1 }
+    start_state: { position: open, hands: "LR+RL", hand_high: "none", stance_prep: neutral, beat: 1 }
     steps:
       - { bar: 1, beats: "123", t: [0.0, 1.0],   move: basic, out_hand: "LR+RL" }
       - { bar: 1, beats: "567", t: [1.0, 2.3],   move: change_pos_open_to_closed }
@@ -118,12 +118,12 @@ combos:
     style: salsa_on2_et2
     perspective: leader
     bpm_approx: 155
-    start_state: { position: open, hands: "LR+RL_H", stance_prep: neutral, beat: 1 }
+    start_state: { position: open, hands: "LR+RL", hand_high: "R", stance_prep: neutral, beat: 1 }
     steps:
-      - { bar: 1, beats: "123", t: [1.2, 2.7],   move: f_rt_R }
+      - { bar: 1, beats: "123", t: [1.2, 2.7],   move: f_rt_R, out_hand: "LR+RL", out_high: "R" }
       - { bar: 1, beats: "567", t: [2.7, 4.3],   move: hc_f_RL_to_open }
       - { bar: 2, beats: "123", t: [4.3, 5.8],   move: f_rt_L }
-      - { bar: 2, beats: "567", t: [5.8, 7.3],   move: hc_l_LR_slide_to_RR, out_hand: "RR_L", out_prep: cbl_prep }
+      - { bar: 2, beats: "567", t: [5.8, 7.3],   move: hc_l_LR_slide_to_RR, out_hand: "RR", out_prep: cbl_prep }
       - { bar: 3, beats: "123", t: [7.3, 9.0],   move: outside_turn_high_RR }
       - { bar: 3, beats: "567", t: [9.0, 10.6],  move: l_rt_behind_back_RR }
       - { bar: 4, beats: "123", t: [10.6, 12.1], move: f_rt_catch_crossed }
@@ -139,11 +139,11 @@ combos:
     style: salsa_on2_et2
     perspective: leader
     bpm_approx: 148
-    start_state: { position: open, hands: "LR+RL", stance_prep: neutral, beat: 1 }
+    start_state: { position: open, hands: "LR+RL", hand_high: "none", stance_prep: neutral, beat: 1 }
     steps:
       - { bar: 1, beats: "123", t: [0.0, 0.45],   move: basic, out_hand: "LR+RL", partial: true }
-      - { bar: 1, beats: "567", t: [0.45, 1.75],  move: basic, out_hand: "LR+RL_H", out_prep: cbl_prep }
-      - { bar: 2, beats: "123", t: [1.75, 3.55],  move: outside_turn_high_RL, out_hand: "LR+RL" }
+      - { bar: 1, beats: "567", t: [0.45, 1.75],  move: basic, out_hand: "LR+RL", out_high: "R", out_prep: cbl_prep }
+      - { bar: 2, beats: "123", t: [1.75, 3.55],  move: outside_turn_high_RL, out_hand: "LR+RL", out_high: "none" }
       - { bar: 2, beats: "567", t: [3.60, 5.45],  move: l_rt_pizza_LR }
       - { bar: 3, beats: "123", t: [5.50, 6.85],  move: f_rt_l_turn_away }
       - { bar: 3, beats: "567", t: [6.85, 8.95],  move: l_shoulder_slide_R_turn_back }
@@ -160,17 +160,15 @@ combos:
     style: salsa_on2_et2
     perspective: leader
     bpm_approx: 151
-    start_state: { position: open, hands: "LR+RL", stance_prep: neutral, beat: 1 }
+    start_state: { position: open, hands: "LR+RL", hand_high: "none", stance_prep: neutral, beat: 1 }
     steps:
-      - { bar: 1, beats: "123", t: [1.6, 3.6],    move: f_lt_both }
+      - { bar: 1, beats: "123", t: [1.6, 3.6],    move: f_lt_L }
       - { bar: 1, beats: "567", t: [3.6, 5.0],    move: l_rt_pizza_LR }
       - { bar: 2, beats: "123", t: [5.0, 6.3],    move: f_rt_L }
-      - { bar: 2, beats: "567", t: [6.3, 8.0],    move: hc_l_LR_slide_to_RR, out_hand: "RR_L", out_prep: cbl_prep }
+      - { bar: 2, beats: "567", t: [6.3, 8.0],    move: hc_l_LR_slide_to_RR, out_hand: "RR", out_prep: cbl_prep }
       - { bar: 3, beats: "123", t: [8.0, 10.3],   move: inside_turn_open_RR_high }
       - { bar: 3, beats: "567", t: [10.4, 11.6],  move: l_rt_behind_back_RR }
       - { bar: 4, beats: "123", t: [11.6, 13.2],  move: f_rt_catch_crossed }
       - { bar: 4, beats: "567", t: [13.2, 14.4],  move: hc_l_crossed_to_closed, out_hand: "LR+L.R@F.back+F.L@L.Rsh", out_prep: cbl_prep }
-      - { bar: 5, beats: "123", t: [14.4, 15.47], move: cbl_closed, partial: true }
+      - { bar: 5, beats: "123", t: [14.4, 15.47], move: cbl_to_open, partial: true }
       - { bar: 5, beats: "567",                   move: basic, out_hand: "LR", out_prep: neutral }
-
-

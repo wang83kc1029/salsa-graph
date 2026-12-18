@@ -285,13 +285,49 @@ const CROSS_EN = {
 function shortHand(hid) {
   return GRAPH_DATA.hands[hid]?.short || hid;
 }
+function hasHighSide(hi, side) {
+  return hi === side || hi === 'LR';
+}
+function makeHighStr(lOn, rOn) {
+  if (lOn && rOn) return 'LR';
+  if (lOn) return 'L';
+  if (rOn) return 'R';
+  return 'none';
+}
+function toggleHighSide(hi, side) {
+  const l = hasHighSide(hi, 'L');
+  const r = hasHighSide(hi, 'R');
+  return side === 'L' ? makeHighStr(!l, r) : makeHighStr(l, !r);
+}
+function validHighsForHand(hid) {
+  const r = GRAPH_DATA.hands[hid]?.raisable || [];
+  const hasL = r.includes('L'), hasR = r.includes('R');
+  const out = ['none'];
+  if (hasL) out.push('L');
+  if (hasR) out.push('R');
+  if (hasL && hasR) out.push('LR');
+  return out;
+}
+function clampHighForHand(hid, hi) {
+  const r = GRAPH_DATA.hands[hid]?.raisable || [];
+  const l = hasHighSide(hi, 'L') && r.includes('L');
+  const rr = hasHighSide(hi, 'R') && r.includes('R');
+  return makeHighStr(l, rr);
+}
+function fmtHighTag(hi) {
+  if (!hi || hi === 'none') return '';
+  return ` ↑${hi}`;
+}
+function fmtHandHigh(hid, hi) {
+  return `${shortHand(hid)}${fmtHighTag(hi)}`;
+}
 function escapeHtml(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 const state = {
-  // Active 4D Orthogonal State = (position, hands, stance_prep, beat)
-  curState: { position: 'open', hands: 'LR+RL', stance_prep: 'neutral', beat: 1 },
+  // Active 5D Orthogonal State = (position, hands, hand_high, stance_prep, beat)
+  curState: { position: 'open', hands: 'LR+RL', hand_high: 'none', stance_prep: 'neutral', beat: 1 },
   mode3d: 'node',            // 'node' | 'edge' | 'combo'
   // Floating 2-column Skill Picker state (in 'node' mode)
   expandedFamilyId: null,    // Accordion expanded family in Panel 1
@@ -299,6 +335,7 @@ const state = {
   previewMoveId: null,       // Active move ID being previewed from curState
   previewEndPos: null,       // Chosen End Position in Panel 2
   previewEndHand: null,      // Chosen End Hand in Panel 2
+  previewEndHigh: 'none',    // Chosen End Hand High flag in Panel 2
   previewEndPrep: null,      // Chosen End Stance in Panel 2
   // Single Edge inspection mode
   edgeMoveId: null,
@@ -363,16 +400,25 @@ document.addEventListener('pointerdown', () => { hoverTip.style.display = 'none'
 document.addEventListener('click', () => { hoverTip.style.display = 'none'; });
 
 // --- Orthogonal Rule Evaluators (mirroring scripts/validate.py exactly) ---
-function checkStanceCompatibility(stanceId, handId, beat) {
+function checkStanceCompatibility(stanceId, posId, handId, beat) {
   const sdef = GRAPH_DATA.stance_preps[stanceId];
   if (!sdef) return { ok: false, reason: `Unknown stance: ${stanceId}` };
   const allowedBeats = sdef.allowed_beats || [1, 5];
   if (!allowedBeats.includes(beat)) {
     return { ok: false, reason: `${sdef.label} is only available on Beat ${allowedBeats.join('/')} (567 prep), not Beat ${beat}.` };
   }
+  const compPos = sdef.compatible_positions || ['any'];
+  if (!compPos.includes('any') && !compPos.includes(posId)) {
+    const pNames = compPos.map(p => GRAPH_DATA.positions[p]?.name || p).join(' / ');
+    return { ok: false, reason: `${sdef.label} is only available in ${pNames}.` };
+  }
   const comp = sdef.compatible_hands || ['any'];
   if (!comp.includes('any') && !comp.includes(handId)) {
-    return { ok: false, reason: `${sdef.label} is not compatible with hand "${shortHand(handId)}".` };
+    return { ok: false, reason: `${sdef.label} requires hand ${comp.map(shortHand).join(' / ')}.` };
+  }
+  const incomp = sdef.incompatible_hands || [];
+  if (incomp.includes(handId)) {
+    return { ok: false, reason: `${sdef.label} is not compatible with "${shortHand(handId)}".` };
   }
   return { ok: true, reason: '' };
 }
@@ -396,6 +442,12 @@ function checkMovePrecondition(move, st) {
   if (!reqHands.includes('any') && !reqHands.includes(st.hands)) {
     const hList = reqHands.length <= 4 ? reqHands.map(shortHand).join(', ') : `${reqHands.slice(0, 3).map(shortHand).join(', ')}...`;
     missing.push(`Requires Hand: ${hList} (currently ${shortHand(st.hands)})`);
+  }
+  const reqHighs = pre.hand_high || ['any'];
+  const curHigh = st.hand_high || 'none';
+  if (!reqHighs.includes('any') && !reqHighs.includes(curHigh)) {
+    const hiLabels = reqHighs.map(h => h === 'none' ? 'Normal' : `${h}高`).join(' / ');
+    missing.push(`Requires High: ${hiLabels} (currently ${curHigh === 'none' ? 'Normal' : curHigh + '高'})`);
   }
   const reqStances = pre.stances || ['any'];
   if (!reqStances.includes('any') && !reqStances.includes(st.stance_prep)) {
@@ -436,75 +488,91 @@ function getMoveEndHandOptions(move, startState) {
     return { options, defaultPos, defaultHand };
   }
 
-  if (ep.hand_rule === 'diff_pairing_non_hammerlock') {
+  if (ep.hand_rule === 'diff_pairing') {
     const pos = startState.position;
     const inPairing = handsDef[startState.hands]?.pairing;
     defaultPos = pos;
-    const valid = getHandsForPosition(pos).filter(hid => handsDef[hid].group !== 'hammerlock' && handsDef[hid].pairing !== inPairing);
+    const valid = getHandsForPosition(pos).filter(hid => handsDef[hid].pairing !== inPairing);
     defaultHand = valid.includes('LR+RL') ? 'LR+RL' : (valid.includes('LR') ? 'LR' : (valid[0] || startState.hands));
     for (const hid of getHandsForPosition(pos)) {
-      let ok = true, reason = '';
-      if (handsDef[hid].group === 'hammerlock') {
-        ok = false; reason = 'Cannot switch directly into Hammerlock without a turn.';
-      } else if (handsDef[hid].pairing === inPairing) {
-        ok = false; reason = `Same grip pairing (${inPairing}) — use Basic to adjust height.`;
-      }
+      const ok = handsDef[hid].pairing !== inPairing;
+      const reason = ok ? '' : `Same grip pairing (${inPairing}) — use Basic to adjust hand height.`;
       options.push({ position: pos, hand: hid, ok, reason, isDefault: hid === defaultHand });
     }
     return { options, defaultPos, defaultHand };
   }
 
-  if (ep.hand_rule === 'open_non_hammerlock_keep_default') {
+  if (ep.hand_rule === 'open_keep_default') {
     const pos = startState.position;
     defaultPos = pos;
-    const valid = getHandsForPosition(pos).filter(hid => handsDef[hid].group !== 'hammerlock');
+    const valid = getHandsForPosition(pos);
     defaultHand = valid.includes(startState.hands) ? startState.hands : (valid.includes('LR+RL') ? 'LR+RL' : (valid[0] || startState.hands));
-    for (const hid of getHandsForPosition(pos)) {
-      const ok = handsDef[hid].group !== 'hammerlock';
-      options.push({
-        position: pos,
-        hand: hid,
-        ok,
-        reason: ok ? '' : 'Cannot finish a pure CBL / Reverse CBL directly in Hammerlock without a turn.',
-        isDefault: hid === defaultHand,
-      });
+    for (const hid of valid) {
+      options.push({ position: pos, hand: hid, ok: true, reason: '', isDefault: hid === defaultHand });
     }
     return { options, defaultPos, defaultHand };
   }
 
-  if (ep.hand_rule === 'f_rt_R_standard' || ep.hand_rule === 'f_rt_L_standard') {
+  if (ep.hand_rule === 'cbl_to_open_rule') {
+    defaultPos = 'open';
+    const validOpen = getHandsForPosition('open');
+    if (startState.position === 'closed') {
+      const allowSet = new Set(['LR', 'LR+RL', 'RL']);
+      defaultHand = 'LR';
+      for (const hid of validOpen) {
+        const ok = allowSet.has(hid);
+        options.push({
+          position: 'open',
+          hand: hid,
+          ok,
+          reason: ok ? '' : `From Closed Frame, CBL to Open naturally finishes in LR, Both, or RL (switch to ${shortHand(hid)} on 567).`,
+          isDefault: hid === defaultHand,
+        });
+      }
+      return { options, defaultPos, defaultHand };
+    }
+    defaultHand = validOpen.includes(startState.hands) ? startState.hands : (validOpen.includes('LR+RL') ? 'LR+RL' : (validOpen[0] || startState.hands));
+    for (const hid of validOpen) {
+      options.push({ position: 'open', hand: hid, ok: true, reason: '', isDefault: hid === defaultHand });
+    }
+    return { options, defaultPos, defaultHand };
+  }
+
+  if (ep.hand_rule === 'f_rt_R_standard' || ep.hand_rule === 'f_rt_L_standard' || ep.hand_rule === 'f_lt_R_standard' || ep.hand_rule === 'f_lt_L_standard') {
     const pos = startState.position;
     defaultPos = pos;
-    const fRtMap = ep.hand_rule === 'f_rt_R_standard' ? {
-      'RL':        { allow: ['LR+RL_H', 'LR+RL', 'RL'],        def: 'LR+RL_H' },
-      'LR+RL':     { allow: ['LR+RL', 'LR+RL_H', 'RL'],        def: 'LR+RL' },
-      'LR+RL_H':   { allow: ['LR+RL_H', 'LR+RL', 'RL'],        def: 'LR+RL_H' },
-      'LR_H+RL_H': { allow: ['LR+RL', 'LR+RL_H', 'RL'],        def: 'LR+RL' },
-      'RR':        { allow: ['RR', 'LR+RL', 'LR+RL_H'],        def: 'RR' },
-      'RR_L':      { allow: ['RR', 'LR+RL', 'LR+RL_H'],        def: 'RR' },
-      'RR/LL':     { allow: ['LL_H', 'LL', 'RR', 'LR+RL'],     def: 'LL_H' },
-    } : {
-      'LR':        { allow: ['LR', 'LR+RL', 'LR+RL_H'],        def: 'LR' },
-      'LR_H':      { allow: ['LR', 'LR+RL', 'LR+RL_H'],        def: 'LR' },
-      'LR+RL':     { allow: ['LR+RL', 'LR', 'LR+RL_H'],        def: 'LR+RL' },
-      'LR+RL_H':   { allow: ['LR+RL', 'LR', 'LR+RL_H'],        def: 'LR+RL' },
-      'LR_H+RL_H': { allow: ['LR+RL', 'LR', 'LR+RL_H'],        def: 'LR+RL' },
-      'LL':        { allow: ['LL', 'LL_H', 'LR+RL'],           def: 'LL' },
-      'LL_H':      { allow: ['LL', 'LL_H', 'LR+RL'],           def: 'LL' },
+    const ruleMaps = {
+      f_rt_R_standard: {
+        'RL':    { allow: ['RL', 'LR+RL'], def: 'RL' },
+        'LR+RL': { allow: ['LR+RL', 'RL'], def: 'LR+RL' },
+        'RR':    { allow: ['RR'],          def: 'RR' },
+        'RR/LL': { allow: ['LL', 'RR'],    def: 'LL' },
+      },
+      f_rt_L_standard: {
+        'LR':    { allow: ['LR', 'LR+RL'], def: 'LR' },
+        'LR+RL': { allow: ['LR+RL', 'LR'], def: 'LR+RL' },
+        'LL':    { allow: ['LL'],          def: 'LL' },
+      },
+      f_lt_R_standard: {
+        'RL':    { allow: ['RL', 'LR+RL'], def: 'RL' },
+        'LR+RL': { allow: ['LR+RL', 'RL'], def: 'LR+RL' },
+      },
+      f_lt_L_standard: {
+        'LR+RL': { allow: ['LR', 'LR+RL'], def: 'LR' },
+      },
     };
-    const cfg = fRtMap[startState.hands] || { allow: [startState.hands], def: startState.hands };
+    const fTurnMap = ruleMaps[ep.hand_rule];
+    const cfg = fTurnMap[startState.hands] || { allow: [startState.hands], def: startState.hands };
     const allowSet = new Set(cfg.allow);
     defaultHand = cfg.def;
     for (const hid of getHandsForPosition(pos)) {
       const ok = allowSet.has(hid);
       let reason = '';
       if (!ok) {
-        if (hid === 'LL/RR' && (startState.hands === 'RR' || startState.hands === 'RR_L')) {
+        if (ep.hand_rule === 'f_rt_R_standard' && hid === 'LL/RR' && startState.hands === 'RR') {
           reason = 'Use the Early Catch L-L variant to finish in Crossed LL/RR.';
-        } else if (handsDef[hid].group === 'hammerlock' && startState.hands === 'RR/LL') {
-          reason = 'Use the Wrap to Left Hammerlock variant to finish in Hammerlock.';
         } else {
-          reason = `Not a standard finish from ${shortHand(startState.hands)}.`;
+          reason = `Not a natural finish from ${shortHand(startState.hands)} (do full hand switch on 567).`;
         }
       }
       options.push({ position: pos, hand: hid, ok, reason, isDefault: hid === defaultHand });
@@ -531,7 +599,6 @@ function getMoveEndHandOptions(move, startState) {
       });
     }
   }
-  // Also list remaining hands in target position(s) as dimmed with explanation
   const targetPosSet = [...new Set(targets.map(t => t.position))];
   for (const pos of targetPosSet) {
     for (const hid of getHandsForPosition(pos)) {
@@ -549,21 +616,66 @@ function getMoveEndHandOptions(move, startState) {
   return { options, defaultPos, defaultHand };
 }
 
-function getMoveEndPrepOptions(move, endBeat, endHand) {
+function getMoveEndHighOptions(move, startState, endPos, endHand) {
+  const phys = validHighsForHand(endHand);
+  const ep = move.end_pose || {};
+  const rule = ep.high_rule;
+  let allowed = ['none'];
+  let defaultHigh = 'none';
+
+  if (rule === 'any_valid_keep_default') {
+    allowed = phys;
+    const inHi = startState.hand_high || 'none';
+    defaultHigh = phys.includes(inHi) ? inHi : 'none';
+  } else if (rule === 'any_valid') {
+    allowed = phys;
+    defaultHigh = 'none';
+  } else if (rule === 'f_rt_R_standard') {
+    const inHi = startState.hand_high || 'none';
+    let cand, defHi;
+    if (startState.hands === 'RR/LL' && endHand === 'LL') {
+      cand = ['L', 'none']; defHi = 'L';
+    } else {
+      cand = ['none', 'R'];
+      defHi = (startState.hands === 'LR+RL' && hasHighSide(inHi, 'R') && endHand === 'LR+RL') ? 'R' : 'none';
+    }
+    allowed = cand.filter(h => phys.includes(h));
+    if (!allowed.length) allowed = ['none'];
+    defaultHigh = allowed.includes(defHi) ? defHi : allowed[0];
+  } else if (rule === 'f_lt_R_standard') {
+    allowed = ['none', 'R'].filter(h => phys.includes(h));
+    if (!allowed.length) allowed = ['none'];
+    defaultHigh = allowed.includes('none') ? 'none' : allowed[0];
+  } else if (rule === 'f_rt_L_standard' || rule === 'f_lt_L_standard') {
+    allowed = ['none', 'L'].filter(h => phys.includes(h));
+    if (!allowed.length) allowed = ['none'];
+    defaultHigh = allowed.includes('none') ? 'none' : allowed[0];
+  } else {
+    const target = (ep.targets || []).find(t => t.position === endPos);
+    if (target && Array.isArray(target.allow_highs)) {
+      allowed = target.allow_highs.filter(h => phys.includes(h));
+      if (!allowed.length) allowed = ['none'];
+      defaultHigh = (target.default_high && allowed.includes(target.default_high)) ? target.default_high : allowed[0];
+    } else {
+      allowed = ['none'];
+      defaultHigh = 'none';
+    }
+  }
+  return { allowed, defaultHigh, phys };
+}
+
+function getMoveEndPrepOptions(move, endPos, endBeat, endHand) {
   const ep = move.end_pose || {};
   const prohibited = new Set(ep.prohibit_end_preps || []);
   const options = [];
 
   for (const [sid, sdef] of Object.entries(GRAPH_DATA.stance_preps)) {
     let ok = true, reason = '';
-    if (endBeat === 5 && sid !== 'neutral') {
-      ok = false;
-      reason = `${sdef.label} is a step-7 prep (567 moves ending on Beat 1 only); 123 moves end in Neutral.`;
-    } else if (prohibited.has(sid)) {
+    if (prohibited.has(sid)) {
       ok = false;
       reason = `${sdef.label} is prohibited at the end of ${move.full_name}.`;
     } else {
-      const comp = checkStanceCompatibility(sid, endHand, endBeat);
+      const comp = checkStanceCompatibility(sid, endPos, endHand, endBeat);
       if (!comp.ok) { ok = false; reason = comp.reason; }
     }
     options.push({ stance: sid, label: sdef.label, ok, reason, isDefault: false });
@@ -571,7 +683,10 @@ function getMoveEndPrepOptions(move, endBeat, endHand) {
 
   const okList = options.filter(o => o.ok).map(o => o.stance);
   const reqDef = ep.default_prep || 'neutral';
-  const defaultPrep = okList.includes(reqDef) ? reqDef : (okList.includes('neutral') ? 'neutral' : (okList[0] || 'neutral'));
+  const handDefSt = GRAPH_DATA.hands[endHand]?.default_stance;
+  const defaultPrep = okList.includes(reqDef)
+    ? reqDef
+    : (handDefSt && okList.includes(handDefSt) ? handDefSt : (okList.includes('neutral') ? 'neutral' : (okList[0] || 'neutral')));
   for (const o of options) o.isDefault = (o.stance === defaultPrep);
   return { options, defaultPrep };
 }
@@ -581,10 +696,8 @@ function getFamilyStatus(fid, st) {
   const evaluated = fMoves.map(([mid, m]) => ({ id: mid, move: m, check: checkMovePrecondition(m, st) }));
   const avail = evaluated.filter(x => x.check.ok);
   const unavail = evaluated.filter(x => !x.check.ok);
-  // Build concise tooltip when entire family is unavailable
   let reason = '';
   if (avail.length === 0 && evaluated.length > 0) {
-    // Pick the move with fewest missing requirements
     const best = [...evaluated].sort((a, b) => a.check.missing.length - b.check.missing.length)[0];
     reason = best.check.missing.join(' · ');
   }
@@ -600,9 +713,17 @@ function buildCanonicalStateForMove(moveId, hints = {}) {
   const hand = pre.hands.includes('any')
     ? GRAPH_DATA.positions[pos].default_hand
     : (pre.hands.find(h => posHands.includes(h)) || pre.hands[0]);
-  let stance = pre.stances.includes('any') ? 'neutral' : pre.stances[0];
-  if (!checkStanceCompatibility(stance, hand, beat).ok) stance = 'neutral';
-  const startSt = { position: pos, hands: hand, stance_prep: stance, beat };
+  const physHighs = validHighsForHand(hand);
+  const reqHighs = pre.hand_high || ['any'];
+  const defHandHigh = GRAPH_DATA.hands[hand]?.default_high || 'none';
+  const hand_high = reqHighs.includes('any')
+    ? (physHighs.includes(defHandHigh) ? defHandHigh : 'none')
+    : (reqHighs.find(h => physHighs.includes(h)) || 'none');
+  let stance = pre.stances.includes('any') ? (GRAPH_DATA.hands[hand]?.default_stance || 'neutral') : pre.stances[0];
+  if (!checkStanceCompatibility(stance, pos, hand, beat).ok) {
+    stance = Object.keys(GRAPH_DATA.stance_preps).find(s => checkStanceCompatibility(s, pos, hand, beat).ok) || 'neutral';
+  }
+  const startSt = { position: pos, hands: hand, hand_high, stance_prep: stance, beat };
   const endBeat = getMoveEndBeat(m, beat);
   const hOpts = getMoveEndHandOptions(m, startSt);
   let endPos = hOpts.defaultPos;
@@ -615,8 +736,9 @@ function buildCanonicalStateForMove(moveId, hints = {}) {
       endHand = matchTarget.hand;
     }
   }
-  const pOpts = getMoveEndPrepOptions(m, endBeat, endHand);
-  const endSt = { position: endPos, hands: endHand, stance_prep: pOpts.defaultPrep, beat: endBeat };
+  const hiOpts = getMoveEndHighOptions(m, startSt, endPos, endHand);
+  const pOpts = getMoveEndPrepOptions(m, endPos, endBeat, endHand);
+  const endSt = { position: endPos, hands: endHand, hand_high: hiOpts.defaultHigh, stance_prep: pOpts.defaultPrep, beat: endBeat };
   return { startSt, endSt };
 }
 
@@ -698,20 +820,24 @@ function solve2BoneIK(root, target, l1, l2, poleDir) {
 function resolveStateRel(st) {
   const posDef = GRAPH_DATA.positions[st.position] || GRAPH_DATA.positions.open;
   const sdef = GRAPH_DATA.stance_preps[st.stance_prep] || GRAPH_DATA.stance_preps.neutral;
-  const handSpec = sdef.hand_specific_rel?.[st.hands] || {};
+  const hhKey = `${st.hands}|${st.hand_high || 'none'}`;
+  const handSpec = sdef.hand_high_specific_rel?.[hhKey] || sdef.hand_specific_rel?.[st.hands] || {};
   return { ...posDef.rel, ...(sdef.rel_override || {}), ...handSpec };
 }
 
 function stateDistance(st) {
-  if (GRAPH_DATA.hands[st.hands]?.group === 'hammerlock') return 0.38;
+  const handDist = GRAPH_DATA.hands[st.hands]?.distance_m;
+  if (handDist) return handDist;
   return GRAPH_DATA.positions[st.position]?.distance_m || 0.66;
 }
 
-function computeHandTargets(handId, L, F) {
+function computeHandTargets(handId, L, F, handHigh = 'none') {
   const hdef = GRAPH_DATA.hands[handId] || Object.values(GRAPH_DATA.hands)[0];
   const slots = hdef.slots;
   const holds = hdef.holds || [];
   const crossing = hdef.crossing || 'none';
+  const isLHigh = hasHighSide(handHigh, 'L');
+  const isRHigh = hasHighSide(handHigh, 'R');
   const hands = {};
   const activeHolds = [];
   const contacts = [];
@@ -720,10 +846,12 @@ function computeHandTargets(handId, L, F) {
   for (const h of holds) {
     const [a, b] = h.pair;
     pairSet.add(a); pairSet.add(b);
-    let pt = anchorWorld(h.place, L, F, 'L', 0);
-    if (h.place.startsWith('between_')) {
-      const hasLR = (a === 'L.R' || b === 'L.R');
-      const hasLL = (a === 'L.L' || b === 'L.L');
+    const hasLR = (a === 'L.R' || b === 'L.R');
+    const hasLL = (a === 'L.L' || b === 'L.L');
+    const raised = h.place.startsWith('between_') && ((hasLL && isLHigh) || (hasLR && isRHigh));
+    const effPlace = raised ? 'between_high' : h.place;
+    let pt = anchorWorld(effPlace, L, F, 'L', 0);
+    if (effPlace.startsWith('between_')) {
       let lateral = 0;
       if ((a === 'L.L' && b === 'F.R') || (a === 'F.R' && b === 'L.L')) lateral = -0.15;
       else if ((a === 'L.R' && b === 'F.L') || (a === 'F.L' && b === 'L.R')) lateral = 0.15;
@@ -734,7 +862,7 @@ function computeHandTargets(handId, L, F) {
       else if (crossing === 'L_L_over_L_R') pt[1] += hasLL ? 0.08 : -0.06;
     }
     hands[a] = pt; hands[b] = pt;
-    activeHolds.push({ pair: [a, b], pos: pt, place: h.place, grip: h.grip });
+    activeHolds.push({ pair: [a, b], pos: pt, place: effPlace, grip: h.grip });
   }
   for (const key of ['L.L', 'L.R', 'F.L', 'F.R']) {
     if (pairSet.has(key)) continue;
@@ -861,8 +989,11 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
   // If carrying over from a previous Combo step, inherit the exact world feet & pelvis for 0.000m seam continuity
   const carry = opts.carry;
   const isFRTPivot = !!opts.isFRightTurnPivot && role === 'F' && is123;
+  const isFLTPivot = !!opts.isFLeftTurnPivot && role === 'F' && is123;
+  const isFCBLPivot = !!opts.isFCBLPivot && role === 'F' && is123;
+  const isFPivot = isFRTPivot || isFLTPivot;
   const isLTurnAwayPivot = !!opts.isLTurnAwayPivot && role === 'L' && is123;
-  const isPivotSpin = isFRTPivot || isLTurnAwayPivot;
+  const isPivotSpin = isFPivot || isLTurnAwayPivot;
   const PA0 = carry ? (aIsLeft ? carry.L : carry.R) : (aIsLeft ? fStart.L : fStart.R);
   const PB0 = carry ? (aIsLeft ? carry.R : carry.L) : (aIsLeft ? fStart.R : fStart.L);
   const wrapNear = (a, ref) => {
@@ -874,45 +1005,69 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
   const yA0 = carry ? wrapNear(aIsLeft ? carry.yawL : carry.yawR, b0.yaw) : b0.yaw;
   const yB0 = carry ? wrapNear(aIsLeft ? carry.yawR : carry.yawL, b0.yaw) : b0.yaw;
 
-  const PA1 = isFRTPivot
-    ? localToWorld(b0, 0.08, 0, 0.11)
-    : isLTurnAwayPivot
-      ? localToWorld(b0, 0.00, 0, -0.11)
-      : localToWorld(b1, a1, 0, sideA * 0.11 + sa1);
-  // For F Right Turn Beat 2: Left foot steps clearly forward-right toward 2 o'clock diagonal in b0!
-  // For L Turn Away Beat 2: Right foot steps cleanly right-side in b0!
-  const PB1 = isFRTPivot
-    ? localToWorld(b0, 0.27, 0, 0.17)
-    : isLTurnAwayPivot
-      ? localToWorld(b0, 0.00, 0, 0.28)
-      : localToWorld(b2f, b2, 0, sideB * 0.11 + sb2);
-  // Beat 3 / 7 lands at endSt's standing foot (for Basic & F Right Turn this is the exact same spot as Beat 1 / 5!)
+  // Beat 3 / 7 lands at endSt's standing foot (for Basic, F Turns, and CBL far-end pivot!)
   const PA2 = aIsLeft ? fEnd.L : fEnd.R;
   const PBEnd = aIsLeft ? fEnd.R : fEnd.L;
 
+  // For CBL (F walking 1-2-3): divide total slot travel PB0 -> PA2 into 3 EVEN walking steps (Beat 2 lands just slightly past midline!)
+  const pb0FwdCBL = isFCBLPivot ? V.dot(V.sub(PB0, b0.pos), b0.fwd) : 0;
+  const pa2FwdCBL = isFCBLPivot ? V.dot(V.sub(PA2, b0.pos), b0.fwd) : 0;
+  const cblStepLen = (pa2FwdCBL - pb0FwdCBL) / 3;
+  const cblPoiseB = isFCBLPivot ? localToWorld(bEnd, 0.05, 0, -0.12) : PBEnd;
+
+  const PA1 = isFPivot
+    ? localToWorld(b0, 0.08, 0, 0.11)
+    : isFCBLPivot
+      ? localToWorld(b0, pb0FwdCBL + cblStepLen, 0, 0.11)
+      : isLTurnAwayPivot
+        ? localToWorld(b0, 0.00, 0, -0.11)
+        : localToWorld(b1, a1, 0, sideA * 0.11 + sa1);
+  // For F Right Turn Beat 2: Left foot steps forward-right toward 2 o'clock diagonal (+40° CW) in b0!
+  // For F Left Turn Beat 2: Left foot steps forward-right (+20° CW check into L's right hand spring) in b0!
+  // For F CBL Beat 2: Left foot steps evenly to 2/3 of slot (just past midline, straight 0°!)
+  // For L Turn Away Beat 2: Right foot steps cleanly right-side in b0!
+  const PB1 = isFRTPivot
+    ? localToWorld(b0, 0.27, 0, 0.17)
+    : isFLTPivot
+      ? localToWorld(b0, 0.27, 0, 0.15)
+      : isFCBLPivot
+        ? localToWorld(b0, pb0FwdCBL + cblStepLen * 2, 0, -0.11)
+        : isLTurnAwayPivot
+          ? localToWorld(b0, 0.00, 0, 0.28)
+          : localToWorld(b2f, b2, 0, sideB * 0.11 + sb2);
+
   const angleLerp = (a, b, t) => a + (b - a) * t;
-  const y1 = isPivotSpin ? b0.yaw : b1.yaw;
-  const y2 = isFRTPivot ? (b0.yaw + 40 * DEG) : (isLTurnAwayPivot ? b0.yaw : b2f.yaw);
+  const y1 = (isPivotSpin || isFCBLPivot) ? b0.yaw : b1.yaw;
+  const y2 = isFRTPivot ? (b0.yaw + 40 * DEG) : (isFLTPivot ? (b0.yaw + 20 * DEG) : ((isLTurnAwayPivot || isFCBLPivot) ? b0.yaw : b2f.yaw));
   const yEnd = bEnd.yaw;
 
   // C1-continuous Catmull-Rom pelvis path:
   // Beats 1-2-3 transfer smoothly between planted feet; Beat 4/8 glides weight cleanly onto Foot A's axis!
   const isFRTLeader = !!opts.isFRightTurnLeader && role === 'L' && is123;
   const C0 = carry ? carry.pelvis : computeSettlePelvis(PB0, PA0, b0);
-  const C1 = V.lerp(PB0, PA1, isFRTPivot ? 0.68 : 0.64);
-  const C2 = V.lerp(PA1, PB1, isFRTPivot ? 0.66 : (isFRTLeader ? 0.72 : 0.60));
-  const C3 = isFRTPivot
-    ? V.lerp(PB1, PA2, 0.66)
-    : isLTurnAwayPivot
-      ? PA2
-      : (isFRTLeader ? V.lerp(PB1, PA2, 0.24) : V.lerp(PB1, PA2, 0.64));
-  const CEnd = computeSettlePelvis(PA2, isPivotSpin ? PBEnd : PB1, bEnd);
-  const pelvisKeys = isFRTPivot ? [
+  const C1 = V.lerp(PB0, PA1, isFPivot ? 0.68 : 0.64);
+  const C2 = V.lerp(PA1, PB1, isFPivot ? 0.66 : (isFCBLPivot ? 0.64 : (isFRTLeader ? 0.58 : 0.60)));
+  const C3 = isFPivot
+    ? V.lerp(PB1, PA2, 0.24)
+    : isFCBLPivot
+      ? V.lerp(PB1, PA2, 0.84)
+      : isLTurnAwayPivot
+        ? PA2
+        : (isFRTLeader ? V.add(V.lerp(PB1, PA2, 0.92), V.mul(b0.fwd, 0.13)) : V.lerp(PB1, PA2, 0.64));
+  const CEnd = computeSettlePelvis(PA2, isFCBLPivot ? cblPoiseB : (isPivotSpin ? PBEnd : PB1), bEnd);
+  const pelvisKeys = isFPivot ? [
     [0.00, C0],
     [0.24, C1],
     [0.48, C2],
     [0.68, C3],
     [0.86, V.lerp(PA2, CEnd, 0.45)],
+    [1.00, CEnd],
+  ] : isFCBLPivot ? [
+    [0.00, C0],
+    [0.25, C1],
+    [0.50, C2],
+    [0.72, C3],
+    [0.88, V.lerp(C3, CEnd, 0.72)],
     [1.00, CEnd],
   ] : isLTurnAwayPivot ? [
     [0.00, C0],
@@ -923,9 +1078,11 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
     [1.00, CEnd],
   ] : isFRTLeader ? [
     [0.00, C0],
-    [0.25, C1],
-    [0.50, C2],
-    [0.74, C3],
+    [0.24, C1],
+    [0.46, C2],
+    [0.60, C3],
+    [0.72, C3],
+    [0.86, V.lerp(C3, CEnd, 0.55)],
     [1.00, CEnd],
   ] : [
     [0.00, C0],
@@ -940,7 +1097,7 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
   // Strictly 3 steps per half-bar (NO 4th/8th collect step!):
   // Step 1 (Foot A): swing [0.06, 0.25], planted [0.00, 0.06] & [0.25, 0.55]
   // Step 2 (Foot B): swing [0.30, 0.50], planted [0.00, 0.30] & [0.50, 1.00] (for pivots, free foot orbits cleanly beside pivot foot!)
-  // Step 3 (Foot A): swing [0.55, 0.75], planted [0.75, 1.00] (for pivots, pivot foot plants by ~0.64 and rotates in place!)
+  // Step 3 (Foot A): swing [0.55, 0.75], planted [0.75, 1.00] (for pivots, pivot foot plants by ~0.64-0.72 and rotates in place!)
   const arcLift = (t, h) => h * (Math.sin(t * Math.PI) ** 1.15);
   const isTurning = Math.abs(opts.turnDeg || 0) > 15;
   const step3Dist = V.len(V.sub(PA2, PA1));
@@ -964,6 +1121,26 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
       yawA = angleLerp(y1, bCur.yaw, smoothstep(t));
     } else {
       // Pivot foot planted 100% in place, rotating smoothly with bCur.yaw through Beat 3-4!
+      posA = PA2;
+      yawA = bCur.yaw;
+    }
+  } else if (isFCBLPivot) {
+    if (u <= 0.04) {
+      posA = PA0; yawA = yA0;
+    } else if (u < 0.25) {
+      const t = (u - 0.04) / 0.21;
+      posA = V.lerp(PA0, PA1, smoothstep(t));
+      liftA = arcLift(t, 0.050);
+      yawA = angleLerp(yA0, b0.yaw, smoothstep(t));
+    } else if (u <= 0.50) {
+      posA = PA1; yawA = b0.yaw;
+    } else if (u < 0.72) {
+      const t = (u - 0.50) / 0.22;
+      posA = V.lerp(PA1, PA2, smoothstep(t));
+      liftA = arcLift(t, 0.054);
+      yawA = angleLerp(b0.yaw, bCur.yaw, smoothstep(t));
+    } else {
+      // Right foot planted 100% at opposite end PA2, pivoting smoothly through Beat 3-4 to ±180°!
       posA = PA2;
       yawA = bCur.yaw;
     }
@@ -1016,6 +1193,29 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
     } else {
       posB = PBEnd; yawB = yEnd;
     }
+  } else if (isFCBLPivot) {
+    if (u <= 0.28) {
+      posB = PB0; yawB = yB0;
+    } else if (u < 0.50) {
+      const t = (u - 0.28) / 0.22;
+      posB = V.lerp(PB0, PB1, smoothstep(t));
+      liftB = arcLift(t, 0.054);
+      yawB = angleLerp(yB0, b0.yaw, smoothstep(t));
+    } else if (u <= 0.68) {
+      // Planted just past midline pushing F forward onto Beat 3 right foot PA2
+      posB = PB1;
+      yawB = u <= 0.54 ? b0.yaw : bCur.yaw;
+    } else {
+      // Beat 3-4: unweighted left foot trails & collects lightly beside pivoting right foot (no 4th step; ready to step back on Beat 5!)
+      const t = clamp((u - 0.68) / 0.30, 0, 1);
+      const w = smoothstep(t);
+      const orbitPt = localToWorld(dancerBasis(pelvisPos, bCur.yaw), 0.04, 0, -0.13);
+      const wMid = smoothstep(clamp(t / 0.45, 0, 1));
+      const wEnd = smoothstep(clamp((t - 0.45) / 0.55, 0, 1));
+      posB = V.lerp(V.lerp(PB1, orbitPt, wMid), cblPoiseB, wEnd);
+      liftB = 0.032 * Math.sin(t * Math.PI) + 0.014 * w;
+      yawB = angleLerp(evalNominal(0.68).yaw, yEnd, w);
+    }
   } else if (u <= 0.30) {
     posB = PB0;
     yawB = (isTurning && u <= 0.20) ? bCur.yaw : (isTurning ? evalNominal(0.20).yaw : yB0);
@@ -1039,7 +1239,7 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
   const pelvisDip = -0.013 * (
     0.85 * softBounce(u, 0.28, 0.13) +
     1.00 * softBounce(u, 0.53, 0.13) +
-    0.90 * softBounce(u, isPivotSpin ? 0.68 : 0.78, 0.15)
+    0.90 * softBounce(u, (isPivotSpin || isFCBLPivot) ? 0.72 : 0.78, 0.15)
   );
 
   // Delayed Cuban-motion hip sway (continues settling smoothly into Foot A's hip across Beat 4 / Beat 8!)
@@ -1050,14 +1250,14 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
     [0.00, startWS],
     [0.30, wsA * 0.030],
     [0.55, -wsA * 0.034],
-    [0.82, wsA * (isPivotSpin ? 0.014 : 0.034)],
+    [0.82, wsA * ((isPivotSpin || isFCBLPivot) ? 0.016 : 0.034)],
     [1.00, endWS],
   ], 0.44);
 
   const footA = [posA[0], liftA, posA[2]];
   const footB = [posB[0], liftB, posB[2]];
-  const finalPB = isPivotSpin ? PBEnd : PB1;
-  const finalYB = isPivotSpin ? yEnd : (isTurning ? evalNominal(0.68).yaw : y2);
+  const finalPB = isFCBLPivot ? cblPoiseB : (isPivotSpin ? PBEnd : PB1);
+  const finalYB = (isPivotSpin || isFCBLPivot) ? yEnd : (isTurning ? evalNominal(0.68).yaw : y2);
   return {
     basis: dancerBasis(pelvisPos, bCur.yaw),
     feet: {
@@ -1093,7 +1293,13 @@ function getActiveTransition() {
     return {
       moveId: state.previewMoveId,
       startSt: { ...state.curState },
-      endSt: { position: state.previewEndPos, hands: state.previewEndHand, stance_prep: state.previewEndPrep, beat: endBeat },
+      endSt: {
+        position: state.previewEndPos,
+        hands: state.previewEndHand,
+        hand_high: state.previewEndHigh || 'none',
+        stance_prep: state.previewEndPrep,
+        beat: endBeat,
+      },
       isNodePreview: true,
     };
   }
@@ -1103,6 +1309,8 @@ function getActiveTransition() {
 function resolvePrepOffsetL(st, dirSign) {
   if (st.stance_prep === 'cbl_prep') return [dirSign * 0.08, 0, dirSign * 0.20];
   if (st.stance_prep === 'rev_cbl_prep') return [dirSign * -0.06, 0, dirSign * -0.20];
+  if (st.stance_prep === 'offset_L') return [0, 0, dirSign * -0.30];
+  if (st.stance_prep === 'offset_R') return [0, 0, dirSign * 0.30];
   return [0, 0, 0];
 }
 
@@ -1141,7 +1349,7 @@ function buildNominalBodyEvaluator(move, startSt, endSt, slotFlipped) {
     if (isSlotSwap) {
       if (role === 'L') {
         const openIn = smoothstep(clamp((t - 0.04) / 0.24, 0, 1));
-        const closeOut = 1 - smoothstep(clamp((t - 0.54) / 0.24, 0, 1));
+        const closeOut = 1 - smoothstep(clamp((t - 0.54) / 0.30, 0, 1));
         const beat2Breath = Math.sin(Math.PI * clamp((t - 0.20) / 0.44, 0, 1)) ** 2;
         const yieldSign = motion.travel === 'cbl_left_apache' ? -1 : 1;
         const peakZ = dirSign * yieldSign * 0.32;
@@ -1150,17 +1358,26 @@ function buildNominalBodyEvaluator(move, startSt, endSt, slotFlipped) {
         const offSlotZ = (t < 0.50 ? zEntry : zOut) + dirSign * yieldSign * (0.03 * beat2Breath);
         const offSlotX = off0[0] * (1 - openIn) + off1[0] * (1 - closeOut);
         const lStage1 = smoothstep(clamp((t - 0.04) / 0.26, 0, 1));
-        const lStage2 = smoothstep(clamp((t - 0.52) / 0.26, 0, 1));
-        const lProg = 0.75 * (0.5 * lStage1 + 0.5 * lStage2) + 0.25 * smoothstep(clamp((t - 0.04) / 0.76, 0, 1));
+        const lStage2 = smoothstep(clamp((t - 0.54) / 0.34, 0, 1));
+        const lProg = 0.75 * (0.5 * lStage1 + 0.5 * lStage2) + 0.25 * smoothstep(clamp((t - 0.04) / 0.84, 0, 1));
         const yaw = baseYawL + posYaw0 + lYaw0 + ((turns.L_deg * DEG) + (lYaw1 - lYaw0)) * lProg;
         return dancerBasis([offSlotX, 0, offSlotZ], yaw);
       } else {
-        const fTravel = smoothstep(clamp(t / 0.76, 0, 1));
+        const fTravel = smoothstep(clamp(t / 0.74, 0, 1));
         const pos = [dirSign * (d0 - (d0 + d1) * fTravel), 0, 0];
         const isTravelingSpin = Math.abs(turns.F_deg) >= 360;
+        // For CBL (180°): stay straight through Beat 1-2, begin turning smoothly into Beat 3 right-foot landing, and finish smoothly on right-foot pivot through Beat 4!
         const fTurnProg = isTravelingSpin
           ? smoothstep(clamp((t - 0.14) / 0.64, 0, 1))
-          : smoothstep(clamp((t - 0.48) / 0.30, 0, 1));
+          : clamp(evalSplineKeys(t, [
+              [0.00, 0.00],
+              [0.46, 0.00],
+              [0.58, 0.14],
+              [0.72, 0.46],
+              [0.85, 0.82],
+              [0.96, 1.00],
+              [1.00, 1.00],
+            ], 0.42), 0, 1);
         const yaw = baseYawF + fYaw0 + ((turns.F_deg * DEG) + (fYaw1 - fYaw0)) * fTurnProg;
         return dancerBasis(pos, yaw);
       }
@@ -1168,6 +1385,7 @@ function buildNominalBodyEvaluator(move, startSt, endSt, slotFlipped) {
       if (role === 'L') {
         let extraApproachL = 0, extraSideL = 0, extraSlideYawL = 0;
         const isFRT = style.startsWith('f_right_turn');
+        const isFLT = style.startsWith('f_left_turn');
         if (style === 'l_hair_comb_slide_to_RR') {
           const w = Math.sin(Math.PI * smoothstep(clamp((t - 0.06) / 0.80, 0, 1)));
           extraApproachL = 0.12 * w; extraSlideYawL = -36 * DEG * w;
@@ -1181,10 +1399,34 @@ function buildNominalBodyEvaluator(move, startSt, endSt, slotFlipped) {
           const walkWave = Math.sin(Math.PI * smoothstep(clamp((t - 0.06) / 0.72, 0, 1)));
           extraApproachL = -0.10 * walkWave;
         } else if (isFRT && style !== 'f_right_turn_LR_l_turn_away') {
-          // Stay naturally close through Beat 3 and gently angle leading shoulder forward so halo clears directly over F's crown!
+          // Gently angle leading shoulder forward through Beat 3 so L's hand reaches smoothly around behind F's head!
           const reachW = smoothstep(clamp((t - 0.36) / 0.24, 0, 1)) * (1 - smoothstep(clamp((t - 0.78) / 0.22, 0, 1)));
           extraApproachL = 0.04 * reachW;
-          extraSlideYawL = (style === 'f_right_turn_L' ? 14 : -18) * DEG * smoothstep(clamp(t / 0.24, 0, 1)) * (1 - smoothstep(clamp((t - 0.78) / 0.22, 0, 1)));
+          extraSlideYawL = (style === 'f_right_turn_L' ? 20 : -20) * DEG * smoothstep(clamp(t / 0.24, 0, 1)) * (1 - smoothstep(clamp((t - 0.78) / 0.22, 0, 1)));
+        } else if (isFLT) {
+          // Beat 2 parallel +20° CW spring check with F; Beat 3 follows through into the leading shoulder (L.R -> -20° CCW, L.L -> +20° CW) so halo reaches smoothly behind F's head!
+          const reachW = smoothstep(clamp((t - 0.50) / 0.20, 0, 1)) * (1 - smoothstep(clamp((t - 0.80) / 0.20, 0, 1)));
+          extraApproachL = 0.04 * reachW;
+          extraSlideYawL = (style === 'f_left_turn_R'
+            ? evalSplineKeys(t, [
+                [0.00, 0],
+                [0.24, 7],
+                [0.48, 20],
+                [0.58, -22],
+                [0.74, -22],
+                [0.92, 0],
+                [1.00, 0],
+              ], 0.42)
+            : evalSplineKeys(t, [
+                [0.00, 0],
+                [0.24, 7],
+                [0.48, 20],
+                [0.64, 22],
+                [0.80, 14],
+                [0.95, 0],
+                [1.00, 0],
+              ], 0.42)
+          ) * DEG;
         }
         const offBlend = (endSt.stance_prep !== 'neutral' && startSt.stance_prep === 'neutral')
           ? smoothstep(clamp((t - 0.28) / 0.47, 0, 1))
@@ -1211,6 +1453,18 @@ function buildNominalBodyEvaluator(move, startSt, endSt, slotFlipped) {
             [0.97, 1.000],
             [1.00, 1.000],
           ], 0.42), 0, 1);
+        } else if (style.startsWith('f_left_turn') && turns.F_deg === -360) {
+          // C1-continuous checked spring-rebound curve:
+          // Beat 1-2: steps forward-right & winds +20° CW (fProg = -0.0556 -> parallel diagonal with L!) into L's right-hand check -> Beat 3-4: rebounds CCW -360°!
+          fProg = clamp(evalSplineKeys(t, [
+            [0.00, 0.000],
+            [0.24, -0.018],
+            [0.48, -0.0556],
+            [0.66, 0.440],
+            [0.84, 0.890],
+            [0.97, 1.000],
+            [1.00, 1.000],
+          ], 0.42), -0.08, 1);
         }
         const yaw = baseYawF + fYaw0 + ((turns.F_deg * DEG) + (fYaw1 - fYaw0)) * fProg;
         return dancerBasis([dirSign * dist, 0, 0], yaw);
@@ -1234,13 +1488,15 @@ function getComboStepCarry(cid, stepIdx) {
       const turns = m.motion?.turns || { L_deg: 0, F_deg: 0 };
       const isSwap = m.motion?.travel === 'cbl_right' || m.motion?.travel === 'cbl_left_apache';
       const isFRTPivot = !!(m.motion?.style?.startsWith('f_right_turn') && turns.F_deg === 360);
+      const isFLTPivot = !!(m.motion?.style?.startsWith('f_left_turn') && turns.F_deg === -360);
+      const isFCBLPivot = !!(isSwap && Math.abs(turns.F_deg) === 180);
       const isLTurnAwayPivot = m.motion?.style === 'f_right_turn_LR_l_turn_away';
-      const isFRTLeader = !!(isFRTPivot && !isLTurnAwayPivot);
+      const isFRTLeader = !!((isFRTPivot || isFLTPivot) && !isLTurnAwayPivot);
       const evalNom = buildNominalBodyEvaluator(m, st.resolved_in, st.resolved_out, flipped);
       const fw = resolveFootworkPreset(m, st.resolved_in.beat);
       const prevCarry = arr[i];
       const endL = evaluatePinnedFootwork((t) => evalNom('L', t), 'L', st.resolved_in, st.resolved_out, 1.0, fw, { turnDeg: turns.L_deg, isSlotSwapL: isSwap, isFRightTurnLeader: isFRTLeader, isLTurnAwayPivot, carry: prevCarry?.L }).endSnap;
-      const endF = evaluatePinnedFootwork((t) => evalNom('F', t), 'F', st.resolved_in, st.resolved_out, 1.0, fw, { turnDeg: turns.F_deg, travelingF: isSwap, isFRightTurnPivot: isFRTPivot, carry: prevCarry?.F }).endSnap;
+      const endF = evaluatePinnedFootwork((t) => evalNom('F', t), 'F', st.resolved_in, st.resolved_out, 1.0, fw, { turnDeg: turns.F_deg, travelingF: isSwap, isFRightTurnPivot: isFRTPivot, isFLeftTurnPivot: isFLTPivot, isFCBLPivot, carry: prevCarry?.F }).endSnap;
       arr.push({ L: endL, F: endF });
       if (isSwap) flipped = !flipped;
     }
@@ -1270,7 +1526,7 @@ function evaluateScene3D(u) {
     const posF = computeSettlePelvis(is123 ? feetF.L : feetF.R, is123 ? feetF.R : feetF.L, bF);
     const L = dancerBasis(posL, bL.yaw);
     const F = dancerBasis(posF, bF.yaw);
-    const t = computeHandTargets(st.hands, L, F);
+    const t = computeHandTargets(st.hands, L, F, st.hand_high || 'none');
     return { L, F, hands: t.hands, activeHolds: t.activeHolds, contacts: t.contacts, feetL, feetF, beats: null, tr: null };
   }
 
@@ -1281,8 +1537,10 @@ function evaluateScene3D(u) {
   const turns = motion.turns || { L_deg: 0, F_deg: 0 };
   const isSlotSwap = motion.travel === 'cbl_right' || motion.travel === 'cbl_left_apache';
   const isFRTPivot = !!(style.startsWith('f_right_turn') && turns.F_deg === 360);
+  const isFLTPivot = !!(style.startsWith('f_left_turn') && turns.F_deg === -360);
+  const isFCBLPivot = !!(isSlotSwap && Math.abs(turns.F_deg) === 180);
   const isLTurnAwayPivot = style === 'f_right_turn_LR_l_turn_away';
-  const isFRTLeader = !!(isFRTPivot && !isLTurnAwayPivot);
+  const isFRTLeader = !!((isFRTPivot || isFLTPivot) && !isLTurnAwayPivot);
   const beatsStr = startSt.beat === 1 ? '123' : '567';
 
   const startRel = resolveStateRel(startSt);
@@ -1301,15 +1559,15 @@ function evaluateScene3D(u) {
     : null;
   const fwPreset = resolveFootworkPreset(move, startSt.beat);
   const solvedL = evaluatePinnedFootwork((t) => evalNominalBody('L', t), 'L', startSt, endSt, u, fwPreset, { turnDeg: turns.L_deg, isSlotSwapL: isSlotSwap, isFRightTurnLeader: isFRTLeader, isLTurnAwayPivot, carry: carry?.L });
-  const solvedF = evaluatePinnedFootwork((t) => evalNominalBody('F', t), 'F', startSt, endSt, u, fwPreset, { turnDeg: turns.F_deg, travelingF: isSlotSwap, isFRightTurnPivot: isFRTPivot, carry: carry?.F });
+  const solvedF = evaluatePinnedFootwork((t) => evalNominalBody('F', t), 'F', startSt, endSt, u, fwPreset, { turnDeg: turns.F_deg, travelingF: isSlotSwap, isFRightTurnPivot: isFRTPivot, isFLeftTurnPivot: isFLTPivot, isFCBLPivot, carry: carry?.F });
   const L = solvedL.basis;
   const F = solvedF.basis;
   const feetL = solvedL.feet;
   const feetF = solvedF.feet;
 
   // 2. Start & End Hand Targets in Current Dancer Frames
-  const tStart = computeHandTargets(startSt.hands, L, F);
-  const tEnd = computeHandTargets(endSt.hands, L, F);
+  const tStart = computeHandTargets(startSt.hands, L, F, startSt.hand_high || 'none');
+  const tEnd = computeHandTargets(endSt.hands, L, F, endSt.hand_high || 'none');
   const handBlend = isPrepEnd ? prepBlend : s;
   const hands = {};
   for (const k of ['L.L', 'L.R', 'F.L', 'F.R']) hands[k] = V.lerp(tStart.hands[k], tEnd.hands[k], handBlend);
@@ -1327,28 +1585,7 @@ function evaluateScene3D(u) {
 
   // 3. Semantic Mid-Motion Hand Checkpoints (from move.motion.style)
   const fHead = localToWorld(F, 0.02, 1.88, 0);
-  if (style === 'f_left_turn_both') {
-    const halo = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.86, 0, 1)));
-    const lrPos = V.lerp(V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s), fHead, halo * 0.90);
-    hands['L.L'] = lrPos; hands['F.R'] = lrPos;
-    const freeLR = anchorWorld('free_low', L, F, 'L', 1), freeFL = anchorWorld('free_low', L, F, 'F', -1);
-    const guidePt = V.mul(V.add(localToWorld(L, 0.28, 1.32, 0.14), localToWorld(F, 0.26, 1.32, -0.14)), 0.5);
-    if (m < 0.28) {
-      const p = smoother(m / 0.28);
-      const rlPos = V.lerp(tStart.hands['L.R'], guidePt, p);
-      hands['L.R'] = rlPos; hands['F.L'] = rlPos;
-      activeHolds = [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' }, { pair: ['L.R', 'F.L'], pos: rlPos, place: 'between_mid', grip: 'L_under_F' }];
-    } else if (m < 0.72) {
-      const rp = smoother((m - 0.28) / 0.44);
-      hands['L.R'] = V.lerp(guidePt, freeLR, rp); hands['F.L'] = V.lerp(guidePt, freeFL, rp);
-      activeHolds = [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' }];
-    } else {
-      const cp = smoother((m - 0.72) / 0.28);
-      hands['L.R'] = V.lerp(freeLR, tEnd.hands['L.R'], cp); hands['F.L'] = V.lerp(freeFL, tEnd.hands['F.L'], cp);
-      activeHolds = m > 0.84 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' }];
-    }
-    contacts = [];
-  } else if (style === 'outside_turn_LR') {
+  if (style === 'outside_turn_LR') {
     const halo = Math.sin(Math.PI * smoother(clamp((m - 0.06) / 0.84, 0, 1)));
     const lrPos = V.lerp(V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s), fHead, halo * 0.90);
     hands['L.L'] = lrPos; hands['F.R'] = lrPos;
@@ -1511,7 +1748,7 @@ function evaluateScene3D(u) {
       hands['L.R'] = rrPos; hands['F.R'] = rrPos; hands['L.L'] = V.lerp(freeLL, tEnd.hands['L.L'], p);
       activeHolds = tEnd.activeHolds; contacts = [];
     }
-  } else if (style.startsWith('f_right_turn')) {
+  } else if (style.startsWith('f_right_turn') || style.startsWith('f_left_turn')) {
     const dipLNow = computeDancerDip(L, feetL), dipFNow = computeDancerDip(F, feetF);
     const wsLNow = feetL.weightSide || 0, wsFNow = feetF.weightSide || 0;
     const fHeadCenter = localToWorld(F, 0, 1.62 + dipFNow * 0.75, wsFNow * 0.25);
@@ -1542,32 +1779,62 @@ function evaluateScene3D(u) {
       return p;
     };
     const bF0 = dancerBasis(F.pos, baseYawF);
-    const leadAdvance = 22 * DEG * Math.sin(Math.PI * clamp((u - 0.34) / 0.56, 0, 1));
-    const bFLead = dancerBasis(F.pos, F.yaw + leadAdvance);
-    // Single C1-continuous overhead halo synced DIRECTLY to F's rotating crown (~4.5cm grazing above scalp & on F's held-arm side -> 0 head clipping!):
+    const isFLTStyle = style.startsWith('f_left_turn');
+    const turnSign = isFLTStyle ? -1 : 1;
+    // Hand actively leads AHEAD of F's nose (~72°) tracing a full head-sized circle around F's spin axis:
+    // Left turn (-1): front -> F's LEFT ear (-90°) -> BEHIND F's head (-180°) -> F's RIGHT ear (-270°) -> front (-360°)
+    // Right turn (+1): front -> F's RIGHT ear (+90°) -> BEHIND F's head (+180°) -> F's LEFT ear (+270°) -> front (+360°)
+    const leadEnv = isFLTStyle
+      ? Math.sin(Math.PI * smoothstep(clamp((u - 0.45) / 0.43, 0, 1)))
+      : Math.sin(Math.PI * smoothstep(clamp((u - 0.38) / 0.50, 0, 1)));
+    const fYawRel = F.yaw - baseYawF;
+    const haloTheta = fYawRel + turnSign * 72 * DEG * leadEnv;
+    const evalHaloPoint = (fSide) => {
+      const sameSide = (fSide * turnSign) > 0; // F.L in left turn, F.R in right turn
+      const c = Math.cos(haloTheta), sT = Math.sin(haloTheta);
+      const rFwd = c >= 0 ? 0.165 : 0.132;     // 16.5cm front, 13.2cm behind head center (past 11.5cm occiput!)
+      const rSide = 0.170;                     // 17.0cm past both left & right ears (34cm head-sized halo diameter!)
+      // Same-side hand scoops past the entry ear (~1.68-1.71m temple/ear level) then rises cleanly over crown behind head!
+      const earDip = sameSide ? 0.115 * Math.max(0, sT * turnSign) * clamp((c + 0.35) / 0.55, 0, 1) : 0;
+      const y = (fHeadTop + (sameSide ? 0.048 : 0.056)) - earDip;
+      return {
+        pt: localToWorld(bF0, rFwd * c, y, rSide * sT),
+        minY: (c < -0.20 || !sameSide) ? (fHeadTop + 0.032) : -99,
+      };
+    };
     const evalFRTLeadArc = (startPt, endPt, lSide, fSide) => {
-      const haloY = fHeadTop + 0.058;
-      // Grazing ~5.8cm above F's scalp on F's held-shoulder quadrant -> compact bus-strap halo that clears both L & F heads through all 360°!
-      const haloPt = localToWorld(bFLead, 0.062, haloY, fSide * 0.072);
+      const halo = evalHaloPoint(fSide);
+      const startedHigh = hasHighSide(startSt.hand_high || 'none', lSide < 0 ? 'L' : 'R');
+      // Beat 1: raise only to shoulder height (~1.44m) to cue the upcoming turn (no premature overhead raise!)
+      const cueY = startedHigh ? Math.max(1.48, startPt[1]) : 1.44;
+      const shCuePt = clampHandReach(V.mul(V.add(localToWorld(L, 0.30, cueY, lSide * 0.16), localToWorld(F, 0.24, cueY, fSide * 0.16)), 0.5), lSide, fSide);
+      // Beat 2: extend gently at shoulder height (~1.48m) toward F's 2-o'clock right-front diagonal
+      const prep2Y = startedHigh ? Math.max(1.52, startPt[1]) : 1.48;
+      const prep2Pt = clampHandReach(localToWorld(bF0, 0.20, prep2Y, 0.14 + fSide * 0.04), lSide, fSide);
       let raw, minY = -99;
-      if (u < 0.44) {
-        // 8->1->2 seamless lift & 2-o'clock sweep right onto the halo (no stop at Beat 1 or Beat 2!)
-        const t = u / 0.44;
+      if (u < 0.24) {
+        raw = V.lerp(startPt, shCuePt, smoothstep(u / 0.24));
+      } else if (u < 0.46) {
+        raw = V.lerp(shCuePt, prep2Pt, smoothstep((u - 0.24) / 0.22));
+      } else if (u < 0.58) {
+        // Beat 3: lift smoothly OVER F's head directly onto the head-sized circular halo!
+        const t = (u - 0.46) / 0.12;
         const w = smoothstep(t);
-        const cueLift = 0.07 * Math.sin(Math.PI * t);
         const sideClear = 0.08 * Math.sin(Math.PI * t) * fSide;
-        raw = V.lerp(startPt, haloPt, w);
-        raw = [raw[0] + bF0.right[0] * sideClear, raw[1] + cueLift, raw[2] + bF0.right[2] * sideClear];
-      } else if (u <= 0.84) {
-        // Active Beat 3-4 spin: 100% locked to F's scalp halo circle (~4.5cm above scalp!)
-        raw = haloPt;
-        minY = fHeadTop + 0.038;
+        const liftArc = 0.07 * Math.sin(Math.PI * t);
+        raw = V.lerp(prep2Pt, halo.pt, w);
+        raw = [raw[0] + bF0.right[0] * sideClear, raw[1] + liftArc, raw[2] + bF0.right[2] * sideClear];
+        if (halo.minY > 0) minY = prep2Pt[1] + (halo.minY - prep2Pt[1]) * (w * w);
+      } else if (u <= 0.86) {
+        // Active Beat 3-4 circular halo lead: hand visibly sweeps past entry ear -> behind head -> far ear -> front!
+        raw = halo.pt;
+        minY = halo.minY;
       } else {
         // Beat 4 settle: smoothly lowers along front-same-side clear of F's head
-        const t = (u - 0.84) / 0.16;
+        const t = (u - 0.86) / 0.14;
         const w = smoothstep(t);
         const sideClear = 0.08 * Math.sin(Math.PI * t) * fSide;
-        raw = V.lerp(haloPt, endPt, w);
+        raw = V.lerp(halo.pt, endPt, w);
         raw = [raw[0] + bF0.right[0] * sideClear, raw[1] + 0.03 * Math.sin(Math.PI * t), raw[2] + bF0.right[2] * sideClear];
       }
       return clampHandReach(raw, lSide, fSide, 0.630, minY);
@@ -1608,10 +1875,10 @@ function evaluateScene3D(u) {
       ];
       contacts = [];
     } else if (style === 'f_right_turn_R') {
-      const isRRStart = sh === 'RR' || sh === 'RR_L';
-      const isCrossedToLL = sh === 'RR/LL' && (eh === 'LL_H' || eh === 'LL');
+      const isRRStart = sh === 'RR';
+      const isCrossedToLL = sh === 'RR/LL' && eh === 'LL';
       if (isCrossedToLL) {
-        // Beat 1-2: top R-R raises high & initiates turn; Beat 3: releases R-R while bottom L-L lifts cleanly outside-left into crown halo -> LL_H / LL
+        // Beat 1-2: top R-R raises high & initiates turn; Beat 3: releases R-R while bottom L-L lifts cleanly outside-left into crown halo -> LL (high or normal)
         const freeLR = anchorWorld('free_low', L, F, 'L', 1), freeFR = anchorWorld('free_low', L, F, 'F', 1);
         const rrLeadPt = evalFRTLeadArc(tStart.hands['L.R'], freeLR, 1, 1);
         const llHaloPt = evalFRTLeadArc(tStart.hands['L.L'], tEnd.hands['L.L'], -1, -1);
@@ -1641,52 +1908,31 @@ function evaluateScene3D(u) {
           activeHolds = u > 0.88 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'F.head_above', grip: 'L_under_F' }];
         }
       } else if (isRRStart || sh === 'RR/LL') {
-        // Right-hand handshake lead (L.R-F.R); if starting RR/LL -> RR/LR+RL, release L-L on Beat 1
-        const rrEndTarget = (eh === 'RR' || eh === 'RR_L') ? tEnd.hands['L.R'] : anchorWorld('between_mid', L, F, 'L', 1);
-        const rrPos = evalFRTLeadArc(tStart.hands['L.R'], rrEndTarget, 1, 1);
-        if (eh === 'RR' || eh === 'RR_L') {
-          hands['L.R'] = rrPos; hands['F.R'] = rrPos;
-          evalOffHandRelease('L.L', 'F.L', -1, -1, sh === 'RR/LL');
-          activeHolds = u > 0.88 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' }];
-        } else {
-          // RR / RR/LL -> LR+RL / LR+RL_H: lead overhead with R-R, then switch to parallel catch on Beat 4
-          const sw = smoother(clamp((u - 0.82) / 0.18, 0, 1));
-          hands['L.R'] = V.lerp(rrPos, tEnd.hands['L.R'], sw);
-          hands['F.R'] = V.lerp(rrPos, tEnd.hands['F.R'], sw);
-          evalOffHandRelease('L.L', 'F.L', -1, -1, sh === 'RR/LL');
-          activeHolds = u > 0.84 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' }];
-        }
+        // Right-hand handshake lead (L.R-F.R) -> RR (normal or R high); if starting RR/LL, release L-L on Beat 1
+        const rrPos = evalFRTLeadArc(tStart.hands['L.R'], tEnd.hands['L.R'], 1, 1);
+        hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+        evalOffHandRelease('L.L', 'F.L', -1, -1, sh === 'RR/LL');
+        activeHolds = u > 0.88 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' }];
       } else {
-        // RL / LR+RL / LR+RL_H / LR_H+RL_H: L.R-F.L leads high on Beat 1; L.L-F.R releases on Beat 1 if parallel!
+        // RL / LR+RL: L.R-F.L leads high on Beat 1; L.L-F.R releases on Beat 1 if parallel!
         const rlPos = evalFRTLeadArc(tStart.hands['L.R'], tEnd.hands['L.R'], 1, -1);
         hands['L.R'] = rlPos; hands['F.L'] = rlPos;
-        const hadLL = sh === 'LR+RL' || sh === 'LR+RL_H' || sh === 'LR_H+RL_H';
-        evalOffHandRelease('L.L', 'F.R', -1, 1, hadLL);
+        evalOffHandRelease('L.L', 'F.R', -1, 1, sh === 'LR+RL');
         activeHolds = u > 0.88 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.L'], pos: rlPos, place: 'F.head_above', grip: 'L_under_F' }];
       }
       contacts = [];
     } else if (style === 'f_right_turn_L') {
-      const isLLStart = sh === 'LL' || sh === 'LL_H';
-      if (isLLStart) {
-        const llEndTarget = (eh === 'LL' || eh === 'LL_H') ? tEnd.hands['L.L'] : anchorWorld('between_mid', L, F, 'L', -1);
-        const llPos = evalFRTLeadArc(tStart.hands['L.L'], llEndTarget, -1, -1);
-        if (eh === 'LL' || eh === 'LL_H') {
-          hands['L.L'] = llPos; hands['F.L'] = llPos;
-          evalOffHandRelease('L.R', 'F.R', 1, 1, false);
-          activeHolds = u > 0.88 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'F.head_above', grip: 'L_under_F' }];
-        } else {
-          const sw = smoother(clamp((u - 0.82) / 0.18, 0, 1));
-          hands['L.L'] = V.lerp(llPos, tEnd.hands['L.L'], sw);
-          hands['F.L'] = V.lerp(llPos, tEnd.hands['F.L'], sw);
-          evalOffHandRelease('L.R', 'F.R', 1, 1, false);
-          activeHolds = u > 0.84 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'F.head_above', grip: 'L_under_F' }];
-        }
+      if (sh === 'LL') {
+        // Single L-L lead -> LL (normal or L high)
+        const llPos = evalFRTLeadArc(tStart.hands['L.L'], tEnd.hands['L.L'], -1, -1);
+        hands['L.L'] = llPos; hands['F.L'] = llPos;
+        evalOffHandRelease('L.R', 'F.R', 1, 1, false);
+        activeHolds = u > 0.88 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'F.head_above', grip: 'L_under_F' }];
       } else {
-        // LR / LR_H / LR+RL / LR+RL_H / LR_H+RL_H: L.L-F.R leads high on Beat 1; L.R-F.L releases on Beat 1 if parallel!
+        // LR / LR+RL: L.L-F.R leads high on Beat 1; L.R-F.L releases on Beat 1 if parallel!
         const lrPos = evalFRTLeadArc(tStart.hands['L.L'], tEnd.hands['L.L'], -1, 1);
         hands['L.L'] = lrPos; hands['F.R'] = lrPos;
-        const hadLR = sh === 'LR+RL' || sh === 'LR+RL_H' || sh === 'LR_H+RL_H';
-        evalOffHandRelease('L.R', 'F.L', 1, -1, hadLR);
+        evalOffHandRelease('L.R', 'F.L', 1, -1, sh === 'LR+RL');
         activeHolds = u > 0.88 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' }];
       }
       contacts = [];
@@ -1699,8 +1945,7 @@ function evaluateScene3D(u) {
       const lRSh = localToWorld(L, -0.11, 1.37, 0.19);
       const relPt = clampHandReach(localToWorld(L, -0.13, 1.56, 0.15), -1, 1);
       const fHaloPt = evalFRTLeadArc(tStart.hands['L.L'], lTop, -1, 1);
-      const hadLR = sh === 'LR+RL' || sh === 'LR+RL_H' || sh === 'LR_H+RL_H';
-      evalOffHandRelease('L.R', 'F.L', 1, -1, hadLR);
+      evalOffHandRelease('L.R', 'F.L', 1, -1, sh === 'LR+RL');
       if (u < 0.64) {
         hands['L.L'] = fHaloPt; hands['F.R'] = fHaloPt;
         activeHolds = [{ pair: ['L.L', 'F.R'], pos: fHaloPt, place: 'F.head_above', grip: 'L_under_F' }];
@@ -1725,9 +1970,9 @@ function evaluateScene3D(u) {
         contacts = p > 0.50 ? [{ hand: 'F.R', target: 'L.R_shoulder_back', pos: hands['F.R'] }] : [];
       }
     } else if (style === 'f_right_turn_RR_crossed') {
-      // C1 fluid: Beat 1 raise R-R high -> Beat 2 extend 2 o'clock & early-catch L-L -> Beat 3-4 L-L sweeps CW halo overhead on top while R-R lowers underneath -> LL/RR
-      const rrCue = [L.pos[0] * 0.44 + F.pos[0] * 0.56, 1.64, L.pos[2] * 0.44 + F.pos[2] * 0.56 + dirSign * 0.06];
-      const rrPrep = localToWorld(bF0, 0.14, 1.70, 0.16);
+      // C1 fluid: Beat 1 raise R-R to shoulder cue -> Beat 2 extend 2 o'clock & early-catch L-L -> Beat 3-4 L-L sweeps CW halo overhead on top while R-R lowers underneath -> LL/RR
+      const rrCue = [L.pos[0] * 0.44 + F.pos[0] * 0.56, 1.44, L.pos[2] * 0.44 + F.pos[2] * 0.56 + dirSign * 0.06];
+      const rrPrep = localToWorld(bF0, 0.16, 1.50, 0.16);
       const rrLowMid = [L.pos[0] * 0.45 + F.pos[0] * 0.55, 1.12, L.pos[2] * 0.45 + F.pos[2] * 0.55];
       const rrPos = clampHandReach(evalSplineKeys(u, [
         [0.00, tStart.hands['L.R']],
@@ -1738,32 +1983,150 @@ function evaluateScene3D(u) {
       ], 0.46), 1, 1);
       hands['L.R'] = rrPos; hands['F.R'] = rrPos;
       const earlyMeet = clampHandReach(V.mul(V.add(localToWorld(L, 0.28, 1.18, -0.14), localToWorld(bF0, 0.22, 1.18, -0.12)), 0.5), -1, -1);
-      const llHaloPt = localToWorld(bFLead, 0.062, fHeadTop + 0.058, -0.072);
+      const llHalo = evalHaloPoint(-1);
+      const llHaloPt = llHalo.pt;
       if (u < 0.36) {
         const p = smoother(clamp((u - 0.10) / 0.26, 0, 1));
         hands['L.L'] = V.lerp(tStart.hands['L.L'], earlyMeet, p);
         hands['F.L'] = V.lerp(tStart.hands['F.L'], earlyMeet, p);
-        activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' }];
+        activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_mid', grip: 'handshake' }];
       } else {
         let llRaw, llMinY = -99;
-        if (u < 0.54) {
-          const t = (u - 0.36) / 0.18;
+        if (u < 0.56) {
+          const t = (u - 0.36) / 0.20;
           llRaw = V.lerp(earlyMeet, llHaloPt, smoothstep(t));
           llRaw = [llRaw[0] - bF0.right[0] * (0.08 * Math.sin(Math.PI * t)), llRaw[1] + 0.06 * Math.sin(Math.PI * t), llRaw[2] - bF0.right[2] * (0.08 * Math.sin(Math.PI * t))];
-        } else if (u <= 0.84) {
+        } else if (u <= 0.86) {
           llRaw = llHaloPt;
-          llMinY = fHeadTop + 0.038;
+          llMinY = llHalo.minY;
         } else {
-          const t = (u - 0.84) / 0.16;
+          const t = (u - 0.86) / 0.14;
           llRaw = V.lerp(llHaloPt, tEnd.hands['L.L'], smoothstep(t));
           llRaw = [llRaw[0] - bF0.right[0] * (0.08 * Math.sin(Math.PI * t)), llRaw[1] + 0.03 * Math.sin(Math.PI * t), llRaw[2] - bF0.right[2] * (0.08 * Math.sin(Math.PI * t))];
         }
         const llPos = clampHandReach(llRaw, -1, -1, 0.628, llMinY);
         hands['L.L'] = llPos; hands['F.L'] = llPos;
         activeHolds = [
-          { pair: ['L.R', 'F.R'], pos: rrPos, place: u < 0.56 ? 'F.head_above' : 'between_low', grip: 'handshake' },
+          { pair: ['L.R', 'F.R'], pos: rrPos, place: u < 0.56 ? 'between_mid' : 'between_low', grip: 'handshake' },
           { pair: ['L.L', 'F.L'], pos: llPos, place: u < 0.82 ? 'F.head_above' : 'between_mid', grip: 'L_under_F' },
         ];
+      }
+      contacts = [];
+    } else if (style === 'f_left_turn_L') {
+      // Beat 1-2 (u=0..0.48): L.L-F.R stays naturally at chest/mid height (no premature raise!); both angle +20° CW parallel as L.R blocks F.L at chest height
+      // Beat 3-4 (u=0.48..1.00): L.R rebounds & instantly releases (u=0.55) while L.L-F.R lifts smoothly over F's head onto the head-sized CCW halo -> LR (or re-catch LR+RL)
+      const halo = evalHaloPoint(1);
+      const lrStartedHigh = hasHighSide(startSt.hand_high || 'none', 'L');
+      const lrPrepPt = lrStartedHigh
+        ? tStart.hands['L.L']
+        : clampHandReach(V.mul(V.add(localToWorld(L, 0.28, 1.20, -0.17), localToWorld(F, 0.26, 1.20, 0.17)), 0.5), -1, 1);
+      let lrRaw, lrMinY = -99;
+      if (u < 0.48) {
+        lrRaw = V.lerp(tStart.hands['L.L'], lrPrepPt, smoothstep(u / 0.48));
+      } else if (u < 0.58) {
+        const t = (u - 0.48) / 0.10;
+        const w = smoothstep(t);
+        const sideClear = 0.08 * Math.sin(Math.PI * t);
+        const liftArc = 0.09 * Math.sin(Math.PI * t);
+        lrRaw = V.lerp(lrPrepPt, halo.pt, w);
+        lrRaw = [lrRaw[0] + bF0.right[0] * sideClear, lrRaw[1] + liftArc, lrRaw[2] + bF0.right[2] * sideClear];
+        lrMinY = lrPrepPt[1] + (fHeadTop + 0.032 - lrPrepPt[1]) * (w * w);
+      } else if (u <= 0.86) {
+        lrRaw = halo.pt;
+        lrMinY = halo.minY;
+      } else {
+        const t = (u - 0.86) / 0.14;
+        const w = smoothstep(t);
+        const sideClear = 0.08 * Math.sin(Math.PI * t);
+        lrRaw = V.lerp(halo.pt, tEnd.hands['L.L'], w);
+        lrRaw = [lrRaw[0] + bF0.right[0] * sideClear, lrRaw[1] + 0.03 * Math.sin(Math.PI * t), lrRaw[2] + bF0.right[2] * sideClear];
+      }
+      const lrPos = clampHandReach(lrRaw, -1, 1, 0.630, lrMinY);
+      hands['L.L'] = lrPos; hands['F.R'] = lrPos;
+      const checkMid = V.mul(V.add(localToWorld(L, 0.30, 1.24, 0.17), localToWorld(F, 0.25, 1.24, -0.17)), 0.5);
+      const checkComp = clampHandReach(V.add(checkMid, V.mul(L.fwd, -0.035)), 1, -1);
+      const checkRebound = clampHandReach(V.add(V.add(checkMid, V.mul(L.fwd, 0.045)), V.mul(L.right, 0.025)), 1, -1);
+      const freeLR = anchorWorld('free_low', L, F, 'L', 1), freeFL = anchorWorld('free_low', L, F, 'F', -1);
+      if (u < 0.48) {
+        const rlPos = clampHandReach(V.lerp(tStart.hands['L.R'], checkComp, smoothstep(u / 0.48)), 1, -1);
+        hands['L.R'] = rlPos; hands['F.L'] = rlPos;
+        activeHolds = [
+          { pair: ['L.L', 'F.R'], pos: lrPos, place: lrStartedHigh ? 'between_high' : 'between_mid', grip: 'L_under_F' },
+          { pair: ['L.R', 'F.L'], pos: rlPos, place: 'between_mid', grip: 'L_under_F' },
+        ];
+      } else if (u < 0.55) {
+        const rlPos = clampHandReach(V.lerp(checkComp, checkRebound, smoothstep((u - 0.48) / 0.07)), 1, -1);
+        hands['L.R'] = rlPos; hands['F.L'] = rlPos;
+        activeHolds = [
+          { pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' },
+          { pair: ['L.R', 'F.L'], pos: rlPos, place: 'between_mid', grip: 'L_under_F' },
+        ];
+      } else if (u < 0.78) {
+        const rp = smoother(clamp((u - 0.55) / 0.20, 0, 1));
+        hands['L.R'] = V.lerp(checkRebound, freeLR, rp);
+        hands['F.L'] = V.lerp(checkRebound, freeFL, rp);
+        activeHolds = [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' }];
+      } else {
+        const cp = smoother((u - 0.78) / 0.22);
+        hands['L.R'] = V.lerp(freeLR, tEnd.hands['L.R'], cp);
+        hands['F.L'] = V.lerp(freeFL, tEnd.hands['F.L'], cp);
+        activeHolds = u > 0.88 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' }];
+      }
+      contacts = [];
+    } else if (style === 'f_left_turn_R') {
+      // Beat 1-2 (u=0..0.50): both +20° CW parallel, L.R blocks F.L at chest height with elastic compression (if Both, L.L-F.R stays connected through Beat 2!)
+      // Beat 3-4 (u=0.52..1.00): spring rebounds -> L.L-F.R releases cleanly on Beat 3 while L.R-F.L sweeps up outside F's left side onto CCW scalp halo -> RL (or re-catch LR+RL)
+      const checkMid = V.mul(V.add(localToWorld(L, 0.30, 1.24, 0.17), localToWorld(F, 0.25, 1.24, -0.17)), 0.5);
+      const checkComp = clampHandReach(V.add(checkMid, V.mul(L.fwd, -0.035)), 1, -1);
+      const halo = evalHaloPoint(-1);
+      let rlRaw, rlMinY = -99;
+      if (u < 0.48) {
+        rlRaw = V.lerp(tStart.hands['L.R'], checkComp, smoothstep(u / 0.48));
+      } else if (u < 0.58) {
+        // Spring rebounds: hand scoops cleanly UP & OUT past F's left ear onto the head-sized CCW halo!
+        const t = (u - 0.48) / 0.10;
+        const w = smoothstep(t);
+        const sideClear = -0.06 * Math.sin(Math.PI * t);
+        const liftArc = 0.04 * Math.sin(Math.PI * t);
+        rlRaw = V.lerp(checkComp, halo.pt, w);
+        rlRaw = [rlRaw[0] + bF0.right[0] * sideClear, rlRaw[1] + liftArc, rlRaw[2] + bF0.right[2] * sideClear];
+      } else if (u <= 0.86) {
+        rlRaw = halo.pt;
+        rlMinY = halo.minY;
+      } else {
+        const t = (u - 0.86) / 0.14;
+        const w = smoothstep(t);
+        const sideClear = -0.08 * Math.sin(Math.PI * t);
+        rlRaw = V.lerp(halo.pt, tEnd.hands['L.R'], w);
+        rlRaw = [rlRaw[0] + bF0.right[0] * sideClear, rlRaw[1] + 0.03 * Math.sin(Math.PI * t), rlRaw[2] + bF0.right[2] * sideClear];
+      }
+      const rlPos = clampHandReach(rlRaw, 1, -1, 0.630, rlMinY);
+      hands['L.R'] = rlPos; hands['F.L'] = rlPos;
+      let lrHoldActive = null;
+      if (sh === 'LR+RL') {
+        const freeLL = anchorWorld('free_low', L, F, 'L', -1), freeFR = anchorWorld('free_low', L, F, 'F', 1);
+        const lrHoldPt = clampHandReach(V.mul(V.add(localToWorld(L, 0.28, 1.14, -0.17), localToWorld(F, 0.26, 1.14, 0.17)), 0.5), -1, 1);
+        if (u < 0.52) {
+          const lrPos = clampHandReach(V.lerp(tStart.hands['L.L'], lrHoldPt, smoothstep(clamp(u / 0.48, 0, 1))), -1, 1);
+          hands['L.L'] = lrPos; hands['F.R'] = lrPos;
+          lrHoldActive = { pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' };
+        } else if (u < 0.78) {
+          const rp = smoother(clamp((u - 0.52) / 0.22, 0, 1));
+          hands['L.L'] = V.lerp(lrHoldPt, freeLL, rp);
+          hands['F.R'] = V.lerp(lrHoldPt, freeFR, rp);
+        } else {
+          const cp = smoother((u - 0.78) / 0.22);
+          hands['L.L'] = V.lerp(freeLL, tEnd.hands['L.L'], cp);
+          hands['F.R'] = V.lerp(freeFR, tEnd.hands['F.R'], cp);
+        }
+      } else {
+        evalOffHandRelease('L.L', 'F.R', -1, 1, false);
+      }
+      if (u > 0.88) {
+        activeHolds = tEnd.activeHolds;
+      } else {
+        activeHolds = [{ pair: ['L.R', 'F.L'], pos: rlPos, place: u < 0.52 ? 'between_mid' : 'F.head_above', grip: 'L_under_F' }];
+        if (lrHoldActive) activeHolds.unshift(lrHoldActive);
       }
       contacts = [];
     }
@@ -2045,19 +2408,21 @@ function evaluateScene3D(u) {
       if (p2 > 0.75) activeHolds.push({ pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'between_low', grip: 'L_under_F' });
       contacts = [];
     }
-  } else if (style === 'cbl_closed' || style === 'rev_cbl_closed') {
-    if (endSt.position === 'closed') {
-      // Closed-to-Closed CBL / Reverse CBL: keep right hand on F upper back & L.L-F.R throughout!
-      const lrPt = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
-      hands['L.L'] = lrPt; hands['F.R'] = lrPt;
-      hands['L.R'] = localToWorld(F, -0.13, 1.30, -0.11);
-      hands['F.L'] = localToWorld(L, -0.11, 1.37, 0.19);
-      contacts = [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
-      activeHolds = [{ pair: ['L.L', 'F.R'], pos: lrPt, place: 'between_mid', grip: 'L_under_F' }];
-    } else {
-      if (endSt.hands === 'RL') {
-        const dp = smoother(clamp((m - 0.60) / 0.36, 0, 1));
-        hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], dp); hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], dp);
+  } else if (style === 'cbl_to_closed' || style === 'rev_cbl_to_closed') {
+    // Closed-to-Closed CBL / Reverse CBL: keep right hand on F upper back & L.L-F.R throughout!
+    const lrPt = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
+    hands['L.L'] = lrPt; hands['F.R'] = lrPt;
+    hands['L.R'] = localToWorld(F, -0.13, 1.30, -0.11);
+    hands['F.L'] = localToWorld(L, -0.11, 1.37, 0.19);
+    contacts = [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
+    activeHolds = [{ pair: ['L.L', 'F.R'], pos: lrPt, place: 'between_mid', grip: 'L_under_F' }];
+  } else if (style === 'cbl_to_open' || style === 'rev_cbl_to_open') {
+    if (startSt.position === 'closed') {
+      const hadLR = startSt.hands === 'LR+L.R@F.back+F.L@L.Rsh';
+      if (!hadLR || endSt.hands === 'RL') {
+        const dp = smoother(clamp((m - 0.55) / 0.40, 0, 1));
+        hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], dp);
+        hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], dp);
       } else {
         const lrPt = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
         hands['L.L'] = lrPt; hands['F.R'] = lrPt;
@@ -2065,22 +2430,23 @@ function evaluateScene3D(u) {
       if (m < 0.55) {
         hands['L.R'] = localToWorld(F, -0.13, 1.30, -0.11); hands['F.L'] = localToWorld(L, -0.11, 1.37, 0.19);
         contacts = [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
-        activeHolds = [{ pair: ['L.L', 'F.R'], pos: hands['L.L'], place: 'between_mid', grip: 'L_under_F' }];
+        activeHolds = hadLR ? [{ pair: ['L.L', 'F.R'], pos: hands['L.L'], place: 'between_mid', grip: 'L_under_F' }] : [];
       } else {
         const rp = smoother(clamp((m - 0.55) / 0.42, 0, 1));
         hands['L.R'] = V.lerp(localToWorld(F, -0.13, 1.30, -0.11), tEnd.hands['L.R'], rp);
         hands['F.L'] = V.lerp(localToWorld(L, -0.11, 1.37, 0.19), tEnd.hands['F.L'], rp);
-        contacts = []; activeHolds = m > 0.80 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.R'], pos: hands['L.L'], place: 'between_mid', grip: 'L_under_F' }];
+        contacts = [];
+        activeHolds = m > 0.80 ? tEnd.activeHolds : (hadLR ? [{ pair: ['L.L', 'F.R'], pos: hands['L.L'], place: 'between_mid', grip: 'L_under_F' }] : []);
       }
+    } else {
+      // Generalized Open-to-Open CBL / Reverse CBL: preserve any starting hand hold and smoothly transition to chosen end hand!
+      const switchBlend = smoother(clamp((m - 0.45) / 0.52, 0, 1));
+      for (const k of ['L.L', 'L.R', 'F.L', 'F.R']) {
+        hands[k] = V.lerp(tStart.hands[k], tEnd.hands[k], startSt.hands === endSt.hands ? s : switchBlend);
+      }
+      activeHolds = (startSt.hands === endSt.hands || switchBlend < 0.55) ? tStart.activeHolds : tEnd.activeHolds;
+      contacts = [];
     }
-  } else if (style === 'cbl_open' || style === 'rev_cbl_open') {
-    // Generalized Open CBL / Reverse CBL: preserve any starting hand hold (single, parallel, or crossed) and smoothly transition to chosen end hand!
-    const switchBlend = smoother(clamp((m - 0.45) / 0.52, 0, 1));
-    for (const k of ['L.L', 'L.R', 'F.L', 'F.R']) {
-      hands[k] = V.lerp(tStart.hands[k], tEnd.hands[k], startSt.hands === endSt.hands ? s : switchBlend);
-    }
-    activeHolds = (startSt.hands === endSt.hands || switchBlend < 0.55) ? tStart.activeHolds : tEnd.activeHolds;
-    contacts = [];
   }
 
   return { L, F, hands, activeHolds, contacts, feetL, feetF, beats: beatsStr, tr };
@@ -2501,13 +2867,13 @@ function render3D() {
     prevPills.innerHTML = buildBeatPillsHtml(sc.beats, state.u3d);
     const mObj = GRAPH_DATA.moves[sc.tr.moveId];
     captionEl.classList.remove('hidden');
-    captionEl.textContent = `Preview: ${mObj.full_name} → ${GRAPH_DATA.positions[sc.tr.endSt.position].name} [${shortHand(sc.tr.endSt.hands)} · ${GRAPH_DATA.stance_preps[sc.tr.endSt.stance_prep].label}]`;
+    captionEl.textContent = `Preview: ${mObj.full_name} → ${GRAPH_DATA.positions[sc.tr.endSt.position].name} [${fmtHandHigh(sc.tr.endSt.hands, sc.tr.endSt.hand_high)} · ${GRAPH_DATA.stance_preps[sc.tr.endSt.stance_prep].label}]`;
   } else if (sc.tr) {
     prevPills.classList.add('hidden'); prevPills.classList.remove('flex');
     const mObj = GRAPH_DATA.moves[sc.tr.moveId];
     beatPills.innerHTML = `<span class="px-2 py-0.5 rounded surf-card border border-[var(--border)] text-[11px] font-semibold mr-1">${escapeHtml(mObj.full_name)}</span>` + buildBeatPillsHtml(sc.beats, state.u3d);
     captionEl.classList.remove('hidden');
-    captionEl.textContent = `${shortHand(sc.tr.startSt.hands)} (${sc.tr.startSt.stance_prep}) → ${shortHand(sc.tr.endSt.hands)} (${sc.tr.endSt.stance_prep})`;
+    captionEl.textContent = `${fmtHandHigh(sc.tr.startSt.hands, sc.tr.startSt.hand_high)} (${sc.tr.startSt.stance_prep}) → ${fmtHandHigh(sc.tr.endSt.hands, sc.tr.endSt.hand_high)} (${sc.tr.endSt.stance_prep})`;
   } else {
     beatPills.innerHTML = '';
     prevPills.classList.add('hidden'); prevPills.classList.remove('flex');
@@ -2515,8 +2881,34 @@ function render3D() {
   }
 }
 
+// Helper: render two compact Leader High toggles (L高 / R高)
+function buildHighToggleHtml({ handId, curHigh, allowedHighs, dataAttr, compact = false }) {
+  const raisable = GRAPH_DATA.hands[handId]?.raisable || [];
+  const allowSet = allowedHighs ? new Set(allowedHighs) : new Set(validHighsForHand(handId));
+  return ['L', 'R'].map(side => {
+    const on = hasHighSide(curHigh || 'none', side);
+    const toggled = toggleHighSide(curHigh || 'none', side);
+    const physOk = raisable.includes(side);
+    const ok = physOk && allowSet.has(toggled);
+    let tip = '';
+    if (!physOk) {
+      tip = `Leader ${side === 'L' ? 'Left' : 'Right'} hand is not a raisable hold in ${shortHand(handId)}.`;
+    } else if (!allowSet.has(toggled)) {
+      tip = `${side}高 cannot be ${on ? 'turned off' : 'turned on'} for this move/hand combination.`;
+    } else {
+      tip = `Toggle Leader ${side === 'L' ? 'Left' : 'Right'} hand height (${on ? 'High → Normal' : 'Normal → High'})`;
+    }
+    const pad = compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-1.5 py-0.5 text-[10.5px]';
+    return `<button ${ok ? '' : 'disabled'} ${dataAttr}="${side}" data-tip="${escapeHtml(tip)}" class="${pad} rounded border font-mono font-semibold transition ${
+      ok ? 'cursor-pointer' : 'opacity-35 cursor-not-allowed'
+    } ${
+      on ? 'bg-[var(--success)] text-white border-[var(--success)]' : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:border-[var(--success)]'
+    }">↑${side}高</button>`;
+  }).join('');
+}
+
 // ============================================================
-// 4. TOP POSE CONTROL BAR (SEPARATE HANDS & STANCE ROWS)
+// 4. TOP POSE CONTROL BAR (5D: POSE + HANDS & HIGH + STANCE)
 // ============================================================
 function renderPoseControlBar() {
   const bar = document.getElementById('pose-control-bar');
@@ -2532,7 +2924,7 @@ function renderPoseControlBar() {
           <span class="font-semibold text-xs truncate">${escapeHtml(m.full_name)}</span>
         </div>
         <div class="text-[10.5px] font-mono text-[var(--muted-foreground)]">
-          ${st.resolved_in.position}[${shortHand(st.resolved_in.hands)} · ${st.resolved_in.stance_prep}] → ${st.resolved_out.position}[${shortHand(st.resolved_out.hands)} · ${st.resolved_out.stance_prep}]
+          ${st.resolved_in.position}[${fmtHandHigh(st.resolved_in.hands, st.resolved_in.hand_high)} · ${st.resolved_in.stance_prep}] → ${st.resolved_out.position}[${fmtHandHigh(st.resolved_out.hands, st.resolved_out.hand_high)} · ${st.resolved_out.stance_prep}]
         </div>
       </div>`;
     return;
@@ -2543,8 +2935,12 @@ function renderPoseControlBar() {
     const sSt = state.edgeStartState, eSt = state.edgeEndState;
     const pre = m.precondition;
     const inHands = pre.hands.includes('any') ? getHandsForPosition(sSt.position) : pre.hands.filter(h => (GRAPH_DATA.hands[h]?.positions || []).includes(sSt.position));
+    const inAllowedHighs = (pre.hand_high || ['any']).includes('any')
+      ? validHighsForHand(sSt.hands)
+      : (pre.hand_high || ['none']).filter(h => validHighsForHand(sSt.hands).includes(h));
     const hOpts = getMoveEndHandOptions(m, sSt);
-    const pOpts = getMoveEndPrepOptions(m, eSt.beat, eSt.hands);
+    const hiOpts = getMoveEndHighOptions(m, sSt, eSt.position, eSt.hands);
+    const pOpts = getMoveEndPrepOptions(m, eSt.position, eSt.beat, eSt.hands);
 
     bar.innerHTML = `
       <div class="flex flex-wrap items-center gap-1.5">
@@ -2555,6 +2951,10 @@ function renderPoseControlBar() {
         <div class="flex flex-wrap gap-1">
           ${inHands.map(h => `<button data-edge-inhand="${escapeHtml(h)}" class="px-1.5 py-0.5 rounded border font-mono text-[10.5px] cursor-pointer ${h===sSt.hands?'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]':'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]'}">${escapeHtml(shortHand(h))}</button>`).join('')}
         </div>
+        <span class="text-[var(--muted-foreground)]">|</span>
+        <div class="flex items-center gap-1">
+          ${buildHighToggleHtml({ handId: sSt.hands, curHigh: sSt.hand_high, allowedHighs: inAllowedHighs, dataAttr: 'data-edge-inhigh', compact: true })}
+        </div>
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
         <span class="font-semibold text-[var(--muted-foreground)] uppercase text-[10px] w-12 shrink-0">End</span>
@@ -2562,16 +2962,24 @@ function renderPoseControlBar() {
           ${hOpts.options.filter(o => o.ok).map(o => `<button data-edge-endpos="${o.position}" data-edge-endhand="${escapeHtml(o.hand)}" class="px-1.5 py-0.5 rounded border font-mono text-[10.5px] cursor-pointer ${o.position===eSt.position && o.hand===eSt.hands?'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]':'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]'}">${hOpts.options.some(x=>x.ok && x.position!==o.position)?`<span class="opacity-65">${o.position}:</span>`:''}${escapeHtml(shortHand(o.hand))}</button>`).join('')}
         </div>
         <span class="text-[var(--muted-foreground)]">|</span>
+        <div class="flex items-center gap-1">
+          ${buildHighToggleHtml({ handId: eSt.hands, curHigh: eSt.hand_high, allowedHighs: hiOpts.allowed, dataAttr: 'data-edge-endhigh', compact: true })}
+        </div>
+        <span class="text-[var(--muted-foreground)]">|</span>
         <div class="flex flex-wrap gap-1">
-          ${pOpts.options.map(o => `<button ${o.ok?'':'disabled'} data-edge-endprep="${o.stance}" data-tip="${escapeHtml(o.ok ? GRAPH_DATA.stance_preps[o.stance].description : o.reason)}" class="px-1.5 py-0.5 rounded border text-[10.5px] ${o.ok?'cursor-pointer':'opacity-35 cursor-not-allowed'} ${o.stance===eSt.stance_prep && o.ok?'bg-[var(--warning)] text-white border-[var(--warning)]':'border-[var(--border)] bg-[var(--card)]'}">${escapeHtml(o.label)}</button>`).join('')}
+          ${pOpts.options.filter(o => o.ok).map(o => `<button data-edge-endprep="${o.stance}" data-tip="${escapeHtml(GRAPH_DATA.stance_preps[o.stance].description)}" class="px-1.5 py-0.5 rounded border text-[10.5px] cursor-pointer ${o.stance===eSt.stance_prep?'bg-[var(--warning)] text-white border-[var(--warning)]':'border-[var(--border)] bg-[var(--card)]'}">${escapeHtml(o.label)}</button>`).join('')}
         </div>
       </div>`;
 
     bar.querySelectorAll('[data-edge-inpos]').forEach(btn => btn.addEventListener('click', () => {
       const pos = btn.dataset.edgeInpos;
       const validHands = pre.hands.includes('any') ? getHandsForPosition(pos) : pre.hands.filter(h => (GRAPH_DATA.hands[h]?.positions || []).includes(pos));
+      const nextH = validHands[0] || GRAPH_DATA.positions[pos].default_hand;
+      const reqHi = pre.hand_high || ['any'];
+      const physHi = validHighsForHand(nextH);
       state.edgeStartState.position = pos;
-      state.edgeStartState.hands = validHands[0] || GRAPH_DATA.positions[pos].default_hand;
+      state.edgeStartState.hands = nextH;
+      state.edgeStartState.hand_high = reqHi.includes('any') ? clampHighForHand(nextH, state.edgeStartState.hand_high) : (reqHi.find(x => physHi.includes(x)) || 'none');
       syncEdgeEndState();
     }));
     bar.querySelectorAll('[data-edge-inbeat]').forEach(btn => btn.addEventListener('click', () => {
@@ -2579,14 +2987,28 @@ function renderPoseControlBar() {
       syncEdgeEndState();
     }));
     bar.querySelectorAll('[data-edge-inhand]').forEach(btn => btn.addEventListener('click', () => {
-      state.edgeStartState.hands = btn.dataset.edgeInhand;
+      const nextH = btn.dataset.edgeInhand;
+      const reqHi = pre.hand_high || ['any'];
+      const physHi = validHighsForHand(nextH);
+      state.edgeStartState.hands = nextH;
+      state.edgeStartState.hand_high = reqHi.includes('any') ? clampHighForHand(nextH, state.edgeStartState.hand_high) : (reqHi.find(x => physHi.includes(x)) || 'none');
+      syncEdgeEndState();
+    }));
+    bar.querySelectorAll('[data-edge-inhigh]').forEach(btn => btn.addEventListener('click', () => {
+      state.edgeStartState.hand_high = toggleHighSide(state.edgeStartState.hand_high || 'none', btn.dataset.edgeInhigh);
       syncEdgeEndState();
     }));
     bar.querySelectorAll('[data-edge-endhand]').forEach(btn => btn.addEventListener('click', () => {
       state.edgeEndState.position = btn.dataset.edgeEndpos;
       state.edgeEndState.hands = btn.dataset.edgeEndhand;
-      const po = getMoveEndPrepOptions(m, state.edgeEndState.beat, state.edgeEndState.hands);
+      const hio = getMoveEndHighOptions(m, state.edgeStartState, state.edgeEndState.position, state.edgeEndState.hands);
+      if (!hio.allowed.includes(state.edgeEndState.hand_high)) state.edgeEndState.hand_high = hio.defaultHigh;
+      const po = getMoveEndPrepOptions(m, state.edgeEndState.position, state.edgeEndState.beat, state.edgeEndState.hands);
       if (!po.options.find(x => x.stance === state.edgeEndState.stance_prep && x.ok)) state.edgeEndState.stance_prep = po.defaultPrep;
+      refreshAll();
+    }));
+    bar.querySelectorAll('[data-edge-endhigh]').forEach(btn => btn.addEventListener('click', () => {
+      state.edgeEndState.hand_high = toggleHighSide(state.edgeEndState.hand_high || 'none', btn.dataset.edgeEndhigh);
       refreshAll();
     }));
     bar.querySelectorAll('[data-edge-endprep]').forEach(btn => btn.addEventListener('click', () => {
@@ -2596,7 +3018,7 @@ function renderPoseControlBar() {
     return;
   }
 
-  // Node Mode: Orthogonal Position + Beat + Row 1 (Hands) + Row 2 (Stance/Prep)
+  // Node Mode: Orthogonal Position + Beat + Row 1 (Hands + L高/R高 toggles) + Row 2 (Stance/Prep)
   const st = state.curState;
   const posHands = getHandsForPosition(st.position);
   bar.innerHTML = `
@@ -2612,21 +3034,32 @@ function renderPoseControlBar() {
     </div>
     <div class="flex items-start gap-1.5">
       <span class="font-semibold text-[var(--muted-foreground)] uppercase text-[10px] w-12 pt-0.5 shrink-0">Hands</span>
-      <div class="flex flex-wrap gap-1 flex-1">
+      <div class="flex flex-wrap items-center gap-1 flex-1">
         ${posHands.map(hid => {
           const hdef = GRAPH_DATA.hands[hid];
           const active = hid === st.hands;
-          return `<button data-set-hand="${escapeHtml(hid)}" data-tip="${escapeHtml(`${hid}: ${hdef.label} (pairing: ${hdef.pairing})`)}" class="px-1.5 py-0.5 rounded border font-mono text-[10.5px] cursor-pointer transition ${active?'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold':'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]'}">${escapeHtml(shortHand(hid))}</button>`;
+          return `<button data-set-hand="${escapeHtml(hid)}" data-tip="${escapeHtml(`${hid}: ${hdef.label}`)}" class="px-1.5 py-0.5 rounded border font-mono text-[10.5px] cursor-pointer transition ${active?'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold':'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]'}">${escapeHtml(shortHand(hid))}</button>`;
         }).join('')}
+        <span class="text-[var(--muted-foreground)] mx-1">|</span>
+        <span class="text-[10px] uppercase text-[var(--muted-foreground)] font-semibold mr-0.5">High</span>
+        ${buildHighToggleHtml({ handId: st.hands, curHigh: st.hand_high, dataAttr: 'data-toggle-high' })}
       </div>
     </div>
     <div class="flex items-center gap-1.5">
       <span class="font-semibold text-[var(--muted-foreground)] uppercase text-[10px] w-12 shrink-0">Stance</span>
       <div class="flex flex-wrap gap-1">
         ${Object.entries(GRAPH_DATA.stance_preps).map(([sid, sdef]) => {
-          const comp = checkStanceCompatibility(sid, st.hands, st.beat);
+          const comp = checkStanceCompatibility(sid, st.position, st.hands, st.beat);
+          // In Hammerlock, allow clicking any Hammerlock-valid stance directly (auto-switches hand to match!)
+          const posOk = (sdef.compatible_positions || ['any']).includes('any') || (sdef.compatible_positions || []).includes(st.position);
+          const beatOk = (sdef.allowed_beats || [1, 5]).includes(st.beat);
+          const canQuickSwitch = st.position === 'hammerlock' && posOk && beatOk;
+          const clickable = comp.ok || canQuickSwitch;
           const active = sid === st.stance_prep;
-          return `<button ${comp.ok?'':'disabled'} data-set-stance="${sid}" data-tip="${escapeHtml(comp.ok ? sdef.description : comp.reason)}" class="px-2 py-0.5 rounded border text-[10.5px] transition ${comp.ok?'cursor-pointer':'opacity-35 cursor-not-allowed'} ${active && comp.ok?'bg-[var(--warning)] text-white border-[var(--warning)] font-semibold':'border-[var(--border)] bg-[var(--card)] hover:border-[var(--warning)]'}">${escapeHtml(sdef.label)}</button>`;
+          const tip = comp.ok
+            ? sdef.description
+            : (canQuickSwitch ? `${sdef.description} (clicking will auto-select matching Hammerlock hold)` : comp.reason);
+          return `<button ${clickable?'':'disabled'} data-set-stance="${sid}" data-tip="${escapeHtml(tip)}" class="px-2 py-0.5 rounded border text-[10.5px] transition ${clickable?'cursor-pointer':'opacity-35 cursor-not-allowed'} ${active && comp.ok?'bg-[var(--warning)] text-white border-[var(--warning)] font-semibold':'border-[var(--border)] bg-[var(--card)] hover:border-[var(--warning)]'}">${escapeHtml(sdef.label)}</button>`;
         }).join('')}
       </div>
     </div>`;
@@ -2634,22 +3067,57 @@ function renderPoseControlBar() {
   bar.querySelectorAll('[data-set-pos]').forEach(btn => btn.addEventListener('click', () => {
     const pid = btn.dataset.setPos;
     if (pid === state.curState.position) return;
-    setCurState({ position: pid, hands: GRAPH_DATA.positions[pid].default_hand, stance_prep: 'neutral', beat: state.curState.beat });
+    const pdef = GRAPH_DATA.positions[pid];
+    const defH = pdef.default_hand;
+    const defHi = pdef.default_high || GRAPH_DATA.hands[defH]?.default_high || 'none';
+    let defSt = pdef.default_stance || GRAPH_DATA.hands[defH]?.default_stance || 'neutral';
+    if (!checkStanceCompatibility(defSt, pid, defH, state.curState.beat).ok) {
+      defSt = Object.keys(GRAPH_DATA.stance_preps).find(s => checkStanceCompatibility(s, pid, defH, state.curState.beat).ok) || 'neutral';
+    }
+    setCurState({ position: pid, hands: defH, hand_high: defHi, stance_prep: defSt, beat: state.curState.beat });
   }));
   bar.querySelectorAll('[data-set-beat]').forEach(btn => btn.addEventListener('click', () => {
     const b = Number(btn.dataset.setBeat);
     let sp = state.curState.stance_prep;
-    if (!checkStanceCompatibility(sp, state.curState.hands, b).ok) sp = 'neutral';
+    if (!checkStanceCompatibility(sp, state.curState.position, state.curState.hands, b).ok) {
+      sp = Object.keys(GRAPH_DATA.stance_preps).find(s => checkStanceCompatibility(s, state.curState.position, state.curState.hands, b).ok) || 'neutral';
+    }
     setCurState({ ...state.curState, beat: b, stance_prep: sp });
   }));
   bar.querySelectorAll('[data-set-hand]').forEach(btn => btn.addEventListener('click', () => {
     const hid = btn.dataset.setHand;
+    const hdef = GRAPH_DATA.hands[hid];
+    const pos = state.curState.position;
+    let hi = hdef.default_high !== undefined ? hdef.default_high : clampHighForHand(hid, state.curState.hand_high);
+    hi = clampHighForHand(hid, hi);
     let sp = state.curState.stance_prep;
-    if (!checkStanceCompatibility(sp, hid, state.curState.beat).ok) sp = 'neutral';
-    setCurState({ ...state.curState, hands: hid, stance_prep: sp });
+    if (!checkStanceCompatibility(sp, pos, hid, state.curState.beat).ok) {
+      const pref = hdef.default_stance;
+      if (pref && checkStanceCompatibility(pref, pos, hid, state.curState.beat).ok) sp = pref;
+      else sp = Object.keys(GRAPH_DATA.stance_preps).find(s => checkStanceCompatibility(s, pos, hid, state.curState.beat).ok) || 'neutral';
+    }
+    setCurState({ ...state.curState, hands: hid, hand_high: hi, stance_prep: sp });
+  }));
+  bar.querySelectorAll('[data-toggle-high]').forEach(btn => btn.addEventListener('click', () => {
+    const side = btn.dataset.toggleHigh;
+    const nextHi = clampHighForHand(state.curState.hands, toggleHighSide(state.curState.hand_high || 'none', side));
+    setCurState({ ...state.curState, hand_high: nextHi });
   }));
   bar.querySelectorAll('[data-set-stance]').forEach(btn => btn.addEventListener('click', () => {
-    setCurState({ ...state.curState, stance_prep: btn.dataset.setStance });
+    const sid = btn.dataset.setStance;
+    const pos = state.curState.position;
+    let hid = state.curState.hands;
+    let hi = state.curState.hand_high || 'none';
+    if (!checkStanceCompatibility(sid, pos, hid, state.curState.beat).ok) {
+      // Auto-select compatible hand for this Hammerlock stance!
+      const sdef = GRAPH_DATA.stance_preps[sid];
+      const matchH = getHandsForPosition(pos).find(h => checkStanceCompatibility(sid, pos, h, state.curState.beat).ok);
+      if (matchH) {
+        hid = matchH;
+        hi = GRAPH_DATA.hands[matchH]?.default_high ?? 'none';
+      }
+    }
+    setCurState({ ...state.curState, hands: hid, hand_high: clampHighForHand(hid, hi), stance_prep: sid });
   }));
 }
 
@@ -2658,8 +3126,15 @@ function syncEdgeEndState() {
   const sSt = state.edgeStartState;
   const endBeat = getMoveEndBeat(m, sSt.beat);
   const hOpts = getMoveEndHandOptions(m, sSt);
-  const pOpts = getMoveEndPrepOptions(m, endBeat, hOpts.defaultHand);
-  state.edgeEndState = { position: hOpts.defaultPos, hands: hOpts.defaultHand, stance_prep: pOpts.defaultPrep, beat: endBeat };
+  const hiOpts = getMoveEndHighOptions(m, sSt, hOpts.defaultPos, hOpts.defaultHand);
+  const pOpts = getMoveEndPrepOptions(m, hOpts.defaultPos, endBeat, hOpts.defaultHand);
+  state.edgeEndState = {
+    position: hOpts.defaultPos,
+    hands: hOpts.defaultHand,
+    hand_high: hiOpts.defaultHigh,
+    stance_prep: pOpts.defaultPrep,
+    beat: endBeat,
+  };
   refreshAll();
 }
 
@@ -2671,11 +3146,13 @@ function openPreviewForMove(moveId) {
   if (!m) return;
   const endBeat = getMoveEndBeat(m, state.curState.beat);
   const hOpts = getMoveEndHandOptions(m, state.curState);
-  const pOpts = getMoveEndPrepOptions(m, endBeat, hOpts.defaultHand);
+  const hiOpts = getMoveEndHighOptions(m, state.curState, hOpts.defaultPos, hOpts.defaultHand);
+  const pOpts = getMoveEndPrepOptions(m, hOpts.defaultPos, endBeat, hOpts.defaultHand);
   state.selectedFamilyId = m.family;
   state.previewMoveId = moveId;
   state.previewEndPos = hOpts.defaultPos;
   state.previewEndHand = hOpts.defaultHand;
+  state.previewEndHigh = hiOpts.defaultHigh;
   state.previewEndPrep = pOpts.defaultPrep;
   state.u3d = 0;
   state.playing3d = true;
@@ -2687,6 +3164,7 @@ function clearPreview() {
   state.previewMoveId = null;
   state.previewEndPos = null;
   state.previewEndHand = null;
+  state.previewEndHigh = 'none';
   state.previewEndPrep = null;
   state.selectedFamilyId = null;
   state.playing3d = false;
@@ -2713,7 +3191,6 @@ function renderStageCmdPanel() {
   panel.classList.toggle('top-12', needsBeatOffset);
   panel.classList.toggle('top-3', !needsBeatOffset);
 
-  // Combo mode: compact Select this move button
   if (state.mode3d === 'combo') {
     panel.innerHTML = `
       <div class="surf-card backdrop-blur-sm border border-[var(--border)] rounded-xl p-2 shadow-md">
@@ -2729,7 +3206,6 @@ function renderStageCmdPanel() {
     return;
   }
 
-  // Edge inspection mode: Go to start / Go to end pose
   if (state.mode3d === 'edge' && state.edgeMoveId) {
     panel.innerHTML = `
       <div class="surf-card backdrop-blur-sm border border-[var(--border)] rounded-xl p-2 shadow-md flex flex-col gap-1.5 w-[158px]">
@@ -2755,7 +3231,6 @@ function renderStageCmdPanel() {
     return;
   }
 
-  // Node Mode: Panel 1 (Scrollable Accordion Families -> Narrow Mid Variants) + Panel 2 (Split Scrollable End Hand & End Stance)
   const st = state.curState;
   const familyIds = Object.keys(GRAPH_DATA.families);
   const statuses = familyIds.map(fid => getFamilyStatus(fid, st));
@@ -2816,11 +3291,12 @@ function renderStageCmdPanel() {
       ...hOpts.options.filter(o => !o.ok),
     ];
     const multiPos = new Set(hOpts.options.filter(o => o.ok).map(o => o.position)).size > 1;
-    const pOpts = getMoveEndPrepOptions(m, endBeat, state.previewEndHand);
+    const hiOpts = getMoveEndHighOptions(m, st, state.previewEndPos, state.previewEndHand);
+    const pOpts = getMoveEndPrepOptions(m, state.previewEndPos, endBeat, state.previewEndHand);
     const sortedPreps = [...pOpts.options.filter(o => o.ok), ...pOpts.options.filter(o => !o.ok)];
 
     panel2Html = `
-      <div id="cmd-panel-2" class="w-[218px] max-h-full surf-card backdrop-blur-sm border border-[var(--border)] rounded-xl shadow-lg flex flex-col overflow-hidden">
+      <div id="cmd-panel-2" class="w-[222px] max-h-full surf-card backdrop-blur-sm border border-[var(--border)] rounded-xl shadow-lg flex flex-col overflow-hidden">
         <div class="px-2.5 py-2 border-b border-[var(--border)] flex items-center justify-between gap-1 shrink-0">
           <div class="min-w-0">
             <div class="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] font-semibold">End Pose · Beat ${endBeat}</div>
@@ -2829,12 +3305,12 @@ function renderStageCmdPanel() {
           <button id="btn-close-p2" class="px-1.5 py-0.5 rounded hover:bg-[var(--background)] text-xs text-[var(--muted-foreground)] cursor-pointer" title="Cancel preview">✕</button>
         </div>
 
-        <!-- Top Scrollable Block: End Hand -->
+        <!-- Block 1: End Hand -->
         <div class="px-2.5 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)] flex items-center justify-between shrink-0">
           <span>End Hand</span>
           <span class="font-mono font-normal">${hOpts.options.filter(o=>o.ok).length} avail</span>
         </div>
-        <div id="p2-hands-scroll" class="px-2 pb-2 space-y-0.5 overflow-y-auto scrollbar-thin max-h-[168px] border-b border-[var(--border)]">
+        <div id="p2-hands-scroll" class="px-2 pb-2 space-y-0.5 overflow-y-auto scrollbar-thin max-h-[144px] border-b border-[var(--border)]">
           ${sortedHands.map(o => {
             const sel = o.ok && o.position === state.previewEndPos && o.hand === state.previewEndHand;
             const hdef = GRAPH_DATA.hands[o.hand];
@@ -2850,12 +3326,20 @@ function renderStageCmdPanel() {
           }).join('')}
         </div>
 
-        <!-- Bottom Scrollable Block: End Stance -->
+        <!-- Block 2: End High (L高 / R高 toggles) -->
+        <div class="px-2.5 py-1.5 border-b border-[var(--border)] flex items-center justify-between gap-1.5 shrink-0">
+          <span class="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">End High</span>
+          <div class="flex items-center gap-1">
+            ${buildHighToggleHtml({ handId: state.previewEndHand, curHigh: state.previewEndHigh, allowedHighs: hiOpts.allowed, dataAttr: 'data-p2-high', compact: true })}
+          </div>
+        </div>
+
+        <!-- Block 3: End Stance -->
         <div class="px-2.5 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)] flex items-center justify-between shrink-0">
           <span>End Stance</span>
           <span class="font-mono font-normal">${pOpts.options.filter(o=>o.ok).length} avail</span>
         </div>
-        <div id="p2-stance-scroll" class="px-2 pb-2 space-y-0.5 overflow-y-auto scrollbar-thin max-h-[108px]">
+        <div id="p2-stance-scroll" class="px-2 pb-2 space-y-0.5 overflow-y-auto scrollbar-thin max-h-[96px]">
           ${sortedPreps.map(o => {
             const sel = o.ok && o.stance === state.previewEndPrep;
             const tip = o.ok ? `${o.label}: ${GRAPH_DATA.stance_preps[o.stance].description}` : o.reason;
@@ -2880,7 +3364,6 @@ function renderStageCmdPanel() {
   }
 
   panel.innerHTML = `
-    <!-- Panel 1: Scrollable Move Families + Accordion Mid Variants -->
     <div id="cmd-panel-1" class="w-[214px] max-h-full surf-card backdrop-blur-sm border border-[var(--border)] rounded-xl shadow-lg flex flex-col overflow-hidden">
       <div class="px-2.5 py-2 border-b border-[var(--border)] flex items-center justify-between shrink-0">
         <span class="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Pick Next Move</span>
@@ -2894,17 +3377,14 @@ function renderStageCmdPanel() {
     </div>
     ${panel2Html}`;
 
-  // Bind Panel 1 events
   panel.querySelectorAll('[data-toggle-fam]').forEach(btn => btn.addEventListener('click', () => {
     const fid = btn.dataset.toggleFam;
     const fam = GRAPH_DATA.families[fid];
     const fs = getFamilyStatus(fid, state.curState);
     if (fam.has_mid_variants) {
-      // Allow expanding even unavailable families so user can inspect all mid variants & their missing conditions!
       state.expandedFamilyId = (state.expandedFamilyId === fid) ? null : fid;
       renderStageCmdPanel();
     } else if (fs.ok) {
-      // No mid variants -> jump directly to Panel 2 with the matching concrete move!
       state.expandedFamilyId = null;
       openPreviewForMove(fs.avail[0].id);
     }
@@ -2914,7 +3394,6 @@ function renderStageCmdPanel() {
     openPreviewForMove(btn.dataset.pickMid);
   }));
 
-  // Bind Panel 2 events
   panel.querySelector('#btn-close-p2')?.addEventListener('click', () => { clearPreview(); refreshAll(); });
   panel.querySelectorAll('[data-p2-hand]').forEach(btn => btn.addEventListener('click', () => {
     const pos = btn.dataset.p2Pos, hid = btn.dataset.p2Hand;
@@ -2922,8 +3401,15 @@ function renderStageCmdPanel() {
     state.previewEndHand = hid;
     const m = GRAPH_DATA.moves[state.previewMoveId];
     const endBeat = getMoveEndBeat(m, state.curState.beat);
-    const pOpts = getMoveEndPrepOptions(m, endBeat, hid);
+    const hiOpts = getMoveEndHighOptions(m, state.curState, pos, hid);
+    if (!hiOpts.allowed.includes(state.previewEndHigh)) state.previewEndHigh = hiOpts.defaultHigh;
+    const pOpts = getMoveEndPrepOptions(m, pos, endBeat, hid);
     if (!pOpts.options.find(o => o.stance === state.previewEndPrep && o.ok)) state.previewEndPrep = pOpts.defaultPrep;
+    state.u3d = 0; state.playing3d = true; syncPlayBtn();
+    refreshAll();
+  }));
+  panel.querySelectorAll('[data-p2-high]').forEach(btn => btn.addEventListener('click', () => {
+    state.previewEndHigh = toggleHighSide(state.previewEndHigh || 'none', btn.dataset.p2High);
     state.u3d = 0; state.playing3d = true; syncPlayBtn();
     refreshAll();
   }));
@@ -2939,11 +3425,13 @@ function renderStageCmdPanel() {
 // 6. 2D STATE TRANSITION GRAPH (PHASE-SPLIT VIEW OF POSITIONS)
 // ============================================================
 const PHASE_NODES = [
-  { key: 'closed@1',     pos: 'closed',     beat: 1, label: 'Closed',     sub: 'Beat 1 (123)', x: 130, y: 95 },
-  { key: 'open@1',       pos: 'open',       beat: 1, label: 'Open',       sub: 'Beat 1 (123)', x: 130, y: 245 },
-  { key: 'open@5',       pos: 'open',       beat: 5, label: 'Open',       sub: 'Beat 5 (567)', x: 430, y: 245 },
-  { key: 'closed@5',     pos: 'closed',     beat: 5, label: 'Closed',     sub: 'Beat 5 (567)', x: 430, y: 95 },
-  { key: 'shadow_rev@5', pos: 'shadow_rev', beat: 5, label: 'Rev Shadow', sub: 'Beat 5 (567)', x: 280, y: 355 },
+  { key: 'closed@1',     pos: 'closed',     beat: 1, label: 'Closed',     sub: 'Beat 1 (123)', x: 120, y: 75 },
+  { key: 'closed@5',     pos: 'closed',     beat: 5, label: 'Closed',     sub: 'Beat 5 (567)', x: 460, y: 75 },
+  { key: 'open@1',       pos: 'open',       beat: 1, label: 'Open',       sub: 'Beat 1 (123)', x: 120, y: 195 },
+  { key: 'open@5',       pos: 'open',       beat: 5, label: 'Open',       sub: 'Beat 5 (567)', x: 460, y: 195 },
+  { key: 'hammerlock@1', pos: 'hammerlock', beat: 1, label: 'Hammerlock', sub: 'Beat 1 (123)', x: 120, y: 315 },
+  { key: 'shadow_rev@5', pos: 'shadow_rev', beat: 5, label: 'Rev Shadow', sub: 'Beat 5 (567)', x: 290, y: 315 },
+  { key: 'hammerlock@5', pos: 'hammerlock', beat: 5, label: 'Hammerlock', sub: 'Beat 5 (567)', x: 460, y: 315 },
 ];
 
 function initNodePositions() {
@@ -2982,7 +3470,6 @@ function renderGraph() {
   const activeToKey = tr ? `${tr.endSt.position}@${tr.endSt.beat}` : null;
   const activeCKey = tr ? `${activeFromKey}->${activeToKey}` : null;
 
-  // Combo highlighting set
   const comboCKeys = new Set();
   const comboNodeKeys = new Set();
   if (state.activeComboId && GRAPH_DATA.combos[state.activeComboId]) {
@@ -3054,13 +3541,13 @@ function renderGraph() {
     nodesSvg += `
       <g class="node-group" data-gnode="${n.key}" transform="translate(${p.x},${p.y})" style="opacity:${op}">
         <rect x="-56" y="-28" width="112" height="56" rx="14" fill="${tc.card}" stroke="${ringCol}" stroke-width="${isAct ? 3 : 2}"/>
-        <text x="0" y="-4" text-anchor="middle" font-size="12.5" font-weight="700" fill="${tc.fg}">${n.label}</text>
+        <text x="0" y="-4" text-anchor="middle" font-size="12" font-weight="700" fill="${tc.fg}">${n.label}</text>
         <text x="0" y="12" text-anchor="middle" font-size="10" font-family="ui-monospace,monospace" fill="${tc.muted}">${n.sub}</text>
         <text x="0" y="23" text-anchor="middle" font-size="9" fill="${tc.muted}">${handCount} hands</text>
       </g>`;
   }
 
-  svg.setAttribute('viewBox', '0 0 560 340');
+  svg.setAttribute('viewBox', '0 0 580 390');
   svg.innerHTML = `${defs}<g id="graph-root" transform="translate(${state.view.x},${state.view.y}) scale(${state.view.scale})">${edgesSvg}${nodesSvg}</g>`;
 
   svg.querySelectorAll('[data-gnode]').forEach(el => {
@@ -3068,9 +3555,16 @@ function renderGraph() {
       e.stopPropagation();
       const [pos, bStr] = el.dataset.gnode.split('@');
       const beat = Number(bStr);
+      const pdef = GRAPH_DATA.positions[pos];
+      const defH = pdef.default_hand;
+      const defHi = pdef.default_high || GRAPH_DATA.hands[defH]?.default_high || 'none';
+      let defSt = pdef.default_stance || 'neutral';
+      if (!checkStanceCompatibility(defSt, pos, defH, beat).ok) {
+        defSt = Object.keys(GRAPH_DATA.stance_preps).find(s => checkStanceCompatibility(s, pos, defH, beat).ok) || 'neutral';
+      }
       state.activeComboId = ''; document.getElementById('combo-select').value = '';
       state.comboPlaying = false; state.mode3d = 'node'; state.edgeMoveId = null;
-      setCurState({ position: pos, hands: GRAPH_DATA.positions[pos].default_hand, stance_prep: 'neutral', beat });
+      setCurState({ position: pos, hands: defH, hand_high: defHi, stance_prep: defSt, beat });
       openNodePopover(pos, beat);
     });
   });
@@ -3107,7 +3601,14 @@ function openNodePopover(pos, beat) {
   pop.classList.remove('hidden'); pop.classList.add('flex');
   pop.querySelector('#pop-close')?.addEventListener('click', closePopover);
   pop.querySelectorAll('[data-pop-hand]').forEach(btn => btn.addEventListener('click', () => {
-    setCurState({ position: pos, hands: btn.dataset.popHand, stance_prep: 'neutral', beat });
+    const hid = btn.dataset.popHand;
+    const hdef = GRAPH_DATA.hands[hid];
+    const hi = hdef.default_high ?? 'none';
+    let sp = hdef.default_stance || 'neutral';
+    if (!checkStanceCompatibility(sp, pos, hid, beat).ok) {
+      sp = Object.keys(GRAPH_DATA.stance_preps).find(s => checkStanceCompatibility(s, pos, hid, beat).ok) || 'neutral';
+    }
+    setCurState({ position: pos, hands: hid, hand_high: hi, stance_prep: sp, beat });
     closePopover();
   }));
 }
@@ -3157,8 +3658,6 @@ function renderInspector() {
     const m = GRAPH_DATA.moves[tr.moveId];
     const fam = GRAPH_DATA.families[m.family];
     const fw = resolveFootworkPreset(m, tr.startSt.beat);
-    const sHand = GRAPH_DATA.hands[tr.startSt.hands];
-    const eHand = GRAPH_DATA.hands[tr.endSt.hands];
     const pre = m.precondition;
     el.innerHTML = `
       <div class="flex items-start justify-between gap-2">
@@ -3173,13 +3672,13 @@ function renderInspector() {
         <div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--border)]">
           <div class="text-[10px] uppercase text-[var(--muted-foreground)] font-semibold mb-0.5">Start State</div>
           <div class="font-semibold">${escapeHtml(GRAPH_DATA.positions[tr.startSt.position].name)} · Beat ${tr.startSt.beat}</div>
-          <div class="font-mono text-[var(--primary)]">${escapeHtml(tr.startSt.hands)}</div>
+          <div class="font-mono text-[var(--primary)]">${escapeHtml(tr.startSt.hands)}${escapeHtml(fmtHighTag(tr.startSt.hand_high))}</div>
           <div class="text-[var(--muted-foreground)]">Stance: ${escapeHtml(GRAPH_DATA.stance_preps[tr.startSt.stance_prep].label)}</div>
         </div>
         <div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--border)]">
           <div class="text-[10px] uppercase text-[var(--muted-foreground)] font-semibold mb-0.5">End State</div>
           <div class="font-semibold">${escapeHtml(GRAPH_DATA.positions[tr.endSt.position].name)} · Beat ${tr.endSt.beat}</div>
-          <div class="font-mono text-[var(--primary)]">${escapeHtml(tr.endSt.hands)}</div>
+          <div class="font-mono text-[var(--primary)]">${escapeHtml(tr.endSt.hands)}${escapeHtml(fmtHighTag(tr.endSt.hand_high))}</div>
           <div class="text-[var(--muted-foreground)]">Stance: ${escapeHtml(GRAPH_DATA.stance_preps[tr.endSt.stance_prep].label)}</div>
         </div>
       </div>
@@ -3191,7 +3690,7 @@ function renderInspector() {
       </div>
       <div class="text-[11px] text-[var(--muted-foreground)]">
         <span class="font-semibold text-[var(--foreground)]">Preconditions:</span>
-        pos=[${pre.positions.join(', ')}] · beat=[${pre.beats.join(', ')}] · stance=[${pre.stances.join(', ')}] · hands=[${pre.hands.map(shortHand).join(', ')}]
+        pos=[${pre.positions.join(', ')}] · beat=[${pre.beats.join(', ')}] · stance=[${pre.stances.join(', ')}] · hands=[${pre.hands.map(shortHand).join(', ')}] · high=[${(pre.hand_high || ['any']).join(', ')}]
       </div>`;
     return;
   }
@@ -3203,21 +3702,22 @@ function renderInspector() {
   const sDef = GRAPH_DATA.stance_preps[st.stance_prep];
   const bDef = GRAPH_DATA.primitives.beats[st.beat];
   const availMoves = Object.values(GRAPH_DATA.moves).filter(m => checkMovePrecondition(m, st).ok);
+  const hiLabel = (!st.hand_high || st.hand_high === 'none') ? 'Normal (Mid)' : `High: ${st.hand_high}`;
 
   el.innerHTML = `
     <div class="flex items-start justify-between gap-2">
       <div>
-        <div class="text-[11px] uppercase tracking-wider text-[var(--muted-foreground)] font-semibold">Current Orthogonal State</div>
+        <div class="text-[11px] uppercase tracking-wider text-[var(--muted-foreground)] font-semibold">Current 5D Orthogonal State</div>
         <h2 class="text-sm font-bold">${escapeHtml(posDef.name)} · Beat ${st.beat} (${st.beat===1?'123':'567'})</h2>
       </div>
       <span class="px-2 py-0.5 rounded-full text-[11px] font-mono border border-[var(--border)]">${availMoves.length} moves ready</span>
     </div>
     <div class="grid grid-cols-2 gap-2 text-[11px]">
       <div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--border)]">
-        <div class="text-[10px] uppercase text-[var(--muted-foreground)] font-semibold">Hands Formula</div>
-        <div class="font-mono font-bold text-[var(--primary)] mt-0.5">${escapeHtml(st.hands)}</div>
+        <div class="text-[10px] uppercase text-[var(--muted-foreground)] font-semibold">Hands &amp; High Flag</div>
+        <div class="font-mono font-bold text-[var(--primary)] mt-0.5">${escapeHtml(st.hands)}${escapeHtml(fmtHighTag(st.hand_high))}</div>
         <div class="text-[var(--muted-foreground)] mt-0.5">${escapeHtml(hDef.label)}</div>
-        <div class="text-[10px] text-[var(--muted-foreground)] mt-0.5">Pairing: <span class="font-mono">${escapeHtml(hDef.pairing)}</span> · ${CROSS_EN[hDef.crossing]}</div>
+        <div class="text-[10px] text-[var(--muted-foreground)] mt-0.5">${escapeHtml(hiLabel)} · ${CROSS_EN[hDef.crossing]}</div>
       </div>
       <div class="p-2 rounded-lg bg-[var(--background)] border border-[var(--border)]">
         <div class="text-[10px] uppercase text-[var(--muted-foreground)] font-semibold">Stance &amp; Weight</div>
@@ -3426,19 +3926,19 @@ function getHitsForSlot(inst, slot32, claveDir, eighthDur = 0.25) {
   }
 
   if (inst === 'campana') {
-    // Classic Salsa Bongo Bell (mouth=0.94 low ring, tip=1.16 high tight)
+    // Salsa Bongo Bell (Campana) — all 11 hits as bell-mouth accents (rate 0.94): 1, 2, 3, 4, 4&, 5, 6, 6&, 7, 8, 8& (flips for 3-2)
     switch (s) {
-      case 0:  return [{ sample: 'cowbell', gain: 0.88, rate: 0.94, accent: true }];
-      case 2:  return [{ sample: 'cowbell', gain: 0.42, rate: 1.16 }];
-      case 4:  return [{ sample: 'cowbell', gain: 0.78, rate: 0.94, accent: true }];
-      case 6:  return [{ sample: 'cowbell', gain: 0.42, rate: 1.16 }];
-      case 7:  return [{ sample: 'cowbell', gain: 0.72, rate: 0.94 }];
-      case 8:  return [{ sample: 'cowbell', gain: 0.92, rate: 0.94, accent: true }];
-      case 10: return [{ sample: 'cowbell', gain: 0.42, rate: 1.16 }];
-      case 11: return [{ sample: 'cowbell', gain: 0.72, rate: 0.94 }];
-      case 12: return [{ sample: 'cowbell', gain: 0.82, rate: 0.94, accent: true }];
-      case 14: return [{ sample: 'cowbell', gain: 0.42, rate: 1.16 }];
-      case 15: return [{ sample: 'cowbell', gain: 0.70, rate: 0.94 }];
+      case 0:  return [{ sample: 'cowbell', gain: 0.90, rate: 0.94, accent: true }]; // 1
+      case 2:  return [{ sample: 'cowbell', gain: 0.80, rate: 0.94, accent: true }]; // 2
+      case 4:  return [{ sample: 'cowbell', gain: 0.86, rate: 0.94, accent: true }]; // 3
+      case 6:  return [{ sample: 'cowbell', gain: 0.80, rate: 0.94, accent: true }]; // 4
+      case 7:  return [{ sample: 'cowbell', gain: 0.82, rate: 0.94, accent: true }]; // 4&
+      case 8:  return [{ sample: 'cowbell', gain: 0.92, rate: 0.94, accent: true }]; // 5
+      case 10: return [{ sample: 'cowbell', gain: 0.80, rate: 0.94, accent: true }]; // 6
+      case 11: return [{ sample: 'cowbell', gain: 0.82, rate: 0.94, accent: true }]; // 6&
+      case 12: return [{ sample: 'cowbell', gain: 0.86, rate: 0.94, accent: true }]; // 7
+      case 14: return [{ sample: 'cowbell', gain: 0.80, rate: 0.94, accent: true }]; // 8
+      case 15: return [{ sample: 'cowbell', gain: 0.82, rate: 0.94, accent: true }]; // 8&
       default: return null;
     }
   }
@@ -4331,12 +4831,19 @@ function initUI() {
           const { startSt, endSt } = buildCanonicalStateForMove(it.id);
           exitComboToEdge(it.id, startSt, endSt);
         } else if (it.kind === 'hand') {
-          setCurState({ position: it.pos, hands: it.id, stance_prep: 'neutral', beat: 1 });
+          const hdef = GRAPH_DATA.hands[it.id];
+          const hi = hdef.default_high ?? 'none';
+          let sp = hdef.default_stance || 'neutral';
+          if (!checkStanceCompatibility(sp, it.pos, it.id, 1).ok) {
+            sp = Object.keys(GRAPH_DATA.stance_preps).find(s => checkStanceCompatibility(s, it.pos, it.id, 1).ok) || 'neutral';
+          }
+          setCurState({ position: it.pos, hands: it.id, hand_high: hi, stance_prep: sp, beat: 1 });
         } else if (it.kind === 'stance') {
           const sdef = GRAPH_DATA.stance_preps[it.id];
           const compHand = sdef.compatible_hands.includes('any') ? 'LR+RL' : sdef.compatible_hands[0];
           const pos = GRAPH_DATA.hands[compHand].positions[0];
-          setCurState({ position: pos, hands: compHand, stance_prep: it.id, beat: sdef.allowed_beats[0] });
+          const hi = GRAPH_DATA.hands[compHand]?.default_high ?? 'none';
+          setCurState({ position: pos, hands: compHand, hand_high: hi, stance_prep: it.id, beat: sdef.allowed_beats[0] });
         }
       }));
     }

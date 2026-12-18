@@ -79,7 +79,7 @@ def main() -> int:
         enriched_combos[cid] = combo_copy
 
     bundle = {
-        "schema_version": 2,
+        "schema_version": 3,
         "primitives": primitives,
         "positions": nodes_doc["positions"],
         "reserved_positions": nodes_doc.get("reserved_positions", []),

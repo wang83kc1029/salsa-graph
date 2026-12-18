@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Validate Salsa On2 Orthogonal State Machine YAML dataset & auto-chain 4D combo states."""
+"""Validate Salsa On2 5D Orthogonal State Machine YAML dataset & auto-chain combo states."""
 
 from __future__ import annotations
 
 import json
 import sys
-from collections import Counter, defaultdict
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +13,7 @@ import yaml
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 HAND_SLOTS = ("L.L", "L.R", "F.L", "F.R")
+VALID_HAND_HIGHS = ("none", "L", "R", "LR")
 SLOT_TO_ANCHOR = {
     "L.L": "L.L_hand",
     "L.R": "L.R_hand",
@@ -36,8 +37,22 @@ def load_dataset() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], dict
     return primitives, nodes_doc, edges_doc, combos_doc.get("combos", {})
 
 
+def valid_highs_for_hand(hand_id: str, hands_def: dict[str, Any]) -> list[str]:
+    hdef = hands_def.get(hand_id, {})
+    raisable = set(hdef.get("raisable", []) or [])
+    out = ["none"]
+    if "L" in raisable:
+        out.append("L")
+    if "R" in raisable:
+        out.append("R")
+    if "L" in raisable and "R" in raisable:
+        out.append("LR")
+    return out
+
+
 def is_stance_compatible(
     stance_id: str,
+    pos_id: str,
     hand_id: str,
     beat: int,
     stance_preps: dict[str, Any],
@@ -48,9 +63,15 @@ def is_stance_compatible(
     allowed_beats = sdef.get("allowed_beats", [1, 5])
     if beat not in allowed_beats:
         return False, f"Stance {stance_id} only allowed on beat {allowed_beats}, got beat={beat}"
+    comp_pos = sdef.get("compatible_positions", ["any"])
+    if "any" not in comp_pos and pos_id not in comp_pos:
+        return False, f"Stance {stance_id} not compatible with position {pos_id!r}"
     comp = sdef.get("compatible_hands", ["any"])
     if "any" not in comp and hand_id not in comp:
         return False, f"Stance {stance_id} not compatible with hand {hand_id!r}"
+    incomp = sdef.get("incompatible_hands", []) or []
+    if hand_id in incomp:
+        return False, f"Stance {stance_id} is incompatible with hand {hand_id!r}"
     return True, ""
 
 
@@ -86,24 +107,35 @@ def compute_move_allowed_end_hands(
         default = in_hand if in_hand in allowed else (allowed[0] if allowed else in_hand)
         return allowed, default
 
-    if rule == "diff_pairing_non_hammerlock":
+    if rule == "diff_pairing":
         in_hand = start_state["hands"]
         in_pairing = hands_def[in_hand]["pairing"]
         allowed = [
             hid for hid, h in hands_def.items()
-            if end_pos in h.get("positions", [])
-            and h.get("group") != "hammerlock"
-            and h.get("pairing") != in_pairing
+            if end_pos in h.get("positions", []) and h.get("pairing") != in_pairing
         ]
         default = "LR+RL" if "LR+RL" in allowed else ("LR" if "LR" in allowed else (allowed[0] if allowed else ""))
         return allowed, default
 
-    if rule == "open_non_hammerlock_keep_default":
+    if rule == "open_keep_default":
         in_hand = start_state["hands"]
         allowed = [
             hid for hid, h in hands_def.items()
             if end_pos in h.get("positions", [])
-            and h.get("group") != "hammerlock"
+        ]
+        default = in_hand if in_hand in allowed else ("LR+RL" if "LR+RL" in allowed else (allowed[0] if allowed else in_hand))
+        return allowed, default
+
+    if rule == "cbl_to_open_rule":
+        in_pos = start_state["position"]
+        in_hand = start_state["hands"]
+        if in_pos == "closed":
+            allowed = [hid for hid in ["LR", "LR+RL", "RL"] if hid in hands_def and end_pos in hands_def[hid].get("positions", [])]
+            default = "LR" if "LR" in allowed else (allowed[0] if allowed else in_hand)
+            return allowed, default
+        allowed = [
+            hid for hid, h in hands_def.items()
+            if end_pos in h.get("positions", [])
         ]
         default = in_hand if in_hand in allowed else ("LR+RL" if "LR+RL" in allowed else (allowed[0] if allowed else in_hand))
         return allowed, default
@@ -111,13 +143,10 @@ def compute_move_allowed_end_hands(
     if rule == "f_rt_R_standard":
         in_hand = start_state["hands"]
         f_rt_r_map = {
-            "RL":        (["LR+RL_H", "LR+RL", "RL"],        "LR+RL_H"),
-            "LR+RL":     (["LR+RL", "LR+RL_H", "RL"],        "LR+RL"),
-            "LR+RL_H":   (["LR+RL_H", "LR+RL", "RL"],        "LR+RL_H"),
-            "LR_H+RL_H": (["LR+RL", "LR+RL_H", "RL"],        "LR+RL"),
-            "RR":        (["RR", "LR+RL", "LR+RL_H"],        "RR"),
-            "RR_L":      (["RR", "LR+RL", "LR+RL_H"],        "RR"),
-            "RR/LL":     (["LL_H", "LL", "RR", "LR+RL"],     "LL_H"),
+            "RL":    (["RL", "LR+RL"],    "RL"),
+            "LR+RL": (["LR+RL", "RL"],    "LR+RL"),
+            "RR":    (["RR"],             "RR"),
+            "RR/LL": (["LL", "RR"],       "LL"),
         }
         cand, def_h = f_rt_r_map.get(in_hand, ([in_hand], in_hand))
         allowed = [hid for hid in cand if hid in hands_def and end_pos in hands_def[hid].get("positions", [])]
@@ -127,15 +156,32 @@ def compute_move_allowed_end_hands(
     if rule == "f_rt_L_standard":
         in_hand = start_state["hands"]
         f_rt_l_map = {
-            "LR":        (["LR", "LR+RL", "LR+RL_H"],        "LR"),
-            "LR_H":      (["LR", "LR+RL", "LR+RL_H"],        "LR"),
-            "LR+RL":     (["LR+RL", "LR", "LR+RL_H"],        "LR+RL"),
-            "LR+RL_H":   (["LR+RL", "LR", "LR+RL_H"],        "LR+RL"),
-            "LR_H+RL_H": (["LR+RL", "LR", "LR+RL_H"],        "LR+RL"),
-            "LL":        (["LL", "LL_H", "LR+RL"],           "LL"),
-            "LL_H":      (["LL", "LL_H", "LR+RL"],           "LL"),
+            "LR":    (["LR", "LR+RL"],    "LR"),
+            "LR+RL": (["LR+RL", "LR"],    "LR+RL"),
+            "LL":    (["LL"],             "LL"),
         }
         cand, def_h = f_rt_l_map.get(in_hand, ([in_hand], in_hand))
+        allowed = [hid for hid in cand if hid in hands_def and end_pos in hands_def[hid].get("positions", [])]
+        default = def_h if def_h in allowed else (allowed[0] if allowed else in_hand)
+        return allowed, default
+
+    if rule == "f_lt_R_standard":
+        in_hand = start_state["hands"]
+        f_lt_r_map = {
+            "RL":    (["RL", "LR+RL"],    "RL"),
+            "LR+RL": (["LR+RL", "RL"],    "LR+RL"),
+        }
+        cand, def_h = f_lt_r_map.get(in_hand, ([in_hand], in_hand))
+        allowed = [hid for hid in cand if hid in hands_def and end_pos in hands_def[hid].get("positions", [])]
+        default = def_h if def_h in allowed else (allowed[0] if allowed else in_hand)
+        return allowed, default
+
+    if rule == "f_lt_L_standard":
+        in_hand = start_state["hands"]
+        f_lt_l_map = {
+            "LR+RL": (["LR", "LR+RL"],    "LR"),
+        }
+        cand, def_h = f_lt_l_map.get(in_hand, ([in_hand], in_hand))
         allowed = [hid for hid in cand if hid in hands_def and end_pos in hands_def[hid].get("positions", [])]
         default = def_h if def_h in allowed else (allowed[0] if allowed else in_hand)
         return allowed, default
@@ -148,37 +194,87 @@ def compute_move_allowed_end_hands(
     return [], ""
 
 
+def compute_move_allowed_end_highs(
+    move: dict[str, Any],
+    start_state: dict[str, Any],
+    end_pos: str,
+    end_hand: str,
+    hands_def: dict[str, Any],
+) -> tuple[list[str], str]:
+    phys = valid_highs_for_hand(end_hand, hands_def)
+    ep = move["end_pose"]
+    rule = ep.get("high_rule")
+
+    if rule == "any_valid_keep_default":
+        in_hi = start_state.get("hand_high", "none")
+        default = in_hi if in_hi in phys else "none"
+        return phys, default
+
+    if rule == "any_valid":
+        return phys, "none"
+
+    if rule == "f_rt_R_standard":
+        in_hand = start_state["hands"]
+        in_hi = start_state.get("hand_high", "none")
+        if in_hand == "RR/LL" and end_hand == "LL":
+            cand, def_hi = ["L", "none"], "L"
+        else:
+            cand = ["none", "R"]
+            def_hi = "R" if (in_hand == "LR+RL" and in_hi in ("R", "LR") and end_hand == "LR+RL") else "none"
+        allowed = [h for h in cand if h in phys] or ["none"]
+        default = def_hi if def_hi in allowed else allowed[0]
+        return allowed, default
+
+    if rule == "f_lt_R_standard":
+        cand = ["none", "R"]
+        allowed = [h for h in cand if h in phys] or ["none"]
+        return allowed, "none" if "none" in allowed else allowed[0]
+
+    if rule in ("f_rt_L_standard", "f_lt_L_standard"):
+        cand = ["none", "L"]
+        allowed = [h for h in cand if h in phys] or ["none"]
+        return allowed, "none" if "none" in allowed else allowed[0]
+
+    for t in ep.get("targets", []):
+        if t["position"] == end_pos:
+            if "allow_highs" in t:
+                allowed = [h for h in t["allow_highs"] if h in phys] or ["none"]
+                req_def = t.get("default_high", allowed[0])
+                default = req_def if req_def in allowed else allowed[0]
+                return allowed, default
+            break
+
+    return ["none"], "none"
+
+
 def compute_move_allowed_end_preps(
     move: dict[str, Any],
+    end_pos: str,
     end_beat: int,
     end_hand: str,
+    hands_def: dict[str, Any],
     stance_preps: dict[str, Any],
 ) -> tuple[list[str], str]:
-    """Golden End-Stance Rule:
-    - end_beat == 1 (567): default [neutral, cbl_prep, rev_cbl_prep] + extra_end_preps - prohibit_end_preps
-    - end_beat == 5 (123): default [neutral]
-    Intersected with End Hand's compatible stances!
-    """
     ep = move["end_pose"]
-    if end_beat == 1:
-        candidates = ["neutral", "cbl_prep", "rev_cbl_prep"]
-        for extra in ep.get("extra_end_preps", []) or []:
-            if extra not in candidates:
-                candidates.append(extra)
-    else:
-        candidates = ["neutral"]
-
     prohibited = set(ep.get("prohibit_end_preps", []) or [])
     allowed = []
-    for sp in candidates:
+    for sp in stance_preps:
         if sp in prohibited:
             continue
-        ok, _ = is_stance_compatible(sp, end_hand, end_beat, stance_preps)
+        ok, _ = is_stance_compatible(sp, end_pos, end_hand, end_beat, stance_preps)
         if ok:
             allowed.append(sp)
 
     req_def = ep.get("default_prep", "neutral")
-    default = req_def if req_def in allowed else ("neutral" if "neutral" in allowed else (allowed[0] if allowed else "neutral"))
+    hand_def_st = hands_def.get(end_hand, {}).get("default_stance")
+    if req_def in allowed:
+        default = req_def
+    elif hand_def_st in allowed:
+        default = hand_def_st
+    elif "neutral" in allowed:
+        default = "neutral"
+    else:
+        default = allowed[0] if allowed else "neutral"
     return allowed, default
 
 
@@ -195,6 +291,10 @@ def check_move_precondition(
     req_hands = pre.get("hands", ["any"])
     if "any" not in req_hands and state["hands"] not in req_hands:
         reasons.append(f"hands={state['hands']} not in {req_hands}")
+    req_highs = pre.get("hand_high", ["any"])
+    cur_high = state.get("hand_high", "none")
+    if "any" not in req_highs and cur_high not in req_highs:
+        reasons.append(f"hand_high={cur_high} not in {req_highs}")
     req_stances = pre.get("stances", ["any"])
     if "any" not in req_stances and state["stance_prep"] not in req_stances:
         reasons.append(f"stance_prep={state['stance_prep']} not in {req_stances}")
@@ -224,10 +324,17 @@ def resolve_combo_steps(
     cur_state = {
         "position": start_state["position"],
         "hands": start_state["hands"],
+        "hand_high": start_state.get("hand_high", "none"),
         "stance_prep": start_state["stance_prep"],
         "beat": int(start_state["beat"]),
     }
-    ok_s, msg_s = is_stance_compatible(cur_state["stance_prep"], cur_state["hands"], cur_state["beat"], stance_preps)
+    if cur_state["hand_high"] not in valid_highs_for_hand(cur_state["hands"], hands_def):
+        errors.append(
+            f"[combo:{cid}] invalid start_state hand_high={cur_state['hand_high']!r} for hand {cur_state['hands']!r}"
+        )
+    ok_s, msg_s = is_stance_compatible(
+        cur_state["stance_prep"], cur_state["position"], cur_state["hands"], cur_state["beat"], stance_preps
+    )
     if not ok_s:
         errors.append(f"[combo:{cid}] invalid start_state: {msg_s}")
 
@@ -241,7 +348,6 @@ def resolve_combo_steps(
             continue
         move = moves[mid]
 
-        # Timestamp check
         t = st.get("t")
         if isinstance(t, list) and len(t) == 2:
             t0, t1 = float(t[0]), float(t[1])
@@ -251,21 +357,18 @@ def resolve_combo_steps(
                 warnings.append(f"[combo:{cid}] step {idx + 1} timestamp {t0} overlaps previous end {prev_t_end}")
             prev_t_end = t1
 
-        # Beat alignment check
         expected_beats = "123" if cur_state["beat"] == 1 else "567"
         if str(st.get("beats", "")) != expected_beats:
             errors.append(
                 f"[combo:{cid}] step {idx + 1} ({mid}): step beats={st.get('beats')!r} != current state beat={cur_state['beat']} (expected {expected_beats})"
             )
 
-        # Precondition check against cur_state
         pre_errs = check_move_precondition(move, cur_state)
         if pre_errs:
             errors.append(
                 f"[combo:{cid}] step {idx + 1} ({mid}) precondition failed from {cur_state}: {'; '.join(pre_errs)}"
             )
 
-        # Resolve End State (using explicit overrides or auto-chaining with next move!)
         end_beat = compute_move_end_beat(move, cur_state["beat"])
         allowed_positions = compute_move_allowed_end_positions(move, cur_state["position"])
         next_move = moves.get(steps[idx + 1]["move"]) if idx + 1 < len(steps) else None
@@ -311,8 +414,30 @@ def resolve_combo_steps(
         if end_hand not in allowed_hands:
             errors.append(f"[combo:{cid}] step {idx + 1} ({mid}) invalid out_hand {end_hand!r} (allowed {allowed_hands})")
 
+        # Choose end hand_high
+        allowed_highs, def_high = compute_move_allowed_end_highs(move, cur_state, end_pos, end_hand, hands_def)
+        if st.get("out_high") is not None:
+            end_high = st["out_high"]
+        elif next_move is not None:
+            next_highs = next_move["precondition"].get("hand_high", ["any"])
+            if "any" in next_highs:
+                end_high = def_high
+            else:
+                common_hi = [h for h in allowed_highs if h in next_highs]
+                if def_high in common_hi:
+                    end_high = def_high
+                elif common_hi:
+                    end_high = common_hi[0]
+                else:
+                    end_high = def_high
+        else:
+            end_high = def_high
+
+        if end_high not in allowed_highs:
+            errors.append(f"[combo:{cid}] step {idx + 1} ({mid}) invalid out_high {end_high!r} (allowed {allowed_highs})")
+
         # Choose end stance_prep
-        allowed_preps, def_prep = compute_move_allowed_end_preps(move, end_beat, end_hand, stance_preps)
+        allowed_preps, def_prep = compute_move_allowed_end_preps(move, end_pos, end_beat, end_hand, hands_def, stance_preps)
         if st.get("out_prep"):
             end_prep = st["out_prep"]
         elif next_move is not None:
@@ -336,6 +461,7 @@ def resolve_combo_steps(
         next_state = {
             "position": end_pos,
             "hands": end_hand,
+            "hand_high": end_high,
             "stance_prep": end_prep,
             "beat": end_beat,
         }
@@ -401,6 +527,10 @@ def _validate_hands(
     if crossing != "none" and len(hold_pairs) < 2:
         warnings.append(f"{prefix} crossing={crossing!r} with <2 holds")
 
+    for side in hdef.get("raisable", []) or []:
+        if side not in ("L", "R"):
+            errors.append(f"{prefix} invalid raisable side: {side!r}")
+
 
 def validate_dataset(
     primitives: dict[str, Any],
@@ -430,6 +560,9 @@ def validate_dataset(
     for pid, pdef in positions.items():
         if pdef.get("default_hand") not in hands_def:
             errors.append(f"[position:{pid}] unknown default_hand {pdef.get('default_hand')!r}")
+        dh = pdef.get("default_high", "none")
+        if dh not in VALID_HAND_HIGHS:
+            errors.append(f"[position:{pid}] invalid default_high {dh!r}")
 
     # 2. Validate Hands
     seen_fps: dict[str, str] = {}
@@ -456,9 +589,15 @@ def validate_dataset(
         for b in sdef.get("allowed_beats", []):
             if b not in valid_beats:
                 errors.append(f"[stance_prep:{sid}] invalid allowed_beat {b!r}")
-        for h in sdef.get("compatible_hands", []):
+        for p in sdef.get("compatible_positions", ["any"]):
+            if p != "any" and p not in positions:
+                errors.append(f"[stance_prep:{sid}] unknown compatible_position {p!r}")
+        for h in sdef.get("compatible_hands", ["any"]):
             if h != "any" and h not in hands_def:
                 errors.append(f"[stance_prep:{sid}] unknown compatible_hand {h!r}")
+        for h in sdef.get("incompatible_hands", []) or []:
+            if h not in hands_def:
+                errors.append(f"[stance_prep:{sid}] unknown incompatible_hand {h!r}")
 
     # 4. Validate Moves
     for mid, m in moves.items():
@@ -474,6 +613,9 @@ def validate_dataset(
         for h in pre.get("hands", []):
             if h != "any" and h not in hands_def:
                 errors.append(f"[move:{mid}] unknown precondition hand {h!r}")
+        for hi in pre.get("hand_high", ["any"]):
+            if hi != "any" and hi not in VALID_HAND_HIGHS:
+                errors.append(f"[move:{mid}] invalid precondition hand_high {hi!r}")
         for sp in pre.get("stances", []):
             if sp != "any" and sp not in stance_preps:
                 errors.append(f"[move:{mid}] unknown precondition stance {sp!r}")
@@ -486,8 +628,11 @@ def validate_dataset(
             for h in t.get("allow_hands", []):
                 if h not in hands_def:
                     errors.append(f"[move:{mid}] unknown target hand {h!r}")
-            if t.get("default_hand") not in t.get("allow_hands", []):
+            if not ep.get("hand_rule") and t.get("default_hand") not in t.get("allow_hands", []):
                 errors.append(f"[move:{mid}] default_hand {t.get('default_hand')!r} not in allow_hands")
+            for hi in t.get("allow_highs", []):
+                if hi not in VALID_HAND_HIGHS:
+                    errors.append(f"[move:{mid}] invalid target allow_high {hi!r}")
         fw = m.get("footwork")
         if fw not in valid_footworks:
             errors.append(f"[move:{mid}] unknown footwork {fw!r}")
@@ -501,6 +646,10 @@ def validate_dataset(
         warnings.extend(c_warns)
 
     return errors, warnings, resolved_combos
+
+
+def _fmt_hi(hi: str) -> str:
+    return "" if hi == "none" else f"↑{hi}"
 
 
 def main() -> int:
@@ -543,8 +692,8 @@ def main() -> int:
             ro = st["resolved_out"]
             print(
                 f"        {idx:2d}. Bar {st['bar']} ({st['beats']}) {st['move']}: "
-                f"({ri['position']}, {ri['hands']}, {ri['stance_prep']}, b={ri['beat']}) -> "
-                f"({ro['position']}, {ro['hands']}, {ro['stance_prep']}, b={ro['beat']})"
+                f"({ri['position']}, {ri['hands']}{_fmt_hi(ri['hand_high'])}, {ri['stance_prep']}, b={ri['beat']}) -> "
+                f"({ro['position']}, {ro['hands']}{_fmt_hi(ro['hand_high'])}, {ro['stance_prep']}, b={ro['beat']})"
             )
 
     unused = [mid for mid in moves if move_usage[mid] == 0]

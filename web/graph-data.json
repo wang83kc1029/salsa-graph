@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "primitives": {
     "beats": {
       "1": {
@@ -115,6 +115,12 @@
       "none": "Parallel / uncrossed, or single-hand hold",
       "L_R_over_L_L": "Leader right arm over left arm (Right-over-Left)",
       "L_L_over_L_R": "Leader left arm over right arm (Left-over-Right)"
+    },
+    "hand_highs": {
+      "none": "Both hands at normal mid/waist height",
+      "L": "Leader left hand raised high (shoulder/overhead)",
+      "R": "Leader right hand raised high (shoulder/overhead)",
+      "LR": "Both Leader hands raised high (shoulder/overhead)"
     },
     "footwork_presets": {
       "et2_basic_123": {
@@ -246,24 +252,29 @@
         "beats": "123",
         "start_beat": 1,
         "L": [
-          "L_in_place",
-          "R_break_back",
+          "L_compact_back",
+          "R_compact_break_cw20_check",
           "L_recover_fwd"
         ],
         "F": [
-          "R_fwd_prep",
-          "L_break_fwd_ccw180",
-          "R_finish_ccw180"
+          "R_fwd_basic",
+          "L_2oclock_cw20_check",
+          "R_pivot_ccw360"
         ],
         "L_stride": [
-          -0.1,
-          -0.22,
-          0.05
+          -0.06,
+          -0.16,
+          -0.08
         ],
         "F_stride": [
-          0.12,
-          0.16,
-          -0.04
+          0.08,
+          0.27,
+          0.08
+        ],
+        "F_side": [
+          0.0,
+          0.24,
+          0.0
         ]
       },
       "et2_cbl_inside_turn_123": {
@@ -456,6 +467,8 @@
       },
       "distance_m": 0.66,
       "default_hand": "LR+RL",
+      "default_high": "none",
+      "default_stance": "neutral",
       "description": "Face-to-face medium distance on the slot."
     },
     "closed": {
@@ -467,7 +480,22 @@
       },
       "distance_m": 0.48,
       "default_hand": "LR+L.R@F.back+F.L@L.Rsh",
+      "default_high": "none",
+      "default_stance": "neutral",
       "description": "Face-to-face close distance on the slot."
+    },
+    "hammerlock": {
+      "name": "Hammerlock",
+      "rel": {
+        "facing": "face_to_face",
+        "distance": "close",
+        "slot_offset": "on_slot"
+      },
+      "distance_m": 0.44,
+      "default_hand": "LL@F.Rwaist_b+RR",
+      "default_high": "R",
+      "default_stance": "neutral",
+      "description": "Face-to-face Hammerlock (center neutral, CBL prep, or L offset left / right with one Follower arm locked behind waist)."
     },
     "shadow_rev": {
       "name": "Reverse Shadow (L in Front)",
@@ -478,20 +506,12 @@
       },
       "distance_m": 0.56,
       "default_hand": "F.R@L.Rsh",
+      "default_high": "none",
+      "default_stance": "neutral",
       "description": "Same-direction front/back alignment on the slot with Leader in front facing away from Follower."
     }
   },
   "reserved_positions": [
-    {
-      "id": "offset_R",
-      "name": "Offset Right",
-      "description": "Face-to-face laterally offset right-shoulder-to-right-shoulder"
-    },
-    {
-      "id": "offset_L",
-      "name": "Offset Left",
-      "description": "Face-to-face laterally offset left-shoulder-to-left-shoulder"
-    },
     {
       "id": "shadow",
       "name": "Shadow Position",
@@ -523,12 +543,53 @@
     "free": "Free"
   },
   "hands": {
+    "LR+RL": {
+      "label": "Both Hands Parallel (L-R + R-L)",
+      "short": "Both",
+      "group": "parallel",
+      "pairing": "LR+RL",
+      "positions": [
+        "open"
+      ],
+      "raisable": [
+        "L",
+        "R"
+      ],
+      "slots": {
+        "L.L": "F.R_hand",
+        "L.R": "F.L_hand",
+        "F.L": "L.R_hand",
+        "F.R": "L.L_hand"
+      },
+      "holds": [
+        {
+          "pair": [
+            "L.L",
+            "F.R"
+          ],
+          "place": "between_mid",
+          "grip": "L_under_F"
+        },
+        {
+          "pair": [
+            "L.R",
+            "F.L"
+          ],
+          "place": "between_mid",
+          "grip": "L_under_F"
+        }
+      ],
+      "crossing": "none"
+    },
     "LR": {
-      "label": "Single L-R (Mid)",
+      "label": "Single L-R (L.L–F.R)",
       "group": "single",
       "pairing": "LR",
       "positions": [
         "open"
+      ],
+      "raisable": [
+        "L"
       ],
       "slots": {
         "L.L": "F.R_hand",
@@ -548,37 +609,15 @@
       ],
       "crossing": "none"
     },
-    "LR_H": {
-      "label": "Single L-R (Shoulder High)",
-      "group": "single",
-      "pairing": "LR",
-      "positions": [
-        "open"
-      ],
-      "slots": {
-        "L.L": "F.R_hand",
-        "L.R": "free_low",
-        "F.L": "free_low",
-        "F.R": "L.L_hand"
-      },
-      "holds": [
-        {
-          "pair": [
-            "L.L",
-            "F.R"
-          ],
-          "place": "between_high",
-          "grip": "L_under_F"
-        }
-      ],
-      "crossing": "none"
-    },
     "RL": {
-      "label": "Single R-L (Mid)",
+      "label": "Single R-L (L.R–F.L)",
       "group": "single",
       "pairing": "RL",
       "positions": [
         "open"
+      ],
+      "raisable": [
+        "R"
       ],
       "slots": {
         "L.L": "free_low",
@@ -599,11 +638,14 @@
       "crossing": "none"
     },
     "RR": {
-      "label": "Single R-R Handshake (Mid)",
+      "label": "Single R-R Handshake (L.R–F.R)",
       "group": "single",
       "pairing": "RR",
       "positions": [
         "open"
+      ],
+      "raisable": [
+        "R"
       ],
       "slots": {
         "L.L": "free_low",
@@ -618,42 +660,20 @@
             "F.R"
           ],
           "place": "between_mid",
-          "grip": "handshake"
-        }
-      ],
-      "crossing": "none"
-    },
-    "RR_L": {
-      "label": "Single R-R Handshake (Waist Low)",
-      "group": "single",
-      "pairing": "RR",
-      "positions": [
-        "open"
-      ],
-      "slots": {
-        "L.L": "free_low",
-        "L.R": "F.R_hand",
-        "F.L": "free_low",
-        "F.R": "L.R_hand"
-      },
-      "holds": [
-        {
-          "pair": [
-            "L.R",
-            "F.R"
-          ],
-          "place": "between_low",
           "grip": "handshake"
         }
       ],
       "crossing": "none"
     },
     "LL": {
-      "label": "Single L-L (Low/Mid)",
+      "label": "Single L-L (L.L–F.L)",
       "group": "single",
       "pairing": "LL",
       "positions": [
         "open"
+      ],
+      "raisable": [
+        "L"
       ],
       "slots": {
         "L.L": "F.L_hand",
@@ -667,131 +687,7 @@
             "L.L",
             "F.L"
           ],
-          "place": "between_low",
-          "grip": "L_under_F"
-        }
-      ],
-      "crossing": "none"
-    },
-    "LL_H": {
-      "label": "Single L-L (Shoulder High)",
-      "group": "single",
-      "pairing": "LL",
-      "positions": [
-        "open"
-      ],
-      "slots": {
-        "L.L": "F.L_hand",
-        "L.R": "free_low",
-        "F.L": "L.L_hand",
-        "F.R": "free_low"
-      },
-      "holds": [
-        {
-          "pair": [
-            "L.L",
-            "F.L"
-          ],
-          "place": "between_high",
-          "grip": "L_under_F"
-        }
-      ],
-      "crossing": "none"
-    },
-    "LR+RL": {
-      "label": "Both Hands Parallel (Mid)",
-      "group": "parallel",
-      "pairing": "LR+RL",
-      "positions": [
-        "open"
-      ],
-      "slots": {
-        "L.L": "F.R_hand",
-        "L.R": "F.L_hand",
-        "F.L": "L.R_hand",
-        "F.R": "L.L_hand"
-      },
-      "holds": [
-        {
-          "pair": [
-            "L.L",
-            "F.R"
-          ],
           "place": "between_mid",
-          "grip": "L_under_F"
-        },
-        {
-          "pair": [
-            "L.R",
-            "F.L"
-          ],
-          "place": "between_mid",
-          "grip": "L_under_F"
-        }
-      ],
-      "crossing": "none"
-    },
-    "LR+RL_H": {
-      "label": "Both Hands + High Right (R-L High)",
-      "group": "parallel",
-      "pairing": "LR+RL",
-      "positions": [
-        "open"
-      ],
-      "slots": {
-        "L.L": "F.R_hand",
-        "L.R": "F.L_hand",
-        "F.L": "L.R_hand",
-        "F.R": "L.L_hand"
-      },
-      "holds": [
-        {
-          "pair": [
-            "L.L",
-            "F.R"
-          ],
-          "place": "between_low",
-          "grip": "L_under_F"
-        },
-        {
-          "pair": [
-            "L.R",
-            "F.L"
-          ],
-          "place": "between_high",
-          "grip": "L_under_F"
-        }
-      ],
-      "crossing": "none"
-    },
-    "LR_H+RL_H": {
-      "label": "Both Hands Shoulder High",
-      "group": "parallel",
-      "pairing": "LR+RL",
-      "positions": [
-        "open"
-      ],
-      "slots": {
-        "L.L": "F.R_hand",
-        "L.R": "F.L_hand",
-        "F.L": "L.R_hand",
-        "F.R": "L.L_hand"
-      },
-      "holds": [
-        {
-          "pair": [
-            "L.L",
-            "F.R"
-          ],
-          "place": "between_high",
-          "grip": "L_under_F"
-        },
-        {
-          "pair": [
-            "L.R",
-            "F.L"
-          ],
-          "place": "between_high",
           "grip": "L_under_F"
         }
       ],
@@ -803,6 +699,10 @@
       "pairing": "RR/LL",
       "positions": [
         "open"
+      ],
+      "raisable": [
+        "L",
+        "R"
       ],
       "slots": {
         "L.L": "F.L_hand",
@@ -837,6 +737,10 @@
       "positions": [
         "open"
       ],
+      "raisable": [
+        "L",
+        "R"
+      ],
       "slots": {
         "L.L": "F.L_hand",
         "L.R": "F.R_hand",
@@ -863,13 +767,20 @@
       ],
       "crossing": "L_L_over_L_R"
     },
-    "LL@F.Rwaist_b+RR_H": {
-      "label": "Left Hammerlock (F Right Waist) + High R-R",
+    "LL@F.Rwaist_b+RR": {
+      "label": "Center Left Hammerlock (L-L @ F Right Waist) + R-R",
+      "short": "LL@Rwaist+RR",
       "group": "hammerlock",
-      "pairing": "hl_FL+RR",
+      "pairing": "hl_center_LL+RR",
       "positions": [
-        "open"
+        "hammerlock"
       ],
+      "raisable": [
+        "R"
+      ],
+      "default_high": "R",
+      "default_stance": "neutral",
+      "distance_m": 0.4,
       "slots": {
         "L.L": "F.L_hand",
         "L.R": "F.R_hand",
@@ -890,19 +801,24 @@
             "L.R",
             "F.R"
           ],
-          "place": "between_high",
+          "place": "between_mid",
           "grip": "handshake"
         }
       ],
       "crossing": "none"
     },
     "LL@F.Rwaist_b+L.R@F.Lsh": {
-      "label": "Left Hammerlock (F Right Waist) + L.R on F Left Shoulder",
+      "label": "Center Left Hammerlock (L-L @ F Right Waist) + L.R on F Left Shoulder",
+      "short": "LL@Rwaist+R@Lsh",
       "group": "hammerlock",
-      "pairing": "hl_FL+R@Lsh",
+      "pairing": "hl_center_LL+R@Lsh",
       "positions": [
-        "closed"
+        "hammerlock"
       ],
+      "raisable": [],
+      "default_high": "none",
+      "default_stance": "cbl_prep",
+      "distance_m": 0.38,
       "slots": {
         "L.L": "F.L_hand",
         "L.R": "F.L_shoulder_front",
@@ -921,6 +837,86 @@
       ],
       "crossing": "none"
     },
+    "LR+RL@F.Rwaist_b": {
+      "label": "Offset Left Hammerlock (R-L @ F Right Waist + L-R)",
+      "short": "LR+RL@Rwaist",
+      "group": "hammerlock",
+      "pairing": "hl_offL_LR+RL",
+      "positions": [
+        "hammerlock"
+      ],
+      "raisable": [
+        "L"
+      ],
+      "default_high": "L",
+      "default_stance": "offset_L",
+      "distance_m": 0.44,
+      "slots": {
+        "L.L": "F.R_hand",
+        "L.R": "F.L_hand",
+        "F.L": "L.R_hand",
+        "F.R": "L.L_hand"
+      },
+      "holds": [
+        {
+          "pair": [
+            "L.R",
+            "F.L"
+          ],
+          "place": "F.R_waist_back",
+          "grip": "L_under_F"
+        },
+        {
+          "pair": [
+            "L.L",
+            "F.R"
+          ],
+          "place": "between_mid",
+          "grip": "L_under_F"
+        }
+      ],
+      "crossing": "none"
+    },
+    "RL+LR@F.Lwaist_b": {
+      "label": "Offset Right Hammerlock (L-R @ F Left Waist + R-L)",
+      "short": "RL+LR@Lwaist",
+      "group": "hammerlock",
+      "pairing": "hl_offR_RL+LR",
+      "positions": [
+        "hammerlock"
+      ],
+      "raisable": [
+        "R"
+      ],
+      "default_high": "R",
+      "default_stance": "offset_R",
+      "distance_m": 0.44,
+      "slots": {
+        "L.L": "F.R_hand",
+        "L.R": "F.L_hand",
+        "F.L": "L.R_hand",
+        "F.R": "L.L_hand"
+      },
+      "holds": [
+        {
+          "pair": [
+            "L.L",
+            "F.R"
+          ],
+          "place": "F.L_waist_back",
+          "grip": "L_under_F"
+        },
+        {
+          "pair": [
+            "L.R",
+            "F.L"
+          ],
+          "place": "between_mid",
+          "grip": "L_under_F"
+        }
+      ],
+      "crossing": "none"
+    },
     "LR+L.R@F.back+F.L@L.Rsh": {
       "label": "Standard Closed Frame (L-R + L.R on Back + F.L on Shoulder)",
       "short": "LR+L.R@F.back",
@@ -929,6 +925,7 @@
       "positions": [
         "closed"
       ],
+      "raisable": [],
       "slots": {
         "L.L": "F.R_hand",
         "L.R": "F.L_upper_back",
@@ -955,6 +952,7 @@
       "positions": [
         "closed"
       ],
+      "raisable": [],
       "slots": {
         "L.L": "free_mid",
         "L.R": "F.L_upper_back",
@@ -972,6 +970,7 @@
       "positions": [
         "shadow_rev"
       ],
+      "raisable": [],
       "slots": {
         "L.L": "free_low",
         "L.R": "free_low",
@@ -985,13 +984,23 @@
   "stance_preps": {
     "neutral": {
       "label": "Neutral",
-      "description": "Standard square face-to-face stance (0° yaw)",
+      "description": "Standard square face-to-face stance (0° yaw, centered on slot)",
       "allowed_beats": [
         1,
         5
       ],
+      "compatible_positions": [
+        "open",
+        "closed",
+        "hammerlock",
+        "shadow_rev"
+      ],
       "compatible_hands": [
         "any"
+      ],
+      "incompatible_hands": [
+        "LR+RL@F.Rwaist_b",
+        "RL+LR@F.Lwaist_b"
       ],
       "rel_override": {
         "L_yaw_deg": 0,
@@ -1005,16 +1014,25 @@
       "allowed_beats": [
         1
       ],
+      "compatible_positions": [
+        "open",
+        "closed",
+        "hammerlock"
+      ],
       "compatible_hands": [
         "any"
+      ],
+      "incompatible_hands": [
+        "LR+RL@F.Rwaist_b",
+        "RL+LR@F.Lwaist_b"
       ],
       "rel_override": {
         "L_yaw_deg": -25,
         "F_yaw_deg": 0,
         "slot_offset": "L_off_right"
       },
-      "hand_specific_rel": {
-        "LR+RL_H": {
+      "hand_high_specific_rel": {
+        "LR+RL|R": {
           "L_yaw_deg": -25,
           "F_yaw_deg": -25,
           "slot_offset": "L_off_right"
@@ -1028,6 +1046,10 @@
       "allowed_beats": [
         1
       ],
+      "compatible_positions": [
+        "open",
+        "closed"
+      ],
       "compatible_hands": [
         "any"
       ],
@@ -1036,14 +1058,52 @@
         "F_yaw_deg": 0,
         "slot_offset": "L_off_left"
       },
-      "hand_specific_rel": {
-        "LR_H+RL_H": {
+      "hand_high_specific_rel": {
+        "LR+RL|LR": {
           "L_yaw_deg": 25,
           "F_yaw_deg": 15,
           "slot_offset": "L_off_left"
         }
       },
       "foot_override": "rev_cbl_L_back_left"
+    },
+    "offset_L": {
+      "label": "Offset L (L 偏左)",
+      "description": "Face-to-face Hammerlock offset: Leader shifts slightly to his left so L.R holds F.L behind F's right waist while L.L holds F.R",
+      "allowed_beats": [
+        1,
+        5
+      ],
+      "compatible_positions": [
+        "hammerlock"
+      ],
+      "compatible_hands": [
+        "LR+RL@F.Rwaist_b"
+      ],
+      "rel_override": {
+        "L_yaw_deg": 0,
+        "F_yaw_deg": 0,
+        "slot_offset": "L_off_left"
+      }
+    },
+    "offset_R": {
+      "label": "Offset R (L 偏右)",
+      "description": "Face-to-face Hammerlock offset: Leader shifts slightly to his right so L.L holds F.R behind F's left waist while L.R holds F.L",
+      "allowed_beats": [
+        1,
+        5
+      ],
+      "compatible_positions": [
+        "hammerlock"
+      ],
+      "compatible_hands": [
+        "RL+LR@F.Lwaist_b"
+      ],
+      "rel_override": {
+        "L_yaw_deg": 0,
+        "F_yaw_deg": 0,
+        "slot_offset": "L_off_right"
+      }
     }
   },
   "families": {
@@ -1116,13 +1176,18 @@
       "precondition": {
         "positions": [
           "open",
-          "closed"
+          "closed",
+          "hammerlock",
+          "shadow_rev"
         ],
         "beats": [
           1,
           5
         ],
         "hands": [
+          "any"
+        ],
+        "hand_high": [
           "any"
         ],
         "stances": [
@@ -1133,10 +1198,11 @@
         "beat_rule": "flip",
         "position_rule": "same",
         "hand_rule": "same_pairing",
+        "high_rule": "any_valid_keep_default",
         "default_prep": "neutral"
       },
       "footwork": "flip_basic",
-      "description": "Standard On2 basic step keeping the same body position and hand pairing, while allowing hand height adjustments (e.g., raising hands for prep) and step-7 stance prep (cbl_prep / rev_cbl_prep).",
+      "description": "Standard On2 basic step keeping the same body position and hand pairing, while allowing per-hand height adjustments (L高 / R高) and step-7 stance prep (cbl_prep / rev_cbl_prep).",
       "motion": {
         "travel": "in_place",
         "turns": {
@@ -1170,18 +1236,10 @@
           5
         ],
         "hands": [
-          "LR",
-          "LR_H",
-          "RL",
-          "RR",
-          "RR_L",
-          "LL",
-          "LL_H",
-          "LR+RL",
-          "LR+RL_H",
-          "LR_H+RL_H",
-          "RR/LL",
-          "LL/RR"
+          "any"
+        ],
+        "hand_high": [
+          "any"
         ],
         "stances": [
           "any"
@@ -1190,11 +1248,12 @@
       "end_pose": {
         "beat_rule": "flip",
         "position_rule": "same",
-        "hand_rule": "diff_pairing_non_hammerlock",
+        "hand_rule": "diff_pairing",
+        "high_rule": "any_valid",
         "default_prep": "neutral"
       },
       "footwork": "flip_basic",
-      "description": "Switch to a different Open Position hand pairing (single, parallel, or crossed) on beat 123 or 567; on beat 567 may also enter cbl_prep or rev_cbl_prep simultaneously.",
+      "description": "Switch to a different Open Position hand pairing (single, parallel, or crossed) on beat 123 or 567; may also toggle hand height (L高 / R高) and set step-7 stance prep on 567.",
       "motion": {
         "travel": "in_place",
         "turns": {
@@ -1307,10 +1366,10 @@
       "usage_count": 0,
       "combos": []
     },
-    "cbl_closed": {
+    "cbl_to_closed": {
       "family": "cbl",
-      "name": "Closed Frame",
-      "full_name": "CBL · Closed Frame",
+      "name": "To Closed Frame",
+      "full_name": "CBL · To Closed Frame",
       "precondition": {
         "positions": [
           "closed"
@@ -1329,16 +1388,6 @@
         "beat": 5,
         "targets": [
           {
-            "position": "open",
-            "allow_hands": [
-              "LR",
-              "LR+RL",
-              "RL",
-              "LR+RL_H"
-            ],
-            "default_hand": "LR"
-          },
-          {
             "position": "closed",
             "allow_hands": [
               "LR+L.R@F.back+F.L@L.Rsh"
@@ -1346,18 +1395,65 @@
             "default_hand": "LR+L.R@F.back+F.L@L.Rsh"
           }
         ],
-        "default_position": "open",
+        "default_position": "closed",
         "default_prep": "neutral"
       },
       "footwork": "et2_cbl_123",
-      "description": "From Closed Position (cbl_prep), Leader opens 90° CCW off-slot right on beat 1, leads Follower across the slot on beat 2 with his right hand on her back, and completes -180° on beat 3—finishing in Open Position or maintaining Closed Frame.",
+      "description": "From Closed Position (cbl_prep), Leader opens 90° CCW off-slot right on beat 1, leads Follower evenly across the slot on beats 1–2–3 with his right hand on her back, and completes a smooth -180° pivot through beat 4—maintaining Closed Frame.",
       "motion": {
         "travel": "cbl_right",
         "turns": {
           "L_deg": -180,
           "F_deg": -180
         },
-        "style": "cbl_closed"
+        "style": "cbl_to_closed"
+      },
+      "usage_count": 0,
+      "combos": []
+    },
+    "cbl_to_open": {
+      "family": "cbl",
+      "name": "To Open Position",
+      "full_name": "CBL · To Open Position",
+      "precondition": {
+        "positions": [
+          "open",
+          "closed"
+        ],
+        "beats": [
+          1
+        ],
+        "hands": [
+          "any"
+        ],
+        "hand_high": [
+          "any"
+        ],
+        "stances": [
+          "cbl_prep"
+        ]
+      },
+      "end_pose": {
+        "beat": 5,
+        "targets": [
+          {
+            "position": "open"
+          }
+        ],
+        "default_position": "open",
+        "hand_rule": "cbl_to_open_rule",
+        "high_rule": "any_valid",
+        "default_prep": "neutral"
+      },
+      "footwork": "et2_cbl_123",
+      "description": "From Open or Closed Position (cbl_prep), Leader opens off-slot to the right and leads Follower evenly across the slot (beats 1–2–3) into a smooth -180° right-foot pivot through beat 4, finishing in Open Position.",
+      "motion": {
+        "travel": "cbl_right",
+        "turns": {
+          "L_deg": -180,
+          "F_deg": -180
+        },
+        "style": "cbl_to_open"
       },
       "usage_count": 5,
       "combos": [
@@ -1367,57 +1463,10 @@
         "IMG_0822"
       ]
     },
-    "cbl_open": {
+    "rev_cbl_to_closed": {
       "family": "cbl",
-      "name": "Open Position",
-      "full_name": "CBL · Open Position",
-      "precondition": {
-        "positions": [
-          "open"
-        ],
-        "beats": [
-          1
-        ],
-        "hands": [
-          "LR",
-          "RL",
-          "RR",
-          "RR_L",
-          "LL",
-          "LL_H",
-          "LR+RL",
-          "LR+RL_H",
-          "LR_H+RL_H",
-          "RR/LL",
-          "LL/RR"
-        ],
-        "stances": [
-          "cbl_prep"
-        ]
-      },
-      "end_pose": {
-        "beat": 5,
-        "position_rule": "same",
-        "hand_rule": "open_non_hammerlock_keep_default",
-        "default_prep": "neutral"
-      },
-      "footwork": "et2_cbl_123",
-      "description": "From any non-Hammerlock Open hand hold (cbl_prep), Leader opens off-slot to the right and leads Follower straight across the slot (-180° swap), defaulting to the same hand hold or switching to any non-Hammerlock Open hand.",
-      "motion": {
-        "travel": "cbl_right",
-        "turns": {
-          "L_deg": -180,
-          "F_deg": -180
-        },
-        "style": "cbl_open"
-      },
-      "usage_count": 0,
-      "combos": []
-    },
-    "rev_cbl_closed": {
-      "family": "cbl",
-      "name": "Reverse · Closed Frame",
-      "full_name": "Reverse CBL · Closed Frame",
+      "name": "Reverse · To Closed Frame",
+      "full_name": "Reverse CBL · To Closed Frame",
       "precondition": {
         "positions": [
           "closed"
@@ -1436,16 +1485,6 @@
         "beat": 5,
         "targets": [
           {
-            "position": "open",
-            "allow_hands": [
-              "LR",
-              "LR+RL",
-              "RL",
-              "LR+RL_H"
-            ],
-            "default_hand": "LR"
-          },
-          {
             "position": "closed",
             "allow_hands": [
               "LR+L.R@F.back+F.L@L.Rsh"
@@ -1453,45 +1492,39 @@
             "default_hand": "LR+L.R@F.back+F.L@L.Rsh"
           }
         ],
-        "default_position": "open",
+        "default_position": "closed",
         "default_prep": "neutral"
       },
       "footwork": "et2_rev_cbl_123",
-      "description": "From Closed Position (rev_cbl_prep), Leader opens 90° CW off-slot to his LEFT on beat 1, guides Follower past his right side across the slot on beat 2, and completes +180° on beat 3—finishing in Open Position or maintaining Closed Frame.",
+      "description": "From Closed Position (rev_cbl_prep), Leader opens 90° CW off-slot to his LEFT on beat 1, guides Follower evenly past his right side across the slot (beats 1–2–3), and completes a smooth +180° pivot through beat 4—maintaining Closed Frame.",
       "motion": {
         "travel": "cbl_left_apache",
         "turns": {
           "L_deg": 180,
           "F_deg": 180
         },
-        "style": "rev_cbl_closed"
+        "style": "rev_cbl_to_closed"
       },
       "usage_count": 0,
       "combos": []
     },
-    "rev_cbl_open": {
+    "rev_cbl_to_open": {
       "family": "cbl",
-      "name": "Reverse · Open Position",
-      "full_name": "Reverse CBL · Open Position",
+      "name": "Reverse · To Open Position",
+      "full_name": "Reverse CBL · To Open Position",
       "precondition": {
         "positions": [
-          "open"
+          "open",
+          "closed"
         ],
         "beats": [
           1
         ],
         "hands": [
-          "LR",
-          "RL",
-          "RR",
-          "RR_L",
-          "LL",
-          "LL_H",
-          "LR+RL",
-          "LR+RL_H",
-          "LR_H+RL_H",
-          "RR/LL",
-          "LL/RR"
+          "any"
+        ],
+        "hand_high": [
+          "any"
         ],
         "stances": [
           "rev_cbl_prep"
@@ -1499,19 +1532,25 @@
       },
       "end_pose": {
         "beat": 5,
-        "position_rule": "same",
-        "hand_rule": "open_non_hammerlock_keep_default",
+        "targets": [
+          {
+            "position": "open"
+          }
+        ],
+        "default_position": "open",
+        "hand_rule": "cbl_to_open_rule",
+        "high_rule": "any_valid",
         "default_prep": "neutral"
       },
       "footwork": "et2_rev_cbl_123",
-      "description": "From any non-Hammerlock Open hand hold (rev_cbl_prep), Leader opens off-slot to his LEFT and leads Follower across his right side (+180° clockwise swap), defaulting to the same hand hold or switching to any non-Hammerlock Open hand.",
+      "description": "From Open or Closed Position (rev_cbl_prep), Leader opens off-slot to his LEFT and leads Follower evenly past his right side across the slot (beats 1–2–3) into a smooth +180° right-foot pivot through beat 4, finishing in Open Position.",
       "motion": {
         "travel": "cbl_left_apache",
         "turns": {
           "L_deg": 180,
           "F_deg": 180
         },
-        "style": "rev_cbl_open"
+        "style": "rev_cbl_to_open"
       },
       "usage_count": 0,
       "combos": []
@@ -1542,10 +1581,14 @@
             "allow_hands": [
               "LR",
               "LR+RL",
-              "RL",
-              "LR+RL_H"
+              "RL"
             ],
-            "default_hand": "LR"
+            "default_hand": "LR",
+            "allow_highs": [
+              "none",
+              "R"
+            ],
+            "default_high": "none"
           }
         ],
         "default_position": "open",
@@ -1625,7 +1668,7 @@
       "full_name": "Inside Turn · Hammerlock Unwrap (L-L)",
       "precondition": {
         "positions": [
-          "closed"
+          "hammerlock"
         ],
         "beats": [
           1
@@ -1652,7 +1695,7 @@
         "default_prep": "neutral"
       },
       "footwork": "et2_cbl_inside_turn_123",
-      "description": "From close Left Hammerlock (cbl_prep), Leader opens right off-slot, guides Follower across from her left shoulder, and keeps L-L connected throughout to unwrap the Hammerlock via a 1.5-turn CCW Inside Turn.",
+      "description": "From close Center Left Hammerlock (cbl_prep), Leader opens right off-slot, guides Follower across from her left shoulder, and keeps L-L connected throughout to unwrap the Hammerlock via a 1.5-turn CCW Inside Turn.",
       "motion": {
         "travel": "cbl_right",
         "turns": {
@@ -1678,7 +1721,6 @@
           1
         ],
         "hands": [
-          "RR_L",
           "RR"
         ],
         "stances": [
@@ -1728,7 +1770,6 @@
           1
         ],
         "hands": [
-          "RR_L",
           "RR"
         ],
         "stances": [
@@ -1827,7 +1868,11 @@
           1
         ],
         "hands": [
-          "LR+RL_H"
+          "LR+RL"
+        ],
+        "hand_high": [
+          "R",
+          "LR"
         ],
         "stances": [
           "cbl_prep"
@@ -1840,17 +1885,21 @@
             "position": "open",
             "allow_hands": [
               "RL",
-              "LR+RL",
-              "LR+RL_H"
+              "LR+RL"
             ],
-            "default_hand": "RL"
+            "default_hand": "RL",
+            "allow_highs": [
+              "none",
+              "R"
+            ],
+            "default_high": "none"
           }
         ],
         "default_position": "open",
         "default_prep": "neutral"
       },
       "footwork": "et2_cbl_outside_turn_123",
-      "description": "From Open High-Right (LR+RL_H, cbl_prep), Leader opens right off-slot, releases the left hand mid-turn, and leads a 1.5-turn CW Outside Turn overhead with R-L.",
+      "description": "From Open Both Hands with R high (LR+RL + R高, cbl_prep), Leader opens right off-slot, releases the left hand mid-turn, and leads a 1.5-turn CW Outside Turn overhead with R-L.",
       "motion": {
         "travel": "cbl_right",
         "turns": {
@@ -1877,7 +1926,6 @@
           1
         ],
         "hands": [
-          "RR_L",
           "RR"
         ],
         "stances": [
@@ -1901,7 +1949,7 @@
         "default_prep": "neutral"
       },
       "footwork": "et2_cbl_outside_turn_123",
-      "description": "From Open R-R CBL prep (RR_L / RR, cbl_prep), Leader opens right off-slot and lifts the R-R handshake hold high overhead to lead Follower across the slot through a 1.5-turn CW Outside Turn, finishing in R-R.",
+      "description": "From Open R-R CBL prep (RR, cbl_prep), Leader opens right off-slot and lifts the R-R handshake hold high overhead to lead Follower across the slot through a 1.5-turn CW Outside Turn, finishing in R-R.",
       "motion": {
         "travel": "cbl_right",
         "turns": {
@@ -1927,7 +1975,10 @@
           1
         ],
         "hands": [
-          "LR_H+RL_H"
+          "LR+RL"
+        ],
+        "hand_high": [
+          "LR"
         ],
         "stances": [
           "rev_cbl_prep"
@@ -1940,17 +1991,21 @@
             "position": "open",
             "allow_hands": [
               "RL",
-              "LR+RL",
-              "LR+RL_H"
+              "LR+RL"
             ],
-            "default_hand": "RL"
+            "default_hand": "RL",
+            "allow_highs": [
+              "none",
+              "R"
+            ],
+            "default_high": "none"
           }
         ],
         "default_position": "open",
         "default_prep": "neutral"
       },
       "footwork": "et2_apache_outside_turn_123",
-      "description": "From Rev CBL Prep (LR_H+RL_H, rev_cbl_prep), Leader opens off-slot to his LEFT (CW +180°), releases his left hand, and leads Follower across his right side through a 1.5-turn CW Outside Turn with R-L overhead.",
+      "description": "From Rev CBL Prep with Both Hands High (LR+RL + L高+R高, rev_cbl_prep), Leader opens off-slot to his LEFT (CW +180°), releases his left hand, and leads Follower across his right side through a 1.5-turn CW Outside Turn with R-L overhead.",
       "motion": {
         "travel": "cbl_left_apache",
         "turns": {
@@ -1978,11 +2033,11 @@
         "hands": [
           "RL",
           "RR",
-          "RR_L",
           "LR+RL",
-          "LR+RL_H",
-          "LR_H+RL_H",
           "RR/LL"
+        ],
+        "hand_high": [
+          "any"
         ],
         "stances": [
           "neutral"
@@ -1992,10 +2047,11 @@
         "beat": 5,
         "position_rule": "same",
         "hand_rule": "f_rt_R_standard",
+        "high_rule": "f_rt_R_standard",
         "default_prep": "neutral"
       },
       "footwork": "et2_f_right_turn_123",
-      "description": "In-place 360° CW Follower Right Turn led by Leader's RIGHT hand (available whenever L.R holds an F hand, including LR+RL series and RR/LL; excluding LL/RR & Hammerlock). Beat 1: L raises right hand high (releasing left hand if two-hand parallel); Beat 2: F steps left foot to 2 o'clock diagonal while L extends prep; Beat 3–4: F pivots 360° CW on right foot under the overhead halo.",
+      "description": "In-place 360° CW Follower Right Turn led by Leader's RIGHT hand (RL, RR, LR+RL, RR/LL; any height). Beat 1 raises right hand (dropping non-leading parallel hand); Beat 2 F steps left foot to 2 o'clock; Beat 3–4 F pivots 360° CW on right foot under overhead halo.",
       "motion": {
         "travel": "in_place",
         "turns": {
@@ -2025,12 +2081,11 @@
         ],
         "hands": [
           "LR",
-          "LR_H",
           "LL",
-          "LL_H",
-          "LR+RL",
-          "LR+RL_H",
-          "LR_H+RL_H"
+          "LR+RL"
+        ],
+        "hand_high": [
+          "any"
         ],
         "stances": [
           "neutral"
@@ -2040,10 +2095,11 @@
         "beat": 5,
         "position_rule": "same",
         "hand_rule": "f_rt_L_standard",
+        "high_rule": "f_rt_L_standard",
         "default_prep": "neutral"
       },
       "footwork": "et2_f_right_turn_123",
-      "description": "In-place 360° CW Follower Right Turn led by Leader's LEFT hand (available whenever L.L holds an F hand, including LR+RL series; excluding RR/LL, LL/RR & Hammerlock). Beat 1: L raises left hand high (releasing right hand if two-hand parallel); Beat 2: F steps left foot to 2 o'clock diagonal while L extends prep; Beat 3–4: F pivots 360° CW on right foot under the overhead halo.",
+      "description": "In-place 360° CW Follower Right Turn led by Leader's LEFT hand (LR, LL, LR+RL; any height). Beat 1 raises left hand (dropping non-leading parallel hand); Beat 2 F steps left foot to 2 o'clock; Beat 3–4 F pivots 360° CW on right foot under overhead halo.",
       "motion": {
         "travel": "in_place",
         "turns": {
@@ -2072,8 +2128,10 @@
           1
         ],
         "hands": [
-          "RR",
-          "RR_L"
+          "RR"
+        ],
+        "hand_high": [
+          "any"
         ],
         "stances": [
           "neutral"
@@ -2127,6 +2185,9 @@
         "hands": [
           "RR/LL"
         ],
+        "hand_high": [
+          "any"
+        ],
         "stances": [
           "neutral"
         ]
@@ -2135,18 +2196,23 @@
         "beat": 5,
         "targets": [
           {
-            "position": "open",
+            "position": "hammerlock",
             "allow_hands": [
-              "LL@F.Rwaist_b+RR_H"
+              "LL@F.Rwaist_b+RR"
             ],
-            "default_hand": "LL@F.Rwaist_b+RR_H"
+            "default_hand": "LL@F.Rwaist_b+RR",
+            "allow_highs": [
+              "R",
+              "none"
+            ],
+            "default_high": "R"
           }
         ],
-        "default_position": "open",
+        "default_position": "hammerlock",
         "default_prep": "neutral"
       },
       "footwork": "et2_f_right_turn_123",
-      "description": "From Crossed Right-over-Left (neutral), Leader raises R-R overhead to turn Follower 360° CW while keeping L-L low to wrap her left arm behind her right waist into a Left Hammerlock.",
+      "description": "From Crossed Right-over-Left (neutral), Leader raises R-R overhead to turn Follower 360° CW while keeping L-L low to wrap her left arm behind her right waist into Center Left Hammerlock.",
       "motion": {
         "travel": "in_place",
         "turns": {
@@ -2173,10 +2239,10 @@
         ],
         "hands": [
           "LR",
-          "LR_H",
-          "LR+RL",
-          "LR+RL_H",
-          "LR_H+RL_H"
+          "LR+RL"
+        ],
+        "hand_high": [
+          "any"
         ],
         "stances": [
           "neutral"
@@ -2211,10 +2277,52 @@
         "IMG_0711"
       ]
     },
-    "f_lt_both": {
+    "f_lt_R": {
       "family": "follower_left_turn",
-      "name": "Both Hands (Release R)",
-      "full_name": "Follower Left Turn · Both Hands",
+      "name": "Standard · Right Hand Lead",
+      "full_name": "Follower Left Turn · Right Hand Lead",
+      "precondition": {
+        "positions": [
+          "open"
+        ],
+        "beats": [
+          1
+        ],
+        "hands": [
+          "LR+RL",
+          "RL"
+        ],
+        "hand_high": [
+          "any"
+        ],
+        "stances": [
+          "neutral"
+        ]
+      },
+      "end_pose": {
+        "beat": 5,
+        "position_rule": "same",
+        "hand_rule": "f_lt_R_standard",
+        "high_rule": "f_lt_R_standard",
+        "default_prep": "neutral"
+      },
+      "footwork": "et2_f_left_turn_123",
+      "description": "Checked 360° CCW Follower Left Turn led by Leader's RIGHT hand (Both or RL). Beat 1–2: F steps forward-right to 2 o'clock while both angle +20° CW parallel and L.R blocks F.L at chest height like a compressed spring (if Both, L.L stays connected through Beat 2); Beat 3–4: spring releases as L.L drops cleanly on Beat 3 and L.R lifts over F's head tracing a CCW halo to lead F's 360° CCW right-foot pivot.",
+      "motion": {
+        "travel": "in_place",
+        "turns": {
+          "L_deg": 0,
+          "F_deg": -360
+        },
+        "style": "f_left_turn_R"
+      },
+      "usage_count": 0,
+      "combos": []
+    },
+    "f_lt_L": {
+      "family": "follower_left_turn",
+      "name": "Standard · Left Hand Lead",
+      "full_name": "Follower Left Turn · Left Hand Lead",
       "precondition": {
         "positions": [
           "open"
@@ -2225,34 +2333,29 @@
         "hands": [
           "LR+RL"
         ],
+        "hand_high": [
+          "any"
+        ],
         "stances": [
           "neutral"
         ]
       },
       "end_pose": {
         "beat": 5,
-        "targets": [
-          {
-            "position": "open",
-            "allow_hands": [
-              "LR",
-              "LR+RL"
-            ],
-            "default_hand": "LR"
-          }
-        ],
-        "default_position": "open",
+        "position_rule": "same",
+        "hand_rule": "f_lt_L_standard",
+        "high_rule": "f_lt_L_standard",
         "default_prep": "neutral"
       },
       "footwork": "et2_f_left_turn_123",
-      "description": "From Open Both Hands (neutral), Leader raises L.L-F.R overhead while guiding Follower's left hand CCW into a 360° counter-clockwise turn, releasing R-L mid-turn to finish in L-R (or re-catching both).",
+      "description": "Checked 360° CCW Follower Left Turn led by Leader's LEFT hand (Both only). Beat 1–2: both hands stay at chest height as F steps forward-right and both angle +20° CW parallel while L.R blocks F.L to compress the spring; Beat 3–4: L.R rebounds and instantly releases while L.L lifts cleanly over F's head tracing a head-sized CCW halo to lead F's 360° CCW right-foot pivot.",
       "motion": {
         "travel": "in_place",
         "turns": {
           "L_deg": 0,
           "F_deg": -360
         },
-        "style": "f_left_turn_both"
+        "style": "f_left_turn_L"
       },
       "usage_count": 2,
       "combos": [
@@ -2285,10 +2388,14 @@
             "position": "open",
             "allow_hands": [
               "RL",
-              "LR+RL",
-              "LR+RL_H"
+              "LR+RL"
             ],
-            "default_hand": "RL"
+            "default_hand": "RL",
+            "allow_highs": [
+              "none",
+              "R"
+            ],
+            "default_high": "none"
           }
         ],
         "default_position": "open",
@@ -2333,8 +2440,7 @@
           {
             "position": "open",
             "allow_hands": [
-              "RR",
-              "RR_L"
+              "RR"
             ],
             "default_hand": "RR"
           }
@@ -2382,8 +2488,7 @@
           {
             "position": "open",
             "allow_hands": [
-              "RR",
-              "RR_L"
+              "RR"
             ],
             "default_hand": "RR"
           }
@@ -2431,10 +2536,14 @@
           {
             "position": "open",
             "allow_hands": [
-              "RR",
-              "RR_L"
+              "RR"
             ],
-            "default_hand": "RR"
+            "default_hand": "RR",
+            "allow_highs": [
+              "none",
+              "R"
+            ],
+            "default_high": "none"
           }
         ],
         "default_position": "open",
@@ -2480,17 +2589,21 @@
           {
             "position": "open",
             "allow_hands": [
-              "LR_H",
               "LR"
             ],
-            "default_hand": "LR_H"
+            "default_hand": "LR",
+            "allow_highs": [
+              "L",
+              "none"
+            ],
+            "default_high": "L"
           }
         ],
         "default_position": "open",
         "default_prep": "neutral"
       },
       "footwork": "et2_l_right_turn_567",
-      "description": "From L-R (or releasing R-L from both hands), Leader raises L.L-F.R palm-up overhead into a Pizza Hand and pivots 360° CW underneath without releasing or shoulder-sliding, finishing with L.L-F.R held high (LR_H).",
+      "description": "From L-R (or releasing R-L from both hands), Leader raises L.L-F.R palm-up overhead into a Pizza Hand and pivots 360° CW underneath without releasing or shoulder-sliding, finishing with L.L-F.R held high (LR + L高).",
       "motion": {
         "travel": "in_place",
         "turns": {
@@ -2529,8 +2642,7 @@
           {
             "position": "open",
             "allow_hands": [
-              "RR",
-              "RR_L"
+              "RR"
             ],
             "default_hand": "RR"
           }
@@ -2556,7 +2668,7 @@
     "l_rt_double_pizza_to_LL": {
       "family": "leader_right_turn",
       "name": "Double Pizza Hand → High L-L",
-      "full_name": "Leader Right Turn · Double Pizza Hand → LL_H",
+      "full_name": "Leader Right Turn · Double Pizza Hand → High L-L",
       "precondition": {
         "positions": [
           "open"
@@ -2578,17 +2690,21 @@
           {
             "position": "open",
             "allow_hands": [
-              "LL_H",
               "LL"
             ],
-            "default_hand": "LL_H"
+            "default_hand": "LL",
+            "allow_highs": [
+              "L",
+              "none"
+            ],
+            "default_high": "L"
           }
         ],
         "default_position": "open",
         "default_prep": "neutral"
       },
       "footwork": "et2_l_right_turn_567",
-      "description": "From Crossed Hold, Leader raises both hands overhead into Double Pizza Hands and pivots 360° CW underneath, releasing R-R near the end to finish in shoulder-high single L-L.",
+      "description": "From Crossed Hold, Leader raises both hands overhead into Double Pizza Hands and pivots 360° CW underneath, releasing R-R near the end to finish in shoulder-high single L-L (LL + L高).",
       "motion": {
         "travel": "in_place",
         "turns": {
@@ -2605,16 +2721,19 @@
     "hc_f_hammerlock_RR": {
       "family": "hair_comb",
       "name": "F · Hammerlock R-R → Shoulder",
-      "full_name": "Hair Comb · F Hammerlock R-R → Closed Shoulder",
+      "full_name": "Hair Comb · F Hammerlock R-R → Shoulder",
       "precondition": {
         "positions": [
-          "open"
+          "hammerlock"
         ],
         "beats": [
           5
         ],
         "hands": [
-          "LL@F.Rwaist_b+RR_H"
+          "LL@F.Rwaist_b+RR"
+        ],
+        "hand_high": [
+          "any"
         ],
         "stances": [
           "any"
@@ -2624,18 +2743,18 @@
         "beat": 1,
         "targets": [
           {
-            "position": "closed",
+            "position": "hammerlock",
             "allow_hands": [
               "LL@F.Rwaist_b+L.R@F.Lsh"
             ],
             "default_hand": "LL@F.Rwaist_b+L.R@F.Lsh"
           }
         ],
-        "default_position": "closed",
+        "default_position": "hammerlock",
         "default_prep": "cbl_prep"
       },
       "footwork": "et2_basic_567",
-      "description": "Keeping L-L Hammerlock behind Follower's waist, Leader sweeps R-R over Follower's crown so her right hand combs behind her occiput/nape, then settles his right hand on her left shoulder at close distance.",
+      "description": "Keeping L-L Hammerlock behind Follower's waist, Leader sweeps R-R over Follower's crown so her right hand combs behind her occiput/nape, then settles his right hand on her left shoulder ready for cbl_prep.",
       "motion": {
         "travel": "in_place",
         "turns": {
@@ -2661,8 +2780,11 @@
           5
         ],
         "hands": [
-          "LR+RL_H",
+          "LR+RL",
           "RL"
+        ],
+        "hand_high": [
+          "any"
         ],
         "stances": [
           "any"
@@ -2709,8 +2831,11 @@
           5
         ],
         "hands": [
-          "LR+RL_H",
+          "LR+RL",
           "RL"
+        ],
+        "hand_high": [
+          "any"
         ],
         "stances": [
           "any"
@@ -2760,6 +2885,9 @@
         "hands": [
           "RR"
         ],
+        "hand_high": [
+          "any"
+        ],
         "stances": [
           "any"
         ]
@@ -2807,8 +2935,10 @@
           5
         ],
         "hands": [
-          "LL",
-          "LL_H"
+          "LL"
+        ],
+        "hand_high": [
+          "any"
         ],
         "stances": [
           "any"
@@ -2830,7 +2960,7 @@
         "default_prep": "cbl_prep"
       },
       "footwork": "et2_basic_567",
-      "description": "From low or high L-L, Leader lifts L-L over his crown and releases to comb behind his occiput/nape while placing his right hand on Follower's back, finishing in standard Closed or one-hand R@F.back.",
+      "description": "From L-L (normal or high), Leader lifts L-L over his crown and releases to comb behind his occiput/nape while placing his right hand on Follower's back, finishing in standard Closed or one-hand R@F.back.",
       "motion": {
         "travel": "in_place",
         "turns": {
@@ -2860,6 +2990,9 @@
         ],
         "hands": [
           "LL/RR"
+        ],
+        "hand_high": [
+          "any"
         ],
         "stances": [
           "any"
@@ -2910,6 +3043,9 @@
         "hands": [
           "LR"
         ],
+        "hand_high": [
+          "any"
+        ],
         "stances": [
           "any"
         ]
@@ -2920,8 +3056,7 @@
           {
             "position": "open",
             "allow_hands": [
-              "RR",
-              "RR_L"
+              "RR"
             ],
             "default_hand": "RR"
           }
@@ -2959,6 +3094,9 @@
         ],
         "hands": [
           "RL"
+        ],
+        "hand_high": [
+          "any"
         ],
         "stances": [
           "any"
@@ -3043,8 +3181,8 @@
     },
     "hc_l_crossed_release_to_RR": {
       "family": "hair_comb",
-      "name": "L · Crossed Release L → Waist R-R",
-      "full_name": "Hair Comb · L Crossed Release → RR_L",
+      "name": "L · Crossed Release L → R-R",
+      "full_name": "Hair Comb · L Crossed Release → R-R",
       "precondition": {
         "positions": [
           "open"
@@ -3054,6 +3192,9 @@
         ],
         "hands": [
           "LL/RR"
+        ],
+        "hand_high": [
+          "any"
         ],
         "stances": [
           "any"
@@ -3065,17 +3206,16 @@
           {
             "position": "open",
             "allow_hands": [
-              "RR_L",
               "RR"
             ],
-            "default_hand": "RR_L"
+            "default_hand": "RR"
           }
         ],
         "default_position": "open",
         "default_prep": "cbl_prep"
       },
       "footwork": "et2_basic_567",
-      "description": "From Crossed LL/RR, Leader combs his own head with top L-L and releases it while keeping R-R connected at waist height (RR_L), opening into cbl_prep.",
+      "description": "From Crossed LL/RR, Leader combs his own head with top L-L and releases it while keeping R-R connected, opening into cbl_prep.",
       "motion": {
         "travel": "in_place",
         "turns": {
@@ -3103,6 +3243,9 @@
         ],
         "hands": [
           "LL/RR"
+        ],
+        "hand_high": [
+          "any"
         ],
         "stances": [
           "neutral"
@@ -3151,6 +3294,9 @@
         "hands": [
           "LL/RR"
         ],
+        "hand_high": [
+          "any"
+        ],
         "stances": [
           "any"
         ]
@@ -3197,6 +3343,7 @@
       "start_state": {
         "position": "closed",
         "hands": "LR+L.R@F.back+F.L@L.Rsh",
+        "hand_high": "none",
         "stance_prep": "cbl_prep",
         "beat": 1
       },
@@ -3208,16 +3355,18 @@
             0.0,
             1.2
           ],
-          "move": "cbl_closed",
+          "move": "cbl_to_open",
           "resolved_in": {
             "position": "closed",
             "hands": "LR+L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -3235,12 +3384,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "RR/LL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -3256,12 +3407,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "RR/LL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
-            "position": "open",
-            "hands": "LL@F.Rwaist_b+RR_H",
+            "position": "hammerlock",
+            "hands": "LL@F.Rwaist_b+RR",
+            "hand_high": "R",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -3275,14 +3428,16 @@
           ],
           "move": "hc_f_hammerlock_RR",
           "resolved_in": {
-            "position": "open",
-            "hands": "LL@F.Rwaist_b+RR_H",
+            "position": "hammerlock",
+            "hands": "LL@F.Rwaist_b+RR",
+            "hand_high": "R",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
-            "position": "closed",
+            "position": "hammerlock",
             "hands": "LL@F.Rwaist_b+L.R@F.Lsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           }
@@ -3296,14 +3451,16 @@
           ],
           "move": "inside_turn_hammerlock_LL",
           "resolved_in": {
-            "position": "closed",
+            "position": "hammerlock",
             "hands": "LL@F.Rwaist_b+L.R@F.Lsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -3319,12 +3476,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "closed",
             "hands": "LR+L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           }
@@ -3336,16 +3495,18 @@
             10.0,
             11.0
           ],
-          "move": "cbl_closed",
+          "move": "cbl_to_open",
           "resolved_in": {
             "position": "closed",
             "hands": "LR+L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -3363,12 +3524,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -3386,6 +3549,7 @@
       "start_state": {
         "position": "open",
         "hands": "LR+RL",
+        "hand_high": "none",
         "stance_prep": "neutral",
         "beat": 5
       },
@@ -3398,17 +3562,20 @@
             1.0
           ],
           "move": "basic",
-          "out_hand": "LR+RL_H",
+          "out_hand": "LR+RL",
+          "out_high": "R",
           "out_prep": "cbl_prep",
           "resolved_in": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
-            "hands": "LR+RL_H",
+            "hands": "LR+RL",
+            "hand_high": "R",
             "stance_prep": "cbl_prep",
             "beat": 1
           }
@@ -3423,13 +3590,15 @@
           "move": "outside_turn_high_RL",
           "resolved_in": {
             "position": "open",
-            "hands": "LR+RL_H",
+            "hands": "LR+RL",
+            "hand_high": "R",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -3447,12 +3616,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -3465,15 +3636,19 @@
             5.9
           ],
           "move": "f_rt_R",
+          "out_hand": "LR+RL",
+          "out_high": "R",
           "resolved_in": {
             "position": "open",
             "hands": "RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
-            "hands": "LR+RL_H",
+            "hands": "LR+RL",
+            "hand_high": "R",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -3488,13 +3663,15 @@
           "move": "hc_f_RL_to_closed",
           "resolved_in": {
             "position": "open",
-            "hands": "LR+RL_H",
+            "hands": "LR+RL",
+            "hand_high": "R",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "closed",
             "hands": "LR+L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           }
@@ -3510,12 +3687,14 @@
           "resolved_in": {
             "position": "closed",
             "hands": "LR+L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -3531,12 +3710,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -3552,12 +3733,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LL/RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -3573,12 +3756,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LL/RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "closed",
             "hands": "LR+L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           }
@@ -3590,17 +3775,19 @@
             13.9,
             14.4
           ],
-          "move": "cbl_closed",
+          "move": "cbl_to_open",
           "partial": true,
           "resolved_in": {
             "position": "closed",
             "hands": "LR+L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -3618,6 +3805,7 @@
       "start_state": {
         "position": "closed",
         "hands": "LR+L.R@F.back+F.L@L.Rsh",
+        "hand_high": "none",
         "stance_prep": "cbl_prep",
         "beat": 1
       },
@@ -3629,17 +3817,19 @@
             0.3,
             2.0
           ],
-          "move": "cbl_closed",
+          "move": "cbl_to_open",
           "out_hand": "LR+RL",
           "resolved_in": {
             "position": "closed",
             "hands": "LR+L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -3652,17 +3842,20 @@
             3.6
           ],
           "move": "basic",
-          "out_hand": "LR_H+RL_H",
+          "out_hand": "LR+RL",
+          "out_high": "LR",
           "out_prep": "rev_cbl_prep",
           "resolved_in": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
-            "hands": "LR_H+RL_H",
+            "hands": "LR+RL",
+            "hand_high": "LR",
             "stance_prep": "rev_cbl_prep",
             "beat": 1
           }
@@ -3677,13 +3870,15 @@
           "move": "apache_reverse_outside_RL",
           "resolved_in": {
             "position": "open",
-            "hands": "LR_H+RL_H",
+            "hands": "LR+RL",
+            "hand_high": "LR",
             "stance_prep": "rev_cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -3699,12 +3894,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "LL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -3720,12 +3917,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -3741,12 +3940,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "closed",
             "hands": "LR+L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           }
@@ -3762,12 +3963,14 @@
           "resolved_in": {
             "position": "closed",
             "hands": "LR+L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -3783,12 +3986,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -3804,12 +4009,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LL/RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -3825,12 +4032,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LL/RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
-            "hands": "RR_L",
+            "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           }
@@ -3845,13 +4054,15 @@
           "move": "inside_turn_open_RR_waist",
           "resolved_in": {
             "position": "open",
-            "hands": "RR_L",
+            "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -3869,12 +4080,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -3892,6 +4105,7 @@
       "start_state": {
         "position": "open",
         "hands": "LR+RL",
+        "hand_high": "none",
         "stance_prep": "neutral",
         "beat": 1
       },
@@ -3903,16 +4117,18 @@
             3.5,
             5.8
           ],
-          "move": "f_lt_both",
+          "move": "f_lt_L",
           "resolved_in": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -3930,12 +4146,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           }
@@ -3951,12 +4169,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -3972,12 +4192,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -3993,12 +4215,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LL/RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4014,12 +4238,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LL/RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
-            "hands": "RR_L",
+            "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           }
@@ -4034,13 +4260,15 @@
           "move": "inside_turn_open_RR_high",
           "resolved_in": {
             "position": "open",
-            "hands": "RR_L",
+            "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4056,12 +4284,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -4077,12 +4307,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4098,12 +4330,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -4121,6 +4355,7 @@
       "start_state": {
         "position": "open",
         "hands": "LR+RL",
+        "hand_high": "none",
         "stance_prep": "neutral",
         "beat": 1
       },
@@ -4137,12 +4372,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4158,12 +4395,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "closed",
             "hands": "LR+L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           }
@@ -4179,12 +4418,14 @@
           "resolved_in": {
             "position": "closed",
             "hands": "LR+L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4200,12 +4441,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -4221,12 +4464,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LL/RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4244,12 +4489,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LL/RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "LL/RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -4265,12 +4512,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LL/RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "RR/LL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4286,12 +4535,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "RR/LL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
-            "hands": "LL_H",
+            "hands": "LL",
+            "hand_high": "L",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -4306,13 +4557,15 @@
           "move": "f_rt_L",
           "resolved_in": {
             "position": "open",
-            "hands": "LL_H",
+            "hands": "LL",
+            "hand_high": "L",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4330,12 +4583,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "closed",
             "hands": "L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           }
@@ -4351,12 +4606,14 @@
           "resolved_in": {
             "position": "closed",
             "hands": "L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4374,12 +4631,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -4396,7 +4655,8 @@
       "bpm_approx": 155,
       "start_state": {
         "position": "open",
-        "hands": "LR+RL_H",
+        "hands": "LR+RL",
+        "hand_high": "R",
         "stance_prep": "neutral",
         "beat": 1
       },
@@ -4409,15 +4669,19 @@
             2.7
           ],
           "move": "f_rt_R",
+          "out_hand": "LR+RL",
+          "out_high": "R",
           "resolved_in": {
             "position": "open",
-            "hands": "LR+RL_H",
+            "hands": "LR+RL",
+            "hand_high": "R",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
-            "hands": "LR+RL_H",
+            "hands": "LR+RL",
+            "hand_high": "R",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4432,13 +4696,15 @@
           "move": "hc_f_RL_to_open",
           "resolved_in": {
             "position": "open",
-            "hands": "LR+RL_H",
+            "hands": "LR+RL",
+            "hand_high": "R",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -4454,12 +4720,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4472,17 +4740,19 @@
             7.3
           ],
           "move": "hc_l_LR_slide_to_RR",
-          "out_hand": "RR_L",
+          "out_hand": "RR",
           "out_prep": "cbl_prep",
           "resolved_in": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
-            "hands": "RR_L",
+            "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           }
@@ -4497,13 +4767,15 @@
           "move": "outside_turn_high_RR",
           "resolved_in": {
             "position": "open",
-            "hands": "RR_L",
+            "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4519,12 +4791,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -4540,12 +4814,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LL/RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4561,12 +4837,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LL/RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "closed",
             "hands": "L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           }
@@ -4582,12 +4860,14 @@
           "resolved_in": {
             "position": "closed",
             "hands": "L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4606,12 +4886,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -4629,6 +4911,7 @@
       "start_state": {
         "position": "open",
         "hands": "LR+RL",
+        "hand_high": "none",
         "stance_prep": "neutral",
         "beat": 1
       },
@@ -4646,12 +4929,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4664,17 +4949,20 @@
             1.75
           ],
           "move": "basic",
-          "out_hand": "LR+RL_H",
+          "out_hand": "LR+RL",
+          "out_high": "R",
           "out_prep": "cbl_prep",
           "resolved_in": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
-            "hands": "LR+RL_H",
+            "hands": "LR+RL",
+            "hand_high": "R",
             "stance_prep": "cbl_prep",
             "beat": 1
           }
@@ -4688,15 +4976,18 @@
           ],
           "move": "outside_turn_high_RL",
           "out_hand": "LR+RL",
+          "out_high": "none",
           "resolved_in": {
             "position": "open",
-            "hands": "LR+RL_H",
+            "hands": "LR+RL",
+            "hand_high": "R",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4712,12 +5003,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
-            "hands": "LR_H",
+            "hands": "LR",
+            "hand_high": "L",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -4732,13 +5025,15 @@
           "move": "f_rt_l_turn_away",
           "resolved_in": {
             "position": "open",
-            "hands": "LR_H",
+            "hands": "LR",
+            "hand_high": "L",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "shadow_rev",
             "hands": "F.R@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4754,12 +5049,14 @@
           "resolved_in": {
             "position": "shadow_rev",
             "hands": "F.R@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "RR/LL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -4775,12 +5072,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "RR/LL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
-            "hands": "LL_H",
+            "hands": "LL",
+            "hand_high": "L",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4797,13 +5096,15 @@
           "out_prep": "cbl_prep",
           "resolved_in": {
             "position": "open",
-            "hands": "LL_H",
+            "hands": "LL",
+            "hand_high": "L",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "closed",
             "hands": "L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           }
@@ -4819,12 +5120,14 @@
           "resolved_in": {
             "position": "closed",
             "hands": "L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4842,12 +5145,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -4865,6 +5170,7 @@
       "start_state": {
         "position": "open",
         "hands": "LR+RL",
+        "hand_high": "none",
         "stance_prep": "neutral",
         "beat": 1
       },
@@ -4876,16 +5182,18 @@
             1.6,
             3.6
           ],
-          "move": "f_lt_both",
+          "move": "f_lt_L",
           "resolved_in": {
             "position": "open",
             "hands": "LR+RL",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4901,12 +5209,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
-            "hands": "LR_H",
+            "hands": "LR",
+            "hand_high": "L",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -4921,13 +5231,15 @@
           "move": "f_rt_L",
           "resolved_in": {
             "position": "open",
-            "hands": "LR_H",
+            "hands": "LR",
+            "hand_high": "L",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4940,17 +5252,19 @@
             8.0
           ],
           "move": "hc_l_LR_slide_to_RR",
-          "out_hand": "RR_L",
+          "out_hand": "RR",
           "out_prep": "cbl_prep",
           "resolved_in": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
-            "hands": "RR_L",
+            "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           }
@@ -4965,13 +5279,15 @@
           "move": "inside_turn_open_RR_high",
           "resolved_in": {
             "position": "open",
-            "hands": "RR_L",
+            "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -4987,12 +5303,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }
@@ -5008,12 +5326,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LL/RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -5031,12 +5351,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LL/RR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "closed",
             "hands": "LR+L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           }
@@ -5048,17 +5370,19 @@
             14.4,
             15.47
           ],
-          "move": "cbl_closed",
+          "move": "cbl_to_open",
           "partial": true,
           "resolved_in": {
             "position": "closed",
             "hands": "LR+L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           }
@@ -5072,12 +5396,14 @@
           "resolved_in": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 5
           },
           "resolved_out": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
           }

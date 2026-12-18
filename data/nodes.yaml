@@ -1,11 +1,11 @@
-# Orthogonal Salsa On2 State Model:
-#   State = (position, hands, stance_prep, beat)
+# Orthogonal Salsa On2 5D State Model:
+#   State = (position, hands, hand_high, stance_prep, beat)
 #
-# 1. positions    — Pure relative body geometry (distance, facing, slot alignment). No hand holds!
-# 2. hands        — Canonical zero-ambiguity formula notation + pairing key + lossless 4-hand geometry.
-#                   Holds (no dot): {L}{F}[_L|_H|@body]  |  Contacts (with dot): {L|F}.{L|R}@{L|F}.{part}
-#                   Connectors: '+' parallel, '/' crossed (left-over-right)
-# 3. stance_preps — Body yaw, weight/foot prep orthogonal to hands (neutral, cbl_prep, rev_cbl_prep).
+# 1. positions    — Pure relative body geometry (open, closed, hammerlock, shadow_rev).
+# 2. hands        — Canonical zero-ambiguity pairing/contact formula (no _H/_L suffixes).
+#                   Open Position has exact 7 buttons: 4 single (LR, RL, RR, LL) + 3 two-hand (LR+RL, RR/LL, LL/RR).
+# 3. hand_high    — Orthogonal per-hand raised flag on Leader's hands: none | L | R | LR.
+# 4. stance_preps — Body yaw, lateral offset, and foot prep: neutral, cbl_prep, rev_cbl_prep, offset_L, offset_R.
 
 positions:
   open:
@@ -13,6 +13,8 @@ positions:
     rel: { facing: face_to_face, distance: medium, slot_offset: on_slot }
     distance_m: 0.66
     default_hand: "LR+RL"
+    default_high: "none"
+    default_stance: "neutral"
     description: "Face-to-face medium distance on the slot."
 
   closed:
@@ -20,18 +22,29 @@ positions:
     rel: { facing: face_to_face, distance: close, slot_offset: on_slot }
     distance_m: 0.48
     default_hand: "LR+L.R@F.back+F.L@L.Rsh"
+    default_high: "none"
+    default_stance: "neutral"
     description: "Face-to-face close distance on the slot."
+
+  hammerlock:
+    name: "Hammerlock"
+    rel: { facing: face_to_face, distance: close, slot_offset: on_slot }
+    distance_m: 0.44
+    default_hand: "LL@F.Rwaist_b+RR"
+    default_high: "R"
+    default_stance: "neutral"
+    description: "Face-to-face Hammerlock (center neutral, CBL prep, or L offset left / right with one Follower arm locked behind waist)."
 
   shadow_rev:
     name: "Reverse Shadow (L in Front)"
     rel: { facing: shadow, distance: medium, slot_offset: on_slot }
     distance_m: 0.56
     default_hand: "F.R@L.Rsh"
+    default_high: "none"
+    default_stance: "neutral"
     description: "Same-direction front/back alignment on the slot with Leader in front facing away from Follower."
 
 reserved_positions:
-  - { id: offset_R, name: "Offset Right", description: "Face-to-face laterally offset right-shoulder-to-right-shoulder" }
-  - { id: offset_L, name: "Offset Left", description: "Face-to-face laterally offset left-shoulder-to-left-shoulder" }
   - { id: shadow, name: "Shadow Position", description: "Same-direction front/back alignment (L behind F)" }
   - { id: side_R, name: "Side-by-Side Right", description: "Same-direction side-by-side (F on L right; Cuddle/Sweetheart)" }
   - { id: side_L, name: "Side-by-Side Left", description: "Same-direction side-by-side (F on L left)" }
@@ -47,117 +60,70 @@ hand_groups:
   free: "Free"
 
 hands:
-  # --- Single Hand (open) ---
+  # --- Open Position: 7 Canonical Holds (Both first, then 4 single, then 2 crossed) ---
+  "LR+RL":
+    label: "Both Hands Parallel (L-R + R-L)"
+    short: "Both"
+    group: parallel
+    pairing: "LR+RL"
+    positions: [open]
+    raisable: ["L", "R"]
+    slots: { L.L: F.R_hand, L.R: F.L_hand, F.L: L.R_hand, F.R: L.L_hand }
+    holds:
+      - { pair: [L.L, F.R], place: between_mid, grip: L_under_F }
+      - { pair: [L.R, F.L], place: between_mid, grip: L_under_F }
+    crossing: none
+
   "LR":
-    label: "Single L-R (Mid)"
+    label: "Single L-R (L.L–F.R)"
     group: single
     pairing: "LR"
     positions: [open]
+    raisable: ["L"]
     slots: { L.L: F.R_hand, L.R: free_low, F.L: free_low, F.R: L.L_hand }
     holds:
       - { pair: [L.L, F.R], place: between_mid, grip: L_under_F }
     crossing: none
 
-  "LR_H":
-    label: "Single L-R (Shoulder High)"
-    group: single
-    pairing: "LR"
-    positions: [open]
-    slots: { L.L: F.R_hand, L.R: free_low, F.L: free_low, F.R: L.L_hand }
-    holds:
-      - { pair: [L.L, F.R], place: between_high, grip: L_under_F }
-    crossing: none
-
   "RL":
-    label: "Single R-L (Mid)"
+    label: "Single R-L (L.R–F.L)"
     group: single
     pairing: "RL"
     positions: [open]
+    raisable: ["R"]
     slots: { L.L: free_low, L.R: F.L_hand, F.L: L.R_hand, F.R: free_low }
     holds:
       - { pair: [L.R, F.L], place: between_mid, grip: L_under_F }
     crossing: none
 
   "RR":
-    label: "Single R-R Handshake (Mid)"
+    label: "Single R-R Handshake (L.R–F.R)"
     group: single
     pairing: "RR"
     positions: [open]
+    raisable: ["R"]
     slots: { L.L: free_low, L.R: F.R_hand, F.L: free_low, F.R: L.R_hand }
     holds:
       - { pair: [L.R, F.R], place: between_mid, grip: handshake }
     crossing: none
 
-  "RR_L":
-    label: "Single R-R Handshake (Waist Low)"
-    group: single
-    pairing: "RR"
-    positions: [open]
-    slots: { L.L: free_low, L.R: F.R_hand, F.L: free_low, F.R: L.R_hand }
-    holds:
-      - { pair: [L.R, F.R], place: between_low, grip: handshake }
-    crossing: none
-
   "LL":
-    label: "Single L-L (Low/Mid)"
+    label: "Single L-L (L.L–F.L)"
     group: single
     pairing: "LL"
     positions: [open]
+    raisable: ["L"]
     slots: { L.L: F.L_hand, L.R: free_low, F.L: L.L_hand, F.R: free_low }
     holds:
-      - { pair: [L.L, F.L], place: between_low, grip: L_under_F }
+      - { pair: [L.L, F.L], place: between_mid, grip: L_under_F }
     crossing: none
 
-  "LL_H":
-    label: "Single L-L (Shoulder High)"
-    group: single
-    pairing: "LL"
-    positions: [open]
-    slots: { L.L: F.L_hand, L.R: free_low, F.L: L.L_hand, F.R: free_low }
-    holds:
-      - { pair: [L.L, F.L], place: between_high, grip: L_under_F }
-    crossing: none
-
-  # --- Two Hands Parallel (open) ---
-  "LR+RL":
-    label: "Both Hands Parallel (Mid)"
-    group: parallel
-    pairing: "LR+RL"
-    positions: [open]
-    slots: { L.L: F.R_hand, L.R: F.L_hand, F.L: L.R_hand, F.R: L.L_hand }
-    holds:
-      - { pair: [L.L, F.R], place: between_mid, grip: L_under_F }
-      - { pair: [L.R, F.L], place: between_mid, grip: L_under_F }
-    crossing: none
-
-  "LR+RL_H":
-    label: "Both Hands + High Right (R-L High)"
-    group: parallel
-    pairing: "LR+RL"
-    positions: [open]
-    slots: { L.L: F.R_hand, L.R: F.L_hand, F.L: L.R_hand, F.R: L.L_hand }
-    holds:
-      - { pair: [L.L, F.R], place: between_low, grip: L_under_F }
-      - { pair: [L.R, F.L], place: between_high, grip: L_under_F }
-    crossing: none
-
-  "LR_H+RL_H":
-    label: "Both Hands Shoulder High"
-    group: parallel
-    pairing: "LR+RL"
-    positions: [open]
-    slots: { L.L: F.R_hand, L.R: F.L_hand, F.L: L.R_hand, F.R: L.L_hand }
-    holds:
-      - { pair: [L.L, F.R], place: between_high, grip: L_under_F }
-      - { pair: [L.R, F.L], place: between_high, grip: L_under_F }
-    crossing: none
-
-  # --- Crossed Hold (open) ---
   "RR/LL":
     label: "Crossed Right-over-Left (R-R Top / L-L Bottom)"
     group: crossed
     pairing: "RR/LL"
     positions: [open]
+    raisable: ["L", "R"]
     slots: { L.L: F.L_hand, L.R: F.R_hand, F.L: L.L_hand, F.R: L.R_hand }
     holds:
       - { pair: [L.R, F.R], place: between_mid, grip: handshake }
@@ -169,32 +135,75 @@ hands:
     group: crossed
     pairing: "LL/RR"
     positions: [open]
+    raisable: ["L", "R"]
     slots: { L.L: F.L_hand, L.R: F.R_hand, F.L: L.L_hand, F.R: L.R_hand }
     holds:
       - { pair: [L.L, F.L], place: between_mid, grip: L_under_F }
       - { pair: [L.R, F.R], place: between_low, grip: handshake }
     crossing: L_L_over_L_R
 
-  # --- Hammerlock (open & closed) ---
-  "LL@F.Rwaist_b+RR_H":
-    label: "Left Hammerlock (F Right Waist) + High R-R"
+  # --- Hammerlock Position (Center + Offset Left + Offset Right) ---
+  "LL@F.Rwaist_b+RR":
+    label: "Center Left Hammerlock (L-L @ F Right Waist) + R-R"
+    short: "LL@Rwaist+RR"
     group: hammerlock
-    pairing: "hl_FL+RR"
-    positions: [open]
+    pairing: "hl_center_LL+RR"
+    positions: [hammerlock]
+    raisable: ["R"]
+    default_high: "R"
+    default_stance: "neutral"
+    distance_m: 0.40
     slots: { L.L: F.L_hand, L.R: F.R_hand, F.L: L.L_hand, F.R: L.R_hand }
     holds:
       - { pair: [L.L, F.L], place: F.R_waist_back, grip: L_under_F }
-      - { pair: [L.R, F.R], place: between_high, grip: handshake }
+      - { pair: [L.R, F.R], place: between_mid, grip: handshake }
     crossing: none
 
   "LL@F.Rwaist_b+L.R@F.Lsh":
-    label: "Left Hammerlock (F Right Waist) + L.R on F Left Shoulder"
+    label: "Center Left Hammerlock (L-L @ F Right Waist) + L.R on F Left Shoulder"
+    short: "LL@Rwaist+R@Lsh"
     group: hammerlock
-    pairing: "hl_FL+R@Lsh"
-    positions: [closed]
+    pairing: "hl_center_LL+R@Lsh"
+    positions: [hammerlock]
+    raisable: []
+    default_high: "none"
+    default_stance: "cbl_prep"
+    distance_m: 0.38
     slots: { L.L: F.L_hand, L.R: F.L_shoulder_front, F.L: L.L_hand, F.R: free_mid }
     holds:
       - { pair: [L.L, F.L], place: F.R_waist_back, grip: L_under_F }
+    crossing: none
+
+  "LR+RL@F.Rwaist_b":
+    label: "Offset Left Hammerlock (R-L @ F Right Waist + L-R)"
+    short: "LR+RL@Rwaist"
+    group: hammerlock
+    pairing: "hl_offL_LR+RL"
+    positions: [hammerlock]
+    raisable: ["L"]
+    default_high: "L"
+    default_stance: "offset_L"
+    distance_m: 0.44
+    slots: { L.L: F.R_hand, L.R: F.L_hand, F.L: L.R_hand, F.R: L.L_hand }
+    holds:
+      - { pair: [L.R, F.L], place: F.R_waist_back, grip: L_under_F }
+      - { pair: [L.L, F.R], place: between_mid, grip: L_under_F }
+    crossing: none
+
+  "RL+LR@F.Lwaist_b":
+    label: "Offset Right Hammerlock (L-R @ F Left Waist + R-L)"
+    short: "RL+LR@Lwaist"
+    group: hammerlock
+    pairing: "hl_offR_RL+LR"
+    positions: [hammerlock]
+    raisable: ["R"]
+    default_high: "R"
+    default_stance: "offset_R"
+    distance_m: 0.44
+    slots: { L.L: F.R_hand, L.R: F.L_hand, F.L: L.R_hand, F.R: L.L_hand }
+    holds:
+      - { pair: [L.L, F.R], place: F.L_waist_back, grip: L_under_F }
+      - { pair: [L.R, F.L], place: between_mid, grip: L_under_F }
     crossing: none
 
   # --- Closed Frame (closed) ---
@@ -204,6 +213,7 @@ hands:
     group: frame
     pairing: "closed_std"
     positions: [closed]
+    raisable: []
     slots: { L.L: F.R_hand, L.R: F.L_upper_back, F.L: L.R_shoulder_back, F.R: L.L_hand }
     holds:
       - { pair: [L.L, F.R], place: between_mid, grip: L_under_F }
@@ -215,6 +225,7 @@ hands:
     group: frame
     pairing: "closed_R"
     positions: [closed]
+    raisable: []
     slots: { L.L: free_mid, L.R: F.L_upper_back, F.L: L.R_shoulder_back, F.R: free_low }
     holds: []
     crossing: none
@@ -226,6 +237,7 @@ hands:
     group: contact
     pairing: "F.R@L.Rsh"
     positions: [shadow_rev]
+    raisable: []
     slots: { L.L: free_low, L.R: free_low, F.L: free_low, F.R: L.R_shoulder_back }
     holds: []
     crossing: none
@@ -233,27 +245,48 @@ hands:
 stance_preps:
   neutral:
     label: "Neutral"
-    description: "Standard square face-to-face stance (0° yaw)"
+    description: "Standard square face-to-face stance (0° yaw, centered on slot)"
     allowed_beats: [1, 5]
+    compatible_positions: [open, closed, hammerlock, shadow_rev]
     compatible_hands: [any]
+    incompatible_hands: ["LR+RL@F.Rwaist_b", "RL+LR@F.Lwaist_b"]
     rel_override: { L_yaw_deg: 0, F_yaw_deg: 0, slot_offset: on_slot }
 
   cbl_prep:
     label: "CBL Prep"
     description: "Leader step-7 right-side yield (CCW -25°, right foot back-right half off-slot) ready to clear the right channel on beat 1"
     allowed_beats: [1]
+    compatible_positions: [open, closed, hammerlock]
     compatible_hands: [any]
+    incompatible_hands: ["LR+RL@F.Rwaist_b", "RL+LR@F.Lwaist_b"]
     rel_override: { L_yaw_deg: -25, F_yaw_deg: 0, slot_offset: L_off_right }
-    hand_specific_rel:
-      "LR+RL_H": { L_yaw_deg: -25, F_yaw_deg: -25, slot_offset: L_off_right }
+    hand_high_specific_rel:
+      "LR+RL|R": { L_yaw_deg: -25, F_yaw_deg: -25, slot_offset: L_off_right }
     foot_override: cbl_L_back_right
 
   rev_cbl_prep:
     label: "Rev CBL Prep"
     description: "Reverse-side yield prep (L CW +25°, right foot back-left half off-slot) ready to clear the left channel for Reverse CBL / Apache"
     allowed_beats: [1]
+    compatible_positions: [open, closed]
     compatible_hands: [any]
     rel_override: { L_yaw_deg: 25, F_yaw_deg: 0, slot_offset: L_off_left }
-    hand_specific_rel:
-      "LR_H+RL_H": { L_yaw_deg: 25, F_yaw_deg: 15, slot_offset: L_off_left }
+    hand_high_specific_rel:
+      "LR+RL|LR": { L_yaw_deg: 25, F_yaw_deg: 15, slot_offset: L_off_left }
     foot_override: rev_cbl_L_back_left
+
+  offset_L:
+    label: "Offset L (L 偏左)"
+    description: "Face-to-face Hammerlock offset: Leader shifts slightly to his left so L.R holds F.L behind F's right waist while L.L holds F.R"
+    allowed_beats: [1, 5]
+    compatible_positions: [hammerlock]
+    compatible_hands: ["LR+RL@F.Rwaist_b"]
+    rel_override: { L_yaw_deg: 0, F_yaw_deg: 0, slot_offset: L_off_left }
+
+  offset_R:
+    label: "Offset R (L 偏右)"
+    description: "Face-to-face Hammerlock offset: Leader shifts slightly to his right so L.L holds F.R behind F's left waist while L.R holds F.L"
+    allowed_beats: [1, 5]
+    compatible_positions: [hammerlock]
+    compatible_hands: ["RL+LR@F.Lwaist_b"]
+    rel_override: { L_yaw_deg: 0, F_yaw_deg: 0, slot_offset: L_off_right }
