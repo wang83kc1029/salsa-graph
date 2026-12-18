@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Salsa State Machine — On2 Dance Graph &amp; 3D Simulator</title>
+  <title>CJS Memory Hall — Chill Joyful Salsa Memory Hall</title>
   <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; padding: 0; }
+    html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
     .node-group { cursor: grab; user-select: none; }
     .node-group:active { cursor: grabbing; }
     .edge-hit { cursor: pointer; }
@@ -15,7 +15,12 @@
     canvas#stage3d:active { cursor: grabbing; }
     .scrollbar-thin::-webkit-scrollbar { width: 5px; height: 5px; }
     .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 9999px; }
-    .surf-card { background: color-mix(in srgb, var(--card) 94%, transparent); }
+    .surf-card { background: color-mix(in srgb, var(--card) 92%, transparent); }
+    .hud-glass {
+      background: color-mix(in srgb, var(--card) 86%, transparent);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
     .surf-bg { background: color-mix(in srgb, var(--background) 80%, transparent); }
     .surf-primary-soft { background: color-mix(in srgb, var(--primary) 16%, transparent); }
     .surf-warn-soft { background: color-mix(in srgb, var(--warning) 18%, transparent); }
@@ -43,205 +48,311 @@
     }
   </style>
 </head>
-<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen flex flex-col">
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased h-screen overflow-hidden flex flex-col">
 
-  <!-- Global Rich Hover Tooltip (shows missing preconditions on dimmed items) -->
+  <!-- Global Rich Hover Tooltip (shows missing preconditions & instrument info) -->
   <div id="hover-tip"></div>
 
   <!-- Top Control Bar -->
-  <header class="bg-[var(--card)] border-b border-[var(--border)] px-3 py-2.5">
-    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2">
-      <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-sm shrink-0">S2</div>
-        <div class="min-w-0">
-          <div class="font-semibold text-sm leading-tight truncate">Salsa State Machine</div>
+  <header class="bg-[var(--card)] border-b border-[var(--border)] px-3 py-2 shrink-0 z-30">
+    <div class="w-full flex items-center gap-2.5 min-w-0">
+      <!-- Brand (Left) -->
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="px-2 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-xs tracking-tight shrink-0">CJS</div>
+        <div class="min-w-0 leading-tight">
+          <div class="font-semibold text-sm leading-tight truncate">CJS Memory Hall</div>
+          <div class="text-[10px] leading-tight text-[var(--muted-foreground)] truncate hidden sm:block">Chill Joyful Salsa Memory Hall</div>
         </div>
       </div>
 
-      <!-- Global Search (Positions, Hands, Stances, Families & Moves) -->
-      <div class="relative flex-1 min-w-[200px] max-w-[380px]" id="global-search-wrap">
-        <input id="global-search" type="search" autocomplete="off" placeholder="Search positions, hands, stances, or moves..." class="w-full bg-[var(--background)] border border-[var(--border)] focus:border-[var(--primary)] focus:outline-none rounded-md pl-7 pr-2.5 py-1.5 text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]" />
+      <!-- Left-Aligned Search & Combo Controls -->
+      <div class="relative w-[170px] sm:w-[230px] lg:w-[270px] shrink" id="global-search-wrap">
+        <input id="global-search" type="search" autocomplete="off" placeholder="Search poses, hands, moves..." class="w-full bg-[var(--background)] border border-[var(--border)] focus:border-[var(--primary)] focus:outline-none rounded-md pl-7 pr-2 py-1.5 text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]" />
         <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--muted-foreground)]">🔍</span>
         <div id="search-results" class="hidden absolute left-0 right-0 top-full mt-1 max-h-[340px] overflow-y-auto scrollbar-thin rounded-lg border border-[var(--border)] bg-[var(--card)] shadow-xl z-50 divide-y divide-[var(--border)]"></div>
       </div>
 
-      <!-- Primary Controls -->
-      <div class="flex flex-wrap items-center gap-2 text-xs">
-        <select id="combo-select" class="bg-[var(--background)] border border-[var(--border)] rounded-md px-2 py-1.5 text-xs text-[var(--foreground)]">
+      <div class="flex items-center gap-1.5 text-xs shrink-0">
+        <select id="combo-select" class="bg-[var(--background)] border border-[var(--border)] rounded-md px-2 py-1.5 text-xs text-[var(--foreground)] max-w-[145px] sm:max-w-[180px] cursor-pointer">
           <option value="">Select Combo...</option>
         </select>
-        <button id="btn-play-combo" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 transition cursor-pointer">
+        <button id="btn-play-combo" class="px-2.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 transition cursor-pointer whitespace-nowrap">
           ▶ Play Combo
         </button>
-        <button id="btn-random-move" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer">
-          🎲 Random Move
-        </button>
-        <select id="family-filter" class="bg-[var(--background)] border border-[var(--border)] rounded-md px-2 py-1.5 text-xs text-[var(--foreground)]">
-          <option value="">All Move Families</option>
-        </select>
       </div>
+
+      <!-- Right-Aligned About Trigger -->
+      <button id="btn-about" type="button" class="ml-auto px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] text-xs font-medium transition cursor-pointer whitespace-nowrap shrink-0">
+        About CJS MH
+      </button>
     </div>
   </header>
 
-  <!-- Main Workspace -->
-  <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-0">
+  <!-- Main Full-Bleed 3D Canvas Workspace -->
+  <main id="stage-main" class="relative flex-1 min-h-0 w-full overflow-hidden bg-[var(--background)]">
+    <canvas id="stage3d" class="absolute inset-0 w-full h-full block"></canvas>
 
-    <!-- Left (Large): 3D Pose & Transition Simulator -->
-    <section class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden flex flex-col min-h-[520px] lg:min-h-[700px]">
-      <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] text-xs">
-        <div class="flex items-center gap-2.5">
-          <span class="font-medium">3D Pose &amp; Transition Simulator</span>
-          <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
-            <span class="w-2 h-2 rounded-full inline-block" style="background:#10b981"></span>L (Leader)
-          </span>
-          <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
-            <span class="w-2 h-2 rounded-full inline-block" style="background:#f43f5e"></span>F (Follower)
-          </span>
+    <!-- Left Collapsed Pill (shown when Left HUD is collapsed) -->
+    <button id="btn-left-expand" type="button" class="hidden pointer-events-auto absolute top-3 left-3 z-20 px-2.5 py-1.5 rounded-full hud-glass border border-[var(--border)] shadow-md text-xs font-medium text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer items-center gap-1">
+      <span>Controls</span><span class="text-[var(--muted-foreground)]">›</span>
+    </button>
+
+    <!-- Left Floating HUD Column: Pose Control (Top) + Vertically Centered Move Panel -->
+    <div id="left-dock-col" class="pointer-events-none absolute top-3 bottom-14 left-3 z-20 flex flex-col gap-2 max-w-[min(45vw,520px)]">
+      <!-- Top-Left Floating Pose Control -->
+      <div id="pose-control-wrap" class="pointer-events-auto relative hud-glass border border-[var(--border)] rounded-xl shadow-lg overflow-hidden shrink-0">
+        <button id="btn-left-collapse" type="button" title="Collapse left controls" class="absolute top-1.5 right-1.5 z-10 w-5 h-5 rounded-md border border-[var(--border)] bg-[var(--card)]/90 text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--primary)] flex items-center justify-center text-xs leading-none cursor-pointer transition">‹</button>
+        <div id="pose-control-bar" class="px-2.5 py-2 pr-8 flex flex-col gap-1.5 text-[11px]"></div>
+      </div>
+
+      <!-- Vertically-Centered Move Floating Panel -->
+      <div class="flex-1 min-h-0 flex items-center pointer-events-none">
+        <div id="stage-cmd-panel" class="pointer-events-auto h-full flex items-center gap-2"></div>
+      </div>
+    </div>
+
+    <!-- Top-Center HUD: Beat Pills + Combo Stepper (drops below Pose Control if colliding) -->
+    <div id="top-center-hud" class="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-10 flex flex-wrap items-center justify-center gap-1.5 max-w-[46vw]">
+      <div class="pointer-events-none inline-flex items-center gap-1 shrink-0" id="beat-pills"></div>
+      <div id="preview-beat-pills" class="hidden pointer-events-none items-center gap-1 shrink-0"></div>
+      <div id="combo-stepper" class="hidden pointer-events-auto items-center gap-1 hud-glass border border-[var(--border)] shadow-sm rounded-lg px-1.5 py-0.5 text-[11px] shrink-0">
+        <button id="btn-prev-step" class="px-1.5 py-0.5 rounded hover:bg-[var(--background)] cursor-pointer" title="Previous step">◀</button>
+        <span id="combo-step-label" class="font-mono font-semibold px-1 text-[11px]">1/8</span>
+        <button id="btn-next-step" class="px-1.5 py-0.5 rounded hover:bg-[var(--background)] cursor-pointer" title="Next step">▶</button>
+      </div>
+    </div>
+
+    <!-- Top-Right Collapsible State Transition Graph -->
+    <div id="graph-dock" class="pointer-events-none absolute top-3 right-3 z-20 flex flex-col items-end overflow-visible">
+      <button id="btn-graph-toggle" type="button" class="hidden pointer-events-auto px-3 py-1.5 rounded-full hud-glass border border-[var(--border)] shadow-md text-xs font-semibold text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer items-center gap-1.5">
+        <span>Graph</span>
+        <span class="text-[var(--primary)] font-bold text-sm leading-none">+</span>
+      </button>
+
+      <div id="graph-card" class="pointer-events-auto hud-glass border border-[var(--border)] rounded-xl shadow-lg flex flex-col overflow-visible w-[clamp(300px,31vw,460px)] h-[clamp(220px,34vh,325px)]">
+        <div class="flex items-center justify-between gap-1.5 px-2.5 py-1.5 border-b border-[var(--border)] text-[11px] shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="font-semibold truncate">State Transition Graph</span>
+            <span class="hidden xl:inline-flex items-center gap-1 text-[10px] text-[var(--muted-foreground)] shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full inline-block" style="background: var(--warning)"></span>123
+            </span>
+            <span class="hidden xl:inline-flex items-center gap-1 text-[10px] text-[var(--muted-foreground)] shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full inline-block" style="background: var(--primary)"></span>567
+            </span>
+            <span class="hidden xl:inline-flex items-center gap-1 text-[10px] text-[var(--muted-foreground)] shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full inline-block" style="background: #ef4444"></span>Act
+            </span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <select id="family-filter" class="bg-[var(--background)] border border-[var(--border)] rounded px-1.5 py-0.5 text-[10.5px] text-[var(--foreground)] max-w-[116px] cursor-pointer" title="Filter State Transition Graph by Move Family">
+              <option value="">All Move Families</option>
+            </select>
+            <button id="btn-zoom-in" class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer text-[10.5px]" title="Zoom in">+</button>
+            <button id="btn-zoom-out" class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer text-[10.5px]" title="Zoom out">−</button>
+            <button id="btn-reset-view" class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer text-[10px]" title="Reset graph view">Reset</button>
+            <button id="btn-graph-collapse" type="button" class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:border-[var(--primary)] hover:bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer text-[10.5px] font-bold" title="Minimize State Transition Graph">−</button>
+          </div>
         </div>
-        <div class="flex items-center gap-1">
-          <button data-cam="iso" class="cam-btn px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">Iso</button>
-          <button data-cam="top" class="cam-btn px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">Top</button>
-          <button data-cam="front" class="cam-btn px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">Front</button>
-          <button data-cam="leader" class="cam-btn px-2 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer" title="1st-person Leader eye camera">Leader POV</button>
+        <div id="graph-wrap" class="relative flex-1 min-h-0 bg-[var(--background)]/85 rounded-b-xl overflow-visible select-none">
+          <svg id="graph-svg" class="w-full h-full block rounded-b-xl overflow-hidden"></svg>
+          <div id="graph-popover" class="hidden absolute z-30 w-[276px] max-w-[80vw] max-h-[300px] flex-col rounded-xl bg-[var(--card)] border border-[var(--border)] shadow-2xl text-xs overflow-hidden"></div>
+          <div id="graph-toast" class="pointer-events-none absolute bottom-1.5 left-6 px-1.5 py-0.5 rounded surf-card border border-[var(--border)] text-[10px] text-[var(--muted-foreground)] shadow-sm">
+            Click a node or corridor edge
+          </div>
+          <button id="graph-resize-handle" type="button" data-tip="Drag to resize graph (double-click to reset)" class="absolute bottom-0 left-0 z-20 w-5 h-5 flex items-end justify-start p-1 rounded-bl-xl text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-nesw-resize touch-none transition" aria-label="Resize State Transition Graph">
+            <svg class="w-3 h-3 pointer-events-none" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+              <line x1="2" y1="3" x2="9" y2="10"/>
+              <line x1="2" y1="6.5" x2="5.5" y2="10"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom-Left Camera Selector -->
+    <div id="cam-dock" class="pointer-events-auto absolute bottom-3 left-3 z-20 inline-flex items-center gap-1 p-1 rounded-xl hud-glass border border-[var(--border)] shadow-md text-xs">
+      <button data-cam="iso" class="cam-btn px-2 py-0.5 rounded-lg border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer transition">Iso</button>
+      <button data-cam="top" class="cam-btn px-2 py-0.5 rounded-lg border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer transition">Top</button>
+      <button data-cam="front" class="cam-btn px-2 py-0.5 rounded-lg border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer transition">Front</button>
+      <button data-cam="leader" class="cam-btn px-2 py-0.5 rounded-lg border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer transition" title="1st-person Leader eye camera">Leader POV</button>
+    </div>
+
+    <!-- Bottom-Center Move Caption -->
+    <div id="stage-caption" class="hidden pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-10 max-w-[40vw] text-center px-2.5 py-1 rounded-lg hud-glass border border-[var(--border)] text-[var(--muted-foreground)] text-[11px] truncate shadow-sm"></div>
+
+    <!-- Bottom-Right Collapsible Pose / Move / Combo Detail -->
+    <div id="detail-dock" class="pointer-events-none absolute bottom-3 right-3 z-20 flex flex-col items-end gap-1.5">
+      <div id="detail-card" class="hidden pointer-events-auto hud-glass border border-[var(--border)] rounded-xl shadow-lg flex-col overflow-hidden w-[clamp(300px,31vw,460px)]">
+        <div class="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-[var(--border)] text-[11px] shrink-0">
+          <span id="detail-card-title" class="font-semibold truncate">Pose Detail</span>
+          <button id="btn-detail-collapse" type="button" class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:border-[var(--primary)] hover:bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer text-[10.5px] leading-none" title="Close panel">✕</button>
+        </div>
+        <div id="inspector" class="p-3 space-y-2.5 overflow-y-auto scrollbar-thin flex-1 min-h-0">
+          <!-- Dynamic Content -->
         </div>
       </div>
 
-      <!-- Top Pose / Edge Orthogonal Switcher Bar (Separate Hands & Stance rows!) -->
-      <div id="pose-control-bar" class="px-3 py-2 border-b border-[var(--border)] surf-bg flex flex-col gap-1.5 text-[11px]"></div>
+      <button id="btn-detail-toggle" type="button" class="pointer-events-auto px-3 py-1.5 rounded-full hud-glass border border-[var(--border)] shadow-md text-xs font-medium text-[var(--foreground)] hover:border-[var(--primary)] transition cursor-pointer inline-flex items-center gap-1.5">
+        <span id="detail-toggle-text">Pose Detail</span>
+        <span id="detail-toggle-chevron" class="text-[10px] text-[var(--muted-foreground)]">▴</span>
+      </button>
+    </div>
+  </main>
 
-      <div class="relative flex-1 w-full min-h-[430px] lg:min-h-[560px] bg-[var(--background)]">
-        <canvas id="stage3d" class="w-full h-full block"></canvas>
-
-        <!-- Top-Left Overlay: Beat pills in edge/combo mode -->
-        <div class="pointer-events-none absolute top-2.5 left-3 right-3 flex flex-wrap items-center gap-1.5 z-10" id="beat-overlay">
-          <div class="pointer-events-none inline-flex items-center gap-1 shrink-0" id="beat-pills"></div>
-        </div>
-
-        <!-- Top-Right: Combo Stepper (shown in Combo mode) -->
-        <div id="combo-stepper" class="hidden pointer-events-auto absolute top-2.5 right-3 z-20 items-center gap-1 surf-card backdrop-blur-sm border border-[var(--border)] shadow-sm rounded-lg px-1.5 py-0.5 text-[11px]">
-          <button id="btn-prev-step" class="px-1.5 py-0.5 rounded hover:bg-[var(--background)] cursor-pointer" title="Previous step">◀</button>
-          <span id="combo-step-label" class="font-mono font-semibold px-1 text-[11px]">1/8</span>
-          <button id="btn-next-step" class="px-1.5 py-0.5 rounded hover:bg-[var(--background)] cursor-pointer" title="Next step">▶</button>
-        </div>
-
-        <!-- Top-Right: Beat Counter during Node move preview -->
-        <div id="preview-beat-pills" class="hidden pointer-events-none absolute top-2.5 right-3 z-20 items-center gap-1"></div>
-
-        <!-- Floating Command Panel (Node: 2-column Accordion Family/Mid -> Split End Hand/Stance | Edge: Go to start/end | Combo: Select this move) -->
-        <div id="stage-cmd-panel" class="pointer-events-auto absolute left-3 top-3 bottom-8 z-10 flex items-start gap-2"></div>
-
-        <div id="stage-cam-hint" class="pointer-events-none absolute bottom-2 left-3 text-[11px] text-[var(--muted-foreground)]">Drag to orbit 360° · Scroll to zoom</div>
-        <div id="stage-caption" class="hidden pointer-events-none absolute bottom-2 right-3 max-w-[54%] text-right px-2 py-0.5 rounded surf-card border border-[var(--border)] text-[var(--muted-foreground)] text-[11px] truncate"></div>
+  <!-- Bottom Two-Row Playback & Rhythm Dock -->
+  <footer class="bg-[var(--card)] border-t border-[var(--border)] px-3 py-1.5 shrink-0 flex flex-col gap-1.5 z-30">
+    <!-- Row 1: Play, Scrub Bar, BPM, Loop, Mute + Volume -->
+    <div class="flex items-center gap-2 text-xs min-w-0">
+      <button id="btn-3d-play" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium min-w-[74px] cursor-pointer shrink-0 hover:opacity-90 transition">▶ Play</button>
+      <input id="scrub-3d" type="range" min="0" max="100" value="0" class="flex-1 min-w-[80px] accent-[var(--primary)] cursor-pointer" />
+      <div class="inline-flex items-center gap-1.5 bg-[var(--background)] border border-[var(--border)] rounded-md px-2 py-0.5 shrink-0" title="Adjust tempo (BPM) — synced to both footsteps and Salsa band">
+        <span class="text-[10.5px] text-[var(--muted-foreground)] font-medium">BPM</span>
+        <input id="bpm-slider" type="range" min="60" max="180" step="2" value="100" class="w-[68px] sm:w-[92px] accent-[var(--primary)] cursor-pointer" />
+        <span id="bpm-label" class="font-mono font-semibold text-[11px] min-w-[26px] text-right">100</span>
+        <select id="bpm-preset" class="bg-transparent border-l border-[var(--border)] pl-1 text-[10.5px] text-[var(--muted-foreground)] focus:outline-none cursor-pointer" title="Tempo presets">
+          <option value="70">Slow</option>
+          <option value="100" selected>Practice</option>
+          <option value="130">Medium</option>
+          <option value="155">Social</option>
+          <option value="180">Fast</option>
+        </select>
       </div>
+      <label class="inline-flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer shrink-0">
+        <input id="chk-loop" type="checkbox" checked class="accent-[var(--primary)]" />
+        <span>Loop</span>
+      </label>
+      <div class="inline-flex items-center gap-1 text-[var(--muted-foreground)] shrink-0 pl-1 border-l border-[var(--border)]">
+        <button id="btn-mute-toggle" type="button" class="px-1 py-0.5 rounded hover:bg-[var(--background)] cursor-pointer text-sm leading-none transition" title="Toggle Mute / Unmute">🔊</button>
+        <input id="rhythm-vol" type="range" min="0" max="100" value="30" class="w-[64px] sm:w-[80px] accent-[var(--primary)] cursor-pointer" title="Master Volume" />
+        <span id="rhythm-vol-label" class="font-mono text-[10.5px] min-w-[28px] text-right">30%</span>
+      </div>
+    </div>
 
-      <!-- 3D Playback Bar -->
-      <div class="px-3 py-2 border-t border-[var(--border)] flex flex-wrap items-center gap-2 text-xs">
-        <button id="btn-3d-play" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium min-w-[74px] cursor-pointer">▶ Play</button>
-        <input id="scrub-3d" type="range" min="0" max="100" value="0" class="flex-1 min-w-[90px] accent-[var(--primary)]" />
-        <div class="inline-flex items-center gap-1.5 bg-[var(--background)] border border-[var(--border)] rounded px-2 py-0.5" title="Adjust tempo (BPM) — synced to both footsteps and Salsa band">
-          <span class="text-[10.5px] text-[var(--muted-foreground)] font-medium">BPM</span>
-          <input id="bpm-slider" type="range" min="60" max="180" step="2" value="100" class="w-[74px] sm:w-[92px] accent-[var(--primary)] cursor-pointer" />
-          <span id="bpm-label" class="font-mono font-semibold text-[11px] min-w-[26px] text-right">100</span>
-          <select id="bpm-preset" class="bg-transparent border-l border-[var(--border)] pl-1 text-[10.5px] text-[var(--muted-foreground)] focus:outline-none cursor-pointer" title="Tempo presets">
-            <option value="70">Slow</option>
-            <option value="100" selected>Practice</option>
-            <option value="130">Medium</option>
-            <option value="155">Social</option>
-            <option value="180">Fast</option>
-          </select>
-        </div>
-        <label class="inline-flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer">
-          <input id="chk-loop" type="checkbox" checked class="accent-[var(--primary)]" />
-          Loop
-        </label>
-        <button id="btn-rhythm-toggle" class="px-2 py-1 rounded border border-[var(--success)] bg-[var(--success)] text-white font-medium inline-flex items-center gap-1 cursor-pointer transition" title="Toggle Salsa Rhythm Machine (FluidR3 GM MIT)">
-          <span id="rhythm-toggle-icon">🔊</span>
-          <span id="rhythm-toggle-text">Band On</span>
+    <!-- Row 2: Salsa Band Preset + 11 Instruments (LED + SVG Icon + XL Label) + FluidR3 GM Link -->
+    <div id="rhythm-panel" class="flex items-center gap-1.5 text-[11px] min-w-0 flex-nowrap overflow-x-auto scrollbar-thin">
+      <select id="rhythm-preset" class="bg-[var(--background)] border border-[var(--border)] rounded-md px-1.5 py-1 text-[11px] text-[var(--foreground)] cursor-pointer shrink-0" title="Salsa Band mix presets">
+        <option value="salsa_band" selected>Salsa Band</option>
+        <option value="on2_basic">On2 Core</option>
+        <option value="timing">Timing Drill</option>
+        <option value="perc_only">All Percussion</option>
+        <option value="full">Full Orchestra</option>
+        <option value="custom" disabled>Custom</option>
+      </select>
+
+      <div id="rhythm-inst-row" class="flex items-center gap-1 flex-nowrap shrink-0">
+        <!-- Claves (two rounded wood sticks striking with sound ticks) -->
+        <button data-inst="claves" class="inst-btn px-1.5 xl:px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1 cursor-pointer transition shrink-0" data-tip="Claves — 2-3 Son Clave backbone">
+          <span class="inst-led shrink-0"></span>
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="10.2" width="11.4" height="2.7" rx="1.35" transform="rotate(-12 7.5 11.55)" fill="currentColor" fill-opacity="0.18"/><rect x="3.4" y="4.8" width="11" height="2.7" rx="1.35" transform="rotate(24 8.9 6.15)" fill="currentColor" fill-opacity="0.18"/><path d="M5.2 2.2L6.2 3.5M8.4 1.6L8.2 3.2"/></svg>
+          <span class="hidden xl:inline leading-none">Claves</span>
+        </button>
+        <!-- Congas -->
+        <button data-inst="congas" class="inst-btn px-1.5 xl:px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1 cursor-pointer transition shrink-0" data-tip="Congas (Tumbao) — Slap on beats 2 &amp; 6, open tones on 4, 4&amp;, 8, 8&amp;">
+          <span class="inst-led shrink-0"></span>
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><ellipse cx="8" cy="3.5" rx="4.2" ry="1.6"/><path d="M3.8 3.5L5.1 13.3C5.3 14.1 6.5 14.6 8 14.6C9.5 14.6 10.7 14.1 10.9 13.3L12.2 3.5"/><path d="M4.4 8.2C5.6 8.8 10.4 8.8 11.6 8.2"/></svg>
+          <span class="hidden xl:inline leading-none">Congas</span>
+        </button>
+        <!-- Mic / Voice (speaking person with voice waves) -->
+        <button data-inst="mic" class="inst-btn px-1.5 xl:px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1 cursor-pointer transition shrink-0" data-tip="Voice — Spoken On2 count (1-2-3, 5-6-7)">
+          <span class="inst-led shrink-0"></span>
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.4" cy="5.2" r="2.6"/><path d="M1.6 13.8c.4-2.4 1.8-3.7 3.8-3.7s3.4 1.3 3.8 3.7"/><path d="M10.4 4.7a2.5 2.5 0 0 1 0 3.3"/><path d="M12.4 3.2a4.7 4.7 0 0 1 0 6.3"/></svg>
+          <span class="hidden xl:inline leading-none">Voice</span>
+        </button>
+
+        <span class="w-px h-4 bg-[var(--border)] mx-0.5 shrink-0"></span>
+
+        <!-- Campana -->
+        <button data-inst="campana" class="inst-btn px-1.5 xl:px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1 cursor-pointer transition shrink-0" data-tip="Campana (Cowbell) — Classic Salsa bongo bell mouth accents">
+          <span class="inst-led shrink-0"></span>
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M6.5 3.5V2.3a1.5 1.5 0 0 1 3 0v1.2"/><path d="M5 3.5h6l2 9.5H3L5 3.5Z"/><circle cx="8" cy="11.2" r="0.9" fill="currentColor" stroke="none"/></svg>
+          <span class="hidden xl:inline leading-none">Campana</span>
+        </button>
+        <!-- Bongos -->
+        <button data-inst="bongos" class="inst-btn px-1.5 xl:px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1 cursor-pointer transition shrink-0" data-tip="Bongos (Martillo) — Steady 8th-note martillo with low hembra on 4 &amp; 8">
+          <span class="inst-led shrink-0"></span>
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><ellipse cx="4.5" cy="5" rx="2.7" ry="1.2"/><path d="M1.8 5l.8 6.5c.2.7 1.1 1 1.9 1s1.7-.3 1.9-1L7.2 5"/><ellipse cx="11.3" cy="4.6" rx="3" ry="1.3"/><path d="M8.3 4.6l.8 7.1c.2.8 1.2 1.1 2.2 1.1s2-.3 2.2-1.1l.8-7.1"/><line x1="7" y1="8" x2="8.6" y2="8"/></svg>
+          <span class="hidden xl:inline leading-none">Bongos</span>
+        </button>
+        <!-- Timbales -->
+        <button data-inst="timbales" class="inst-btn px-1.5 xl:px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1 cursor-pointer transition shrink-0" data-tip="Timbales (Cáscara) — Clave-aligned shell rhythm + timbale accents">
+          <span class="inst-led shrink-0"></span>
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5.5" width="5.2" height="4.8" rx="0.8"/><rect x="8.8" y="5.5" width="5.2" height="4.8" rx="0.8"/><line x1="8" y1="7.8" x2="8" y2="14.5"/><line x1="5.2" y1="14.5" x2="10.8" y2="14.5"/><line x1="3" y1="2.2" x2="7.5" y2="5.2"/><line x1="13" y1="2.2" x2="8.5" y2="5.2"/></svg>
+          <span class="hidden xl:inline leading-none">Timbales</span>
+        </button>
+        <!-- Güiro -->
+        <button data-inst="guiro" class="inst-btn px-1.5 xl:px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1 cursor-pointer transition shrink-0" data-tip="Güiro — Long-short-short Salsa scraper groove">
+          <span class="inst-led shrink-0"></span>
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"><rect x="2" y="5.5" width="12" height="5" rx="2.5"/><line x1="5" y1="6.3" x2="5" y2="9.7"/><line x1="7.2" y1="6.3" x2="7.2" y2="9.7"/><line x1="9.4" y1="6.3" x2="9.4" y2="9.7"/><line x1="11.6" y1="6.3" x2="11.6" y2="9.7"/><line x1="3.5" y1="2.5" x2="12.5" y2="4"/></svg>
+          <span class="hidden xl:inline leading-none">Güiro</span>
+        </button>
+        <!-- Maracas -->
+        <button data-inst="maracas" class="inst-btn px-1.5 xl:px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1 cursor-pointer transition shrink-0" data-tip="Maracas — Crisp 8th-note pulse">
+          <span class="inst-led shrink-0"></span>
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="10.5" cy="5.5" r="3.4"/><line x1="8" y1="8" x2="3.2" y2="12.8"/><path d="M5.2 2.4c-1 .6-1.8 1.5-2.2 2.6"/><path d="M13.6 10.6c-.4 1.1-1.2 2-2.2 2.6"/></svg>
+          <span class="hidden xl:inline leading-none">Maracas</span>
+        </button>
+
+        <span class="w-px h-4 bg-[var(--border)] mx-0.5 shrink-0"></span>
+
+        <!-- Bass (diagonal electric bass guitar) -->
+        <button data-inst="bass" class="inst-btn px-1.5 xl:px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1 cursor-pointer transition shrink-0" data-tip="Bass (Tumbao I-IV-V-IV) — C→F→G→F anticipated on 2&amp;, 4, 6&amp;, 8">
+          <span class="inst-led shrink-0"></span>
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M12.4 1.8l1.8 1.8"/><path d="M8.5 7.5L13.5 2.5" stroke-width="1.7"/><path d="M5.4 6.5c1-.8 2.2-.5 2.8.4.4.5.7.9 1.3 1.1.7.3.9 1.3.3 2-.9 1.1-2.5 2.7-4.1 3.4-1.3.6-2.8-.2-3.1-1.5-.3-1.2.4-2.2 1.2-3 .5-.5.7-1.7 1.6-2.4Z" fill="currentColor" fill-opacity="0.22"/><circle cx="5.2" cy="10.8" r="0.85" fill="currentColor" stroke="none"/></svg>
+          <span class="hidden xl:inline leading-none">Bass</span>
+        </button>
+        <!-- Piano -->
+        <button data-inst="piano" class="inst-btn px-1.5 xl:px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1 cursor-pointer transition shrink-0" data-tip="Piano (Montuno 3) — Warm Acoustic Grand Piano C→F→G→F (2-3 Clave)">
+          <span class="inst-led shrink-0"></span>
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="1.4"/><line x1="6" y1="3" x2="6" y2="13"/><line x1="10" y1="3" x2="10" y2="13"/><rect x="4.8" y="3" width="2.4" height="5.5" fill="currentColor" stroke="none"/><rect x="8.8" y="3" width="2.4" height="5.5" fill="currentColor" stroke="none"/></svg>
+          <span class="hidden xl:inline leading-none">Piano</span>
+        </button>
+        <!-- Sax -->
+        <button data-inst="sax" class="inst-btn px-1.5 xl:px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1 cursor-pointer transition shrink-0" data-tip="Sax (Salsa Mambo) — Punchy club Tenor Sax + Brass Moña horn riff">
+          <span class="inst-led shrink-0"></span>
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 2.5h2.2l1.6 7.8a2.3 2.3 0 0 0 4.5.3l.9-2.8"/><path d="M10.8 7.4l3.2 1.1"/></svg>
+          <span class="hidden xl:inline leading-none">Sax</span>
         </button>
       </div>
 
-      <!-- Salsa Rhythm Machine Strip (Move: Claves + Congas + Mic | Combo: Full Band) -->
-      <div id="rhythm-panel" class="px-3 py-2 border-t border-[var(--border)] surf-bg flex flex-col gap-1.5 text-[11px]">
-        <div class="flex flex-wrap items-center justify-between gap-1.5">
-          <div id="rhythm-inst-row" class="flex flex-wrap items-center gap-1">
-            <button data-inst="claves" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Claves — Son Clave backbone (follows 2-3 / 3-2 switch)"><span class="inst-led"></span><span>Claves</span></button>
-            <button data-inst="congas" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Congas (Tumbao) — Slap on beats 2 &amp; 6, uniform open tones on 4, 4&amp;, 8, 8&amp;"><span class="inst-led"></span><span>Congas</span></button>
-            <button data-inst="mic" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Mic — Spoken On2 count (1-2-3, 5-6-7)"><span class="inst-led"></span><span>🎤 Mic</span></button>
-            <span class="w-px h-4 bg-[var(--border)] mx-0.5 hidden sm:inline-block"></span>
-            <button data-inst="campana" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Campana (Cowbell) — Classic Salsa bongo bell pattern"><span class="inst-led"></span><span>Campana</span></button>
-            <button data-inst="bongos" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Bongos (Martillo) — Steady 8th-note martillo with low hembra on 4 &amp; 8"><span class="inst-led"></span><span>Bongos</span></button>
-            <button data-inst="timbales" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Timbales (Cáscara) — Clave-aligned shell rhythm + timbale accents"><span class="inst-led"></span><span>Timbales</span></button>
-            <button data-inst="guiro" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Güiro — Long-short-short Salsa scraper groove"><span class="inst-led"></span><span>Güiro</span></button>
-            <button data-inst="maracas" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Maracas — Crisp 8th-note pulse"><span class="inst-led"></span><span>Maracas</span></button>
-            <span class="w-px h-4 bg-[var(--border)] mx-0.5 hidden sm:inline-block"></span>
-            <button data-inst="bass" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Bass (Tumbao I-IV-V-IV) — C→F→G→F anticipated on 2&amp;, 4, 6&amp;, 8"><span class="inst-led"></span><span>Bass</span></button>
-            <button data-inst="piano" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Piano (Montuno 3) — Warm mid-register Acoustic Grand Piano C→F→G→F (follows 2-3 / 3-2 Clave)"><span class="inst-led"></span><span>Piano</span></button>
-            <button data-inst="sax" class="inst-btn px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] inline-flex items-center gap-1.5 cursor-pointer transition" data-tip="Sax (Salsa Mambo) — Punchy club Tenor Sax + Brass Moña horn riff"><span class="inst-led"></span><span>Sax</span></button>
+      <button id="rhythm-status" type="button" class="ml-auto text-[10.5px] text-[var(--muted-foreground)] hover:text-[var(--primary)] hover:underline cursor-pointer transition whitespace-nowrap shrink-0" title="About CJS Memory Hall &amp; FluidR3 GM MIT License">FluidR3 GM · MIT</button>
+    </div>
+  </footer>
+
+  <!-- About CJS Memory Hall Modal -->
+  <div id="about-modal" class="hidden fixed inset-0 z-50 items-center justify-center p-4 bg-black/55 backdrop-blur-xs">
+    <div id="about-dialog" class="w-full max-w-md rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl overflow-hidden text-xs">
+      <div class="flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--border)]">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="px-2 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-xs tracking-tight shrink-0">CJS</div>
+          <div class="min-w-0">
+            <h2 class="font-bold text-sm leading-tight truncate">CJS Memory Hall</h2>
+            <div class="text-[11px] text-[var(--muted-foreground)] truncate">Chill Joyful Salsa Memory Hall</div>
           </div>
-          <div class="inline-flex flex-wrap items-center gap-1.5">
-            <span id="rhythm-mode-badge" class="px-1.5 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] text-[10px] font-medium text-[var(--muted-foreground)]" title="Move/Preview uses Claves + Congas + Mic; click Play Combo to unlock and customize the full band">🔒 Move Mix · Full band on Play Combo</span>
-            <div class="inline-flex rounded border border-[var(--border)] overflow-hidden text-[10.5px] font-mono" title="Switch Son Clave direction (updates Claves, Campana, Timbales &amp; Piano Montuno)">
-              <button data-clave-dir="2-3" class="clave-dir-btn px-1.5 py-0.5 cursor-pointer transition">2-3</button>
-              <button data-clave-dir="3-2" class="clave-dir-btn px-1.5 py-0.5 border-l border-[var(--border)] cursor-pointer transition">3-2</button>
-            </div>
-            <select id="rhythm-preset" class="bg-[var(--card)] border border-[var(--border)] rounded px-1.5 py-0.5 text-[10.5px] text-[var(--foreground)] cursor-pointer" title="Quick band presets (available in Combo mode)">
-              <option value="salsa_band" selected>Salsa Band</option>
-              <option value="on2_basic">On2 Core</option>
-              <option value="timing">Timing Drill</option>
-              <option value="perc_only">All Percussion</option>
-              <option value="full">Full Orchestra</option>
-              <option value="custom" disabled>Custom</option>
-            </select>
-            <label class="inline-flex items-center gap-1 text-[var(--muted-foreground)]" title="Band Volume">
-              <span>🔊</span>
-              <input id="rhythm-vol" type="range" min="0" max="100" value="30" class="w-[54px] accent-[var(--primary)] cursor-pointer" />
-              <span id="rhythm-vol-label" class="font-mono text-[10px] min-w-[26px]">30%</span>
-            </label>
-            <span id="rhythm-status" class="text-[10px] text-[var(--muted-foreground)] hidden sm:inline" title="Samples rendered from FluidR3 GM SoundFont (MIT License, Copyright © 2000-2002, 2008 Frank Wen)">FluidR3 GM · MIT</span>
+        </div>
+        <button id="btn-about-close" type="button" class="w-7 h-7 rounded-lg border border-[var(--border)] hover:border-[var(--primary)] hover:bg-[var(--background)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center justify-center cursor-pointer transition" title="Close">✕</button>
+      </div>
+      <div class="p-4 space-y-3.5 leading-relaxed">
+        <p class="text-[12.5px] text-[var(--foreground)] bg-[var(--background)] border border-[var(--border)] rounded-xl p-3">
+          A memory hall to help poor memory leader like me (:P) to dance chill joyful salsa :D
+        </p>
+
+        <div class="space-y-1">
+          <div class="text-[10.5px] uppercase tracking-wider font-semibold text-[var(--muted-foreground)]">Contact</div>
+          <div class="text-xs">
+            <a href="mailto:wang83kc1029@gmail.com" class="text-[var(--primary)] hover:underline font-mono">wang83kc1029@gmail.com</a>
+          </div>
+        </div>
+
+        <div class="space-y-1.5 pt-2 border-t border-[var(--border)]">
+          <div class="text-[10.5px] uppercase tracking-wider font-semibold text-[var(--muted-foreground)]">Audio &amp; Licenses</div>
+          <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-1 text-[11px] text-[var(--muted-foreground)]">
+            <div><span class="font-semibold text-[var(--foreground)]">FluidR3 GM SoundFont</span> — MIT License (Copyright © 2000–2002, 2008 Frank Wen). Embedded percussion, bass, piano, and horn samples rendered for the Salsa Rhythm Machine.</div>
+            <div><span class="font-semibold text-[var(--foreground)]">CJS Memory Hall</span> — On2 Salsa state-transition graph, 3D pose &amp; transition simulator, and combo visualizer.</div>
           </div>
         </div>
       </div>
-    </section>
-
-    <!-- Right: State Transition Graph + Detailed Inspector -->
-    <section class="lg:col-span-5 flex flex-col gap-3 min-w-0">
-
-      <!-- State Transition Graph Card -->
-      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl flex flex-col overflow-hidden h-[360px] lg:h-[385px]">
-        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] text-xs">
-          <div class="flex flex-wrap items-center gap-2.5">
-            <span class="font-medium">State Transition Graph</span>
-            <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
-              <span class="w-2 h-2 rounded-full inline-block" style="background: var(--warning)"></span> Beat 1 / 123
-            </span>
-            <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
-              <span class="w-2 h-2 rounded-full inline-block" style="background: var(--primary)"></span> Beat 5 / 567
-            </span>
-            <span class="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
-              <span class="w-2 h-2 rounded-full inline-block" style="background: #ef4444"></span> Active
-            </span>
-          </div>
-          <div class="flex items-center gap-1">
-            <button id="btn-zoom-in" class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">+</button>
-            <button id="btn-zoom-out" class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">−</button>
-            <button id="btn-reset-view" class="px-1.5 py-0.5 rounded border border-[var(--border)] hover:bg-[var(--background)] cursor-pointer">Reset</button>
-          </div>
-        </div>
-        <div id="graph-wrap" class="relative flex-1 bg-[var(--background)] overflow-hidden select-none">
-          <svg id="graph-svg" class="w-full h-full block"></svg>
-          <div id="graph-popover" class="hidden absolute z-20 w-[280px] max-w-[calc(100%-20px)] max-h-[320px] flex-col rounded-xl bg-[var(--card)] border border-[var(--border)] shadow-xl text-xs overflow-hidden"></div>
-          <div id="graph-toast" class="pointer-events-none absolute bottom-2 left-2.5 px-2 py-0.5 rounded-md surf-card border border-[var(--border)] text-[11px] text-[var(--muted-foreground)] shadow-sm">
-            Click a Position@Beat node or corridor edge
-          </div>
-        </div>
-      </div>
-
-      <!-- Inspector Panel -->
-      <div id="inspector" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-3 overflow-y-auto scrollbar-thin flex-1 max-h-[340px] lg:max-h-[420px]">
-        <!-- Dynamic Content -->
-      </div>
-    </section>
-  </main>
+    </div>
+  </div>
 
 <script>
 const GRAPH_DATA = /*__GRAPH_DATA__*/null/*__END_GRAPH_DATA__*/;
@@ -352,10 +463,24 @@ const state = {
   bpm: 100,
   loop3d: true,
   slotFlipped: false,
-  // Salsa Rhythm Machine (Default ON at 30%; Move: Claves+Congas+Mic, Combo: Full Band)
+  // Salsa Rhythm Machine (Default ON at 30%; Move: Claves+Congas+Mic, Combo: Full Band — both freely editable!)
   rhythmEnabled: true,
   rhythmVol: 0.30,
+  lastNonZeroVol: 0.30,
   claveDir: '2-3',
+  moveInstruments: {
+    claves: true,
+    congas: true,
+    mic: true,
+    campana: false,
+    bongos: false,
+    timbales: false,
+    guiro: false,
+    maracas: false,
+    bass: false,
+    piano: false,
+    sax: false,
+  },
   instruments: {
     claves: true,
     congas: true,
@@ -368,6 +493,14 @@ const state = {
     bass: true,
     piano: true,
     sax: true,
+  },
+  // Floating HUD Panels (Graph open by default on wide screens; Detail closed until toggled or Play Combo)
+  uiPanels: {
+    leftOpen: true,
+    graphOpen: typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
+    detailOpen: false,
+    graphWidth: null,
+    graphHeight: null,
   },
   // 2D Graph
   view: { x: 0, y: 0, scale: 1 },
@@ -446,8 +579,8 @@ function checkMovePrecondition(move, st) {
   const reqHighs = pre.hand_high || ['any'];
   const curHigh = st.hand_high || 'none';
   if (!reqHighs.includes('any') && !reqHighs.includes(curHigh)) {
-    const hiLabels = reqHighs.map(h => h === 'none' ? 'Normal' : `${h}高`).join(' / ');
-    missing.push(`Requires High: ${hiLabels} (currently ${curHigh === 'none' ? 'Normal' : curHigh + '高'})`);
+    const hiLabels = reqHighs.map(h => h === 'none' ? 'Normal' : `↑${h}`).join(' / ');
+    missing.push(`Requires High: ${hiLabels} (currently ${curHigh === 'none' ? 'Normal' : '↑' + curHigh})`);
   }
   const reqStances = pre.stances || ['any'];
   if (!reqStances.includes('any') && !reqStances.includes(st.stance_prep)) {
@@ -2473,12 +2606,6 @@ function syncCamUI() {
     btn.classList.toggle('border-[var(--primary)]', isActive);
     btn.classList.toggle('font-semibold', isActive);
   });
-  const hint = document.getElementById('stage-cam-hint');
-  if (hint) {
-    hint.textContent = cam.mode === 'leader_fpv'
-      ? '1st-Person Leader POV · Drag to look around · Scroll for FOV · Double-click to recenter'
-      : 'Drag to orbit 360° · Scroll to zoom';
-  }
 }
 
 function setCamPreset(name) {
@@ -2515,6 +2642,21 @@ function computeDancerDip(basis, feet) {
   return baseDip + Math.min(0, capHipY - (BASE_HIP_Y + baseDip));
 }
 
+function computeHudCxRatio(w, isFpv = false) {
+  const safeW = Math.max(w || 1200, 480);
+  const leftOcc = state.uiPanels.leftOpen
+    ? (state.mode3d === 'node'
+      ? (state.previewMoveId ? Math.min(safeW * 0.36, 460) : Math.min(safeW * 0.22, 232))
+      : Math.min(safeW * 0.16, 172))
+    : 0;
+  const defaultRight = clamp(safeW * 0.31, 300, 460);
+  const graphW = state.uiPanels.graphOpen ? (state.uiPanels.graphWidth || defaultRight) : 0;
+  const detailW = state.uiPanels.detailOpen ? defaultRight : 0;
+  const rightOcc = Math.max(graphW, detailW);
+  const shift = ((leftOcc - rightOcc) / (2 * safeW)) * (isFpv ? 0.65 : 0.85);
+  return clamp(0.50 + shift, isFpv ? 0.42 : 0.36, isFpv ? 0.58 : 0.62);
+}
+
 function computeActiveCam(sc, w, h) {
   if (cam.mode === 'leader_fpv' && sc) {
     const dipL = computeDancerDip(sc.L, sc.feetL);
@@ -2528,8 +2670,7 @@ function computeActiveCam(sc, w, h) {
     const fwd = [Math.cos(yaw) * cp, sp, Math.sin(yaw) * cp];
     const right = V.norm(V.cross(fwd, [0, 1, 0]));
     const up = V.cross(right, fwd);
-    let cxRatio = 0.50;
-    if (state.mode3d === 'node') cxRatio = state.previewMoveId ? 0.64 : 0.58;
+    const cxRatio = computeHudCxRatio(w, true);
     return { eye, fwd, right, up, f: Math.min(w, h) * cam.fpvFovScale, cxRatio, cyRatio: 0.41, nearZ: 0.08, isFpv: true };
   }
   const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
@@ -2538,9 +2679,8 @@ function computeActiveCam(sc, w, h) {
   const fwd = V.norm(V.sub(cam.target, eye));
   const right = V.norm(V.cross(fwd, [0, 1, 0]));
   const up = V.cross(right, fwd);
-  let cxRatio = 0.52;
-  if (state.mode3d === 'node') cxRatio = state.previewMoveId ? 0.70 : 0.62;
-  return { eye, fwd, right, up, f: Math.min(w, h) * 1.16, cxRatio, cyRatio: 0.53, nearZ: 0.10, isFpv: false };
+  const cxRatio = computeHudCxRatio(w, false);
+  return { eye, fwd, right, up, f: Math.min(w, h) * 1.16, cxRatio, cyRatio: 0.54, nearZ: 0.10, isFpv: false };
 }
 
 function project3D(p, w, h) {
@@ -2881,7 +3021,7 @@ function render3D() {
   }
 }
 
-// Helper: render two compact Leader High toggles (L高 / R高)
+// Helper: render two compact Leader High toggles (↑L / ↑R)
 function buildHighToggleHtml({ handId, curHigh, allowedHighs, dataAttr, compact = false }) {
   const raisable = GRAPH_DATA.hands[handId]?.raisable || [];
   const allowSet = allowedHighs ? new Set(allowedHighs) : new Set(validHighsForHand(handId));
@@ -2894,7 +3034,7 @@ function buildHighToggleHtml({ handId, curHigh, allowedHighs, dataAttr, compact 
     if (!physOk) {
       tip = `Leader ${side === 'L' ? 'Left' : 'Right'} hand is not a raisable hold in ${shortHand(handId)}.`;
     } else if (!allowSet.has(toggled)) {
-      tip = `${side}高 cannot be ${on ? 'turned off' : 'turned on'} for this move/hand combination.`;
+      tip = `↑${side} cannot be ${on ? 'turned off' : 'turned on'} for this move/hand combination.`;
     } else {
       tip = `Toggle Leader ${side === 'L' ? 'Left' : 'Right'} hand height (${on ? 'High → Normal' : 'Normal → High'})`;
     }
@@ -2903,7 +3043,7 @@ function buildHighToggleHtml({ handId, curHigh, allowedHighs, dataAttr, compact 
       ok ? 'cursor-pointer' : 'opacity-35 cursor-not-allowed'
     } ${
       on ? 'bg-[var(--success)] text-white border-[var(--success)]' : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:border-[var(--success)]'
-    }">↑${side}高</button>`;
+    }">↑${side}</button>`;
   }).join('');
 }
 
@@ -3018,22 +3158,26 @@ function renderPoseControlBar() {
     return;
   }
 
-  // Node Mode: Orthogonal Position + Beat + Row 1 (Hands + L高/R高 toggles) + Row 2 (Stance/Prep)
+  // Node Mode: 4-row Orthogonal Switcher (Pose, Hands + High, Stance, Beat)
+  const POS_SHORT = {
+    open: 'Open',
+    closed: 'Closed',
+    hammerlock: 'Hammerlock',
+    shadow_rev: 'Rev. Shadow',
+  };
   const st = state.curState;
   const posHands = getHandsForPosition(st.position);
   bar.innerHTML = `
     <div class="flex flex-wrap items-center gap-1.5">
-      <span class="font-semibold text-[var(--muted-foreground)] uppercase text-[10px] w-12 shrink-0">Pose</span>
-      ${Object.entries(GRAPH_DATA.positions).map(([pid, pdef]) => `
-        <button data-set-pos="${pid}" class="px-2 py-0.5 rounded border font-medium cursor-pointer transition ${pid===st.position?'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]':'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]'}">${escapeHtml(pdef.name)}</button>
-      `).join('')}
-      <span class="text-[var(--muted-foreground)] mx-0.5">·</span>
-      ${[1, 5].map(b => `
-        <button data-set-beat="${b}" class="px-2 py-0.5 rounded border font-mono font-semibold cursor-pointer transition ${b===st.beat ? (b===1?'bg-[var(--warning)] text-white border-[var(--warning)]':'bg-[var(--primary)] text-white border-[var(--primary)]') : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">Beat ${b} (${b===1?'123':'567'})</button>
-      `).join('')}
+      <span class="font-semibold text-[var(--muted-foreground)] uppercase text-[10px] w-11 shrink-0">Pose</span>
+      <div class="flex flex-wrap items-center gap-1">
+        ${Object.entries(GRAPH_DATA.positions).map(([pid, pdef]) => `
+          <button data-set-pos="${pid}" data-tip="${escapeHtml(pdef.name)}" class="px-2 py-0.5 rounded border font-medium cursor-pointer transition ${pid===st.position?'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]':'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]'}">${escapeHtml(POS_SHORT[pid] || pdef.name)}</button>
+        `).join('')}
+      </div>
     </div>
     <div class="flex items-start gap-1.5">
-      <span class="font-semibold text-[var(--muted-foreground)] uppercase text-[10px] w-12 pt-0.5 shrink-0">Hands</span>
+      <span class="font-semibold text-[var(--muted-foreground)] uppercase text-[10px] w-11 pt-0.5 shrink-0">Hands</span>
       <div class="flex flex-wrap items-center gap-1 flex-1">
         ${posHands.map(hid => {
           const hdef = GRAPH_DATA.hands[hid];
@@ -3046,7 +3190,7 @@ function renderPoseControlBar() {
       </div>
     </div>
     <div class="flex items-center gap-1.5">
-      <span class="font-semibold text-[var(--muted-foreground)] uppercase text-[10px] w-12 shrink-0">Stance</span>
+      <span class="font-semibold text-[var(--muted-foreground)] uppercase text-[10px] w-11 shrink-0">Stance</span>
       <div class="flex flex-wrap gap-1">
         ${Object.entries(GRAPH_DATA.stance_preps).map(([sid, sdef]) => {
           const comp = checkStanceCompatibility(sid, st.position, st.hands, st.beat);
@@ -3061,6 +3205,14 @@ function renderPoseControlBar() {
             : (canQuickSwitch ? `${sdef.description} (clicking will auto-select matching Hammerlock hold)` : comp.reason);
           return `<button ${clickable?'':'disabled'} data-set-stance="${sid}" data-tip="${escapeHtml(tip)}" class="px-2 py-0.5 rounded border text-[10.5px] transition ${clickable?'cursor-pointer':'opacity-35 cursor-not-allowed'} ${active && comp.ok?'bg-[var(--warning)] text-white border-[var(--warning)] font-semibold':'border-[var(--border)] bg-[var(--card)] hover:border-[var(--warning)]'}">${escapeHtml(sdef.label)}</button>`;
         }).join('')}
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-1.5">
+      <span class="font-semibold text-[var(--muted-foreground)] uppercase text-[10px] w-11 shrink-0">Beat</span>
+      <div class="flex flex-wrap items-center gap-1">
+        ${[1, 5].map(b => `
+          <button data-set-beat="${b}" class="px-2 py-0.5 rounded border font-mono font-semibold cursor-pointer transition ${b===st.beat ? (b===1?'bg-[var(--warning)] text-white border-[var(--warning)]':'bg-[var(--primary)] text-white border-[var(--primary)]') : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">${b} (${b===1?'123':'567'})</button>
+        `).join('')}
       </div>
     </div>`;
 
@@ -3187,9 +3339,6 @@ function commitPreviewGo() {
 
 function renderStageCmdPanel() {
   const panel = document.getElementById('stage-cmd-panel');
-  const needsBeatOffset = state.mode3d === 'edge' || state.mode3d === 'combo';
-  panel.classList.toggle('top-12', needsBeatOffset);
-  panel.classList.toggle('top-3', !needsBeatOffset);
 
   if (state.mode3d === 'combo') {
     panel.innerHTML = `
@@ -3583,6 +3732,19 @@ function closePopover() {
   pop.classList.add('hidden'); pop.classList.remove('flex');
 }
 
+function positionGraphPopover(pop) {
+  if (!pop) return;
+  if (typeof window !== 'undefined' && window.innerWidth >= 720) {
+    pop.style.left = 'auto';
+    pop.style.right = 'calc(100% + 10px)';
+    pop.style.top = '0px';
+  } else {
+    pop.style.left = 'auto';
+    pop.style.right = '8px';
+    pop.style.top = '8px';
+  }
+}
+
 function openNodePopover(pos, beat) {
   const pop = document.getElementById('graph-popover');
   const hands = getHandsForPosition(pos);
@@ -3597,7 +3759,7 @@ function openNodePopover(pos, beat) {
         <span class="text-[10px] text-[var(--muted-foreground)] truncate">${escapeHtml(GRAPH_DATA.hands[hid].label)}</span>
       </button>`).join('')}
     </div>`;
-  pop.style.left = '12px'; pop.style.top = '12px';
+  positionGraphPopover(pop);
   pop.classList.remove('hidden'); pop.classList.add('flex');
   pop.querySelector('#pop-close')?.addEventListener('click', closePopover);
   pop.querySelectorAll('[data-pop-hand]').forEach(btn => btn.addEventListener('click', () => {
@@ -3630,7 +3792,7 @@ function openCorridorPopover(ckey, corridor) {
         </button>`;
       }).join('')}
     </div>`;
-  pop.style.left = '12px'; pop.style.top = '12px';
+  positionGraphPopover(pop);
   pop.classList.remove('hidden'); pop.classList.add('flex');
   pop.querySelector('#pop-close')?.addEventListener('click', closePopover);
   pop.querySelectorAll('[data-pop-move]').forEach(btn => btn.addEventListener('click', () => {
@@ -3648,11 +3810,41 @@ function openCorridorPopover(ckey, corridor) {
 }
 
 // ============================================================
-// 7. INSPECTOR PANEL
+// 7. INSPECTOR PANEL (TECHNICAL DETAIL & COMBO STEPS)
 // ============================================================
 function renderInspector() {
   const el = document.getElementById('inspector');
   const tr = getActiveTransition();
+
+  let comboStepsHtml = '';
+  if (state.mode3d === 'combo' && state.activeComboId && GRAPH_DATA.combos[state.activeComboId]) {
+    const c = GRAPH_DATA.combos[state.activeComboId];
+    comboStepsHtml = `
+      <div class="space-y-1.5 pb-2.5 border-b border-[var(--border)]">
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-[10.5px] uppercase tracking-wider text-[var(--muted-foreground)] font-semibold truncate">${escapeHtml(c.name || state.activeComboId)}</div>
+          <span class="text-[10px] font-mono text-[var(--muted-foreground)] shrink-0">${c.steps.length} steps</span>
+        </div>
+        <div class="space-y-1 max-h-[175px] overflow-y-auto scrollbar-thin pr-0.5">
+          ${c.steps.map((st, idx) => {
+            const mObj = GRAPH_DATA.moves[st.move];
+            const isActive = idx === state.comboStepIdx;
+            const beatCol = st.beats === '123' ? 'var(--warning)' : 'var(--primary)';
+            return `<button type="button" data-combo-jump="${idx}" class="w-full text-left px-2 py-1.5 rounded-lg border text-[11px] flex items-center justify-between gap-2 transition cursor-pointer ${
+              isActive
+                ? 'border-[var(--primary)] surf-primary-soft font-semibold text-[var(--foreground)]'
+                : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+            }">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="px-1 py-0.5 rounded font-mono text-[9.5px] font-bold shrink-0" style="background:${beatCol};color:#fff">B${st.bar}·${st.beats}</span>
+                <span class="truncate">${escapeHtml(mObj?.full_name || st.move)}</span>
+              </div>
+              <span class="font-mono text-[10px] opacity-75 shrink-0">${idx + 1}/${c.steps.length}</span>
+            </button>`;
+          }).join('')}
+        </div>
+      </div>`;
+  }
 
   if (tr) {
     const m = GRAPH_DATA.moves[tr.moveId];
@@ -3660,6 +3852,7 @@ function renderInspector() {
     const fw = resolveFootworkPreset(m, tr.startSt.beat);
     const pre = m.precondition;
     el.innerHTML = `
+      ${comboStepsHtml}
       <div class="flex items-start justify-between gap-2">
         <div>
           <div class="text-[11px] uppercase tracking-wider text-[var(--muted-foreground)] font-semibold">${escapeHtml(fam.name)}</div>
@@ -3692,6 +3885,9 @@ function renderInspector() {
         <span class="font-semibold text-[var(--foreground)]">Preconditions:</span>
         pos=[${pre.positions.join(', ')}] · beat=[${pre.beats.join(', ')}] · stance=[${pre.stances.join(', ')}] · hands=[${pre.hands.map(shortHand).join(', ')}] · high=[${(pre.hand_high || ['any']).join(', ')}]
       </div>`;
+    el.querySelectorAll('[data-combo-jump]').forEach(btn => btn.addEventListener('click', () => {
+      jumpToComboStep(Number(btn.dataset.comboJump));
+    }));
     return;
   }
 
@@ -3732,6 +3928,149 @@ function renderInspector() {
         ${['L.L', 'L.R', 'F.L', 'F.R'].map(k => `<div class="px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] flex justify-between"><span class="font-bold">${k}</span><span class="text-[var(--muted-foreground)] truncate ml-1">${escapeHtml(ANCHOR_EN[hDef.slots[k]] || hDef.slots[k])}</span></div>`).join('')}
       </div>
     </div>`;
+}
+
+// ============================================================
+// 7B. FLOATING HUD PANEL MANAGER, NARROW MUTUAL EXCLUSION & ABOUT MODAL
+// ============================================================
+function isNarrowViewport() {
+  return typeof window !== 'undefined' && window.innerWidth < 1024;
+}
+
+function positionTopCenterHud() {
+  const hud = document.getElementById('top-center-hud');
+  const main = document.getElementById('stage-main');
+  const poseWrap = document.getElementById('pose-control-wrap');
+  if (!hud || !main) return;
+  if (!state.uiPanels.leftOpen || !poseWrap) {
+    hud.style.top = '12px';
+    return;
+  }
+  const mRect = main.getBoundingClientRect?.();
+  const pRect = poseWrap.getBoundingClientRect?.();
+  const hRect = hud.getBoundingClientRect?.();
+  if (!mRect || !pRect || !hRect || mRect.width <= 0) {
+    hud.style.top = '12px';
+    return;
+  }
+  const centerLeft = mRect.left + (mRect.width - Math.max(hRect.width, 160)) / 2;
+  if (pRect.right + 10 > centerLeft) {
+    hud.style.top = `${Math.max(12, Math.round(pRect.bottom - mRect.top + 8))}px`;
+  } else {
+    hud.style.top = '12px';
+  }
+}
+
+function syncPanelsUI({ renderCanvas = false } = {}) {
+  if (isNarrowViewport() && state.uiPanels.leftOpen && (state.uiPanels.graphOpen || state.uiPanels.detailOpen)) {
+    state.uiPanels.graphOpen = false;
+    state.uiPanels.detailOpen = false;
+  }
+
+  const leftCol = document.getElementById('left-dock-col');
+  const leftExpand = document.getElementById('btn-left-expand');
+  if (leftCol && leftExpand) {
+    leftCol.classList.toggle('hidden', !state.uiPanels.leftOpen);
+    leftCol.classList.toggle('flex', state.uiPanels.leftOpen);
+    leftExpand.classList.toggle('hidden', state.uiPanels.leftOpen);
+    leftExpand.classList.toggle('inline-flex', !state.uiPanels.leftOpen);
+  }
+
+  const graphCard = document.getElementById('graph-card');
+  const graphToggle = document.getElementById('btn-graph-toggle');
+  if (graphCard && graphToggle) {
+    graphCard.classList.toggle('hidden', !state.uiPanels.graphOpen);
+    graphCard.classList.toggle('flex', state.uiPanels.graphOpen);
+    graphToggle.classList.toggle('hidden', state.uiPanels.graphOpen);
+    graphToggle.classList.toggle('inline-flex', !state.uiPanels.graphOpen);
+    if (state.uiPanels.graphWidth != null) {
+      const maxW = Math.max(300, (typeof window !== 'undefined' ? window.innerWidth : 1280) - 48);
+      state.uiPanels.graphWidth = clamp(state.uiPanels.graphWidth, 280, Math.min(maxW, 880));
+      graphCard.style.width = `${Math.round(state.uiPanels.graphWidth)}px`;
+    } else {
+      graphCard.style.width = '';
+    }
+    if (state.uiPanels.graphHeight != null) {
+      const maxH = Math.max(220, (typeof window !== 'undefined' ? window.innerHeight : 800) - 180);
+      state.uiPanels.graphHeight = clamp(state.uiPanels.graphHeight, 190, Math.min(maxH, 680));
+      graphCard.style.height = `${Math.round(state.uiPanels.graphHeight)}px`;
+    } else {
+      graphCard.style.height = '';
+    }
+  }
+
+  const detailCard = document.getElementById('detail-card');
+  const detailToggle = document.getElementById('btn-detail-toggle');
+  const detailText = document.getElementById('detail-toggle-text');
+  const detailTitle = document.getElementById('detail-card-title');
+  const detailChevron = document.getElementById('detail-toggle-chevron');
+  const isCombo = state.mode3d === 'combo';
+  const hasMove = Boolean(getActiveTransition());
+  const label = isCombo ? 'Combo Steps / Detail' : (hasMove ? 'Move Detail' : 'Pose Detail');
+
+  if (detailText) detailText.textContent = label;
+  if (detailTitle) detailTitle.textContent = label;
+  if (detailChevron) detailChevron.textContent = state.uiPanels.detailOpen ? '▾' : '▴';
+  if (detailCard) {
+    detailCard.classList.toggle('hidden', !state.uiPanels.detailOpen);
+    detailCard.classList.toggle('flex', state.uiPanels.detailOpen);
+    if (state.uiPanels.graphOpen) {
+      const gHExpr = state.uiPanels.graphHeight != null
+        ? `${Math.round(state.uiPanels.graphHeight)}px`
+        : 'clamp(220px, 34vh, 325px)';
+      detailCard.style.maxHeight = `max(130px, min(48vh, calc(100vh - ${gHExpr} - 180px)))`;
+    } else {
+      detailCard.style.maxHeight = 'min(54vh, calc(100vh - 190px))';
+    }
+  }
+  if (detailToggle) {
+    detailToggle.classList.toggle('border-[var(--primary)]', state.uiPanels.detailOpen);
+  }
+
+  positionTopCenterHud();
+  if (renderCanvas) render3D();
+}
+
+function setLeftOpen(open) {
+  state.uiPanels.leftOpen = Boolean(open);
+  if (state.uiPanels.leftOpen && isNarrowViewport()) {
+    state.uiPanels.graphOpen = false;
+    state.uiPanels.detailOpen = false;
+    closePopover();
+  }
+  syncPanelsUI({ renderCanvas: true });
+}
+
+function setGraphOpen(open) {
+  state.uiPanels.graphOpen = Boolean(open);
+  if (state.uiPanels.graphOpen && isNarrowViewport()) {
+    state.uiPanels.leftOpen = false;
+  }
+  if (!state.uiPanels.graphOpen) closePopover();
+  syncPanelsUI({ renderCanvas: true });
+  if (state.uiPanels.graphOpen) renderGraph();
+}
+
+function setDetailOpen(open) {
+  state.uiPanels.detailOpen = Boolean(open);
+  if (state.uiPanels.detailOpen && isNarrowViewport()) {
+    state.uiPanels.leftOpen = false;
+  }
+  syncPanelsUI({ renderCanvas: true });
+}
+
+function openAboutModal() {
+  const modal = document.getElementById('about-modal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+function closeAboutModal() {
+  const modal = document.getElementById('about-modal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
 }
 
 // ============================================================
@@ -3785,6 +4124,28 @@ function selectCombo(cid, autoPlay = false) {
   state.comboPlaying = autoPlay;
   state.playing3d = true;
   stepper.classList.remove('hidden'); stepper.classList.add('flex');
+  if (autoPlay) {
+    state.uiPanels.detailOpen = true;
+    if (isNarrowViewport()) state.uiPanels.leftOpen = false;
+  }
+  updateComboStepperUI();
+  syncPlayBtn();
+  refreshAll();
+}
+
+function jumpToComboStep(targetIdx) {
+  const c = GRAPH_DATA.combos[state.activeComboId];
+  if (!c || targetIdx < 0 || targetIdx >= c.steps.length) return;
+  let flipped = false;
+  for (let i = 0; i < targetIdx; i++) {
+    const m = GRAPH_DATA.moves[c.steps[i].move];
+    if (m?.motion?.travel === 'cbl_right' || m?.motion?.travel === 'cbl_left_apache') flipped = !flipped;
+  }
+  state.slotFlipped = flipped;
+  state.comboStepIdx = targetIdx;
+  state.u3d = 0;
+  state.playing3d = true;
+  rhythm.reanchor(0);
   updateComboStepperUI();
   syncPlayBtn();
   refreshAll();
@@ -3834,18 +4195,12 @@ const RHYTHM_SAMPLES = [
   'voice_1', 'voice_2', 'voice_3', 'voice_5', 'voice_6', 'voice_7',
 ];
 
-const MOVE_PREVIEW_INSTRUMENTS = {
-  claves: true,  congas: true,  mic: true,
-  campana: false, bongos: false, timbales: false, guiro: false, maracas: false,
-  bass: false,   piano: false,  sax: false,
-};
-
 function isComboAudioMode() {
   return state.mode3d === 'combo' && Boolean(state.comboPlaying);
 }
 
 function getEffectiveInstruments() {
-  return isComboAudioMode() ? state.instruments : MOVE_PREVIEW_INSTRUMENTS;
+  return isComboAudioMode() ? state.instruments : state.moveInstruments;
 }
 
 const MASTER_GAIN_SCALE = 0.5;
@@ -4444,73 +4799,43 @@ const rhythm = {
 };
 
 function updateRhythmUI() {
-  const comboMode = isComboAudioMode();
   const effInst = getEffectiveInstruments();
+  const isMuted = !state.rhythmEnabled || state.rhythmVol <= 0.001;
 
-  const toggleBtn = document.getElementById('btn-rhythm-toggle');
-  const toggleIcon = document.getElementById('rhythm-toggle-icon');
-  const toggleText = document.getElementById('rhythm-toggle-text');
-  if (toggleBtn) {
-    if (state.rhythmEnabled) {
-      toggleBtn.className = 'px-2 py-1 rounded border border-[var(--success)] bg-[var(--success)] text-white font-medium inline-flex items-center gap-1 cursor-pointer transition';
-      toggleIcon.textContent = '🔊';
-      toggleText.textContent = 'Band On';
-    } else {
-      toggleBtn.className = 'px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] font-medium inline-flex items-center gap-1 cursor-pointer transition';
-      toggleIcon.textContent = '🔇';
-      toggleText.textContent = 'Band Off';
-    }
-  }
-
-  const badge = document.getElementById('rhythm-mode-badge');
-  if (badge) {
-    if (comboMode) {
-      badge.textContent = '🎵 Combo Band';
-      badge.style.borderColor = 'var(--success)';
-      badge.style.color = 'var(--success)';
-      badge.style.background = 'color-mix(in srgb, var(--success) 12%, var(--card))';
-    } else {
-      badge.textContent = '🔒 Move Mix · Full band on Play Combo';
-      badge.style.borderColor = 'var(--border)';
-      badge.style.color = 'var(--muted-foreground)';
-      badge.style.background = 'var(--card)';
-    }
+  const muteBtn = document.getElementById('btn-mute-toggle');
+  if (muteBtn) {
+    muteBtn.textContent = isMuted ? '🔇' : '🔊';
+    muteBtn.title = isMuted ? 'Unmute Salsa Band' : 'Mute Salsa Band';
+    muteBtn.style.opacity = isMuted ? '0.72' : '1';
   }
 
   document.querySelectorAll('[data-inst]').forEach(btn => {
     const inst = btn.dataset.inst;
     const on = Boolean(effInst[inst]);
-    btn.disabled = !comboMode;
+    btn.disabled = false;
     btn.classList.toggle('is-on', on);
-    btn.style.cursor = comboMode ? 'pointer' : 'not-allowed';
+    btn.style.cursor = 'pointer';
     if (on) {
-      btn.style.borderColor = state.rhythmEnabled ? (comboMode ? 'var(--primary)' : 'var(--warning)') : 'var(--border)';
-      btn.style.background = state.rhythmEnabled
-        ? (comboMode ? 'color-mix(in srgb, var(--primary) 16%, var(--card))' : 'color-mix(in srgb, var(--warning) 14%, var(--card))')
-        : 'var(--card)';
+      btn.style.borderColor = isMuted ? 'var(--border)' : 'var(--primary)';
+      btn.style.background = isMuted
+        ? 'var(--card)'
+        : 'color-mix(in srgb, var(--primary) 16%, var(--card))';
       btn.style.color = 'var(--foreground)';
-      btn.style.opacity = state.rhythmEnabled ? '1' : '0.82';
+      btn.style.opacity = isMuted ? '0.75' : '1';
     } else {
       btn.style.borderColor = 'var(--border)';
       btn.style.background = 'var(--background)';
       btn.style.color = 'var(--muted-foreground)';
-      btn.style.opacity = comboMode ? '0.7' : '0.38';
+      btn.style.opacity = '0.68';
     }
   });
 
-  document.querySelectorAll('[data-clave-dir]').forEach(btn => {
-    const active = btn.dataset.claveDir === state.claveDir;
-    btn.style.background = active ? 'var(--warning)' : 'var(--card)';
-    btn.style.color = active ? '#ffffff' : 'var(--muted-foreground)';
-    btn.style.fontWeight = active ? '700' : '500';
-  });
-
-  // Sync preset dropdown (enabled in Combo mode only)
+  // Sync preset dropdown (freely editable in all modes)
   const presetSel = document.getElementById('rhythm-preset');
   if (presetSel) {
-    presetSel.disabled = !comboMode;
-    presetSel.style.opacity = comboMode ? '1' : '0.45';
-    presetSel.style.cursor = comboMode ? 'pointer' : 'not-allowed';
+    presetSel.disabled = false;
+    presetSel.style.opacity = '1';
+    presetSel.style.cursor = 'pointer';
     let matched = 'custom';
     for (const [pid, pmap] of Object.entries(RHYTHM_PRESETS)) {
       if (Object.keys(pmap).every(k => Boolean(effInst[k]) === pmap[k])) {
@@ -4524,8 +4849,13 @@ function updateRhythmUI() {
   const volSlider = document.getElementById('rhythm-vol');
   const volLabel = document.getElementById('rhythm-vol-label');
   const volPct = Math.round(state.rhythmVol * 100);
-  if (volSlider && Number(volSlider.value) !== volPct) volSlider.value = String(volPct);
-  if (volLabel) volLabel.textContent = `${volPct}%`;
+  if (volSlider) {
+    if (Number(volSlider.value) !== volPct) volSlider.value = String(volPct);
+    volSlider.style.opacity = isMuted ? '0.5' : '1';
+  }
+  if (volLabel) {
+    volLabel.textContent = isMuted ? 'Mute' : `${volPct}%`;
+  }
 
   const statusEl = document.getElementById('rhythm-status');
   if (statusEl) {
@@ -4577,6 +4907,7 @@ function refreshAll() {
   hoverTip.style.display = 'none';
   renderPoseControlBar();
   renderStageCmdPanel();
+  syncPanelsUI();
   renderGraph();
   renderInspector();
   render3D();
@@ -4685,7 +5016,7 @@ function initUI() {
   document.getElementById('btn-prev-step').addEventListener('click', () => stepCombo(-1));
   document.getElementById('btn-next-step').addEventListener('click', () => stepCombo(1));
 
-  // Populate Family filter
+  // Populate Family filter (inside State Transition Graph header)
   const fSel = document.getElementById('family-filter');
   for (const [fid, fdef] of Object.entries(GRAPH_DATA.families)) {
     const opt = document.createElement('option');
@@ -4694,12 +5025,61 @@ function initUI() {
   }
   fSel.addEventListener('change', (e) => { state.familyFilter = e.target.value; renderGraph(); });
 
-  // Random Move button
-  document.getElementById('btn-random-move').addEventListener('click', () => {
-    const mids = Object.keys(GRAPH_DATA.moves);
-    const mid = mids[Math.floor(Math.random() * mids.length)];
-    const { startSt, endSt } = buildCanonicalStateForMove(mid);
-    exitComboToEdge(mid, startSt, endSt);
+  // Floating HUD panel toggles & mutual exclusion
+  document.getElementById('btn-left-collapse')?.addEventListener('click', () => setLeftOpen(false));
+  document.getElementById('btn-left-expand')?.addEventListener('click', () => setLeftOpen(true));
+  document.getElementById('btn-graph-toggle')?.addEventListener('click', () => setGraphOpen(true));
+  document.getElementById('btn-graph-collapse')?.addEventListener('click', () => setGraphOpen(false));
+  document.getElementById('btn-detail-toggle')?.addEventListener('click', () => setDetailOpen(!state.uiPanels.detailOpen));
+  document.getElementById('btn-detail-collapse')?.addEventListener('click', () => setDetailOpen(false));
+
+  // State Transition Graph bottom-left drag-to-resize (anchored top-right; double-click resets)
+  const graphResizeHandle = document.getElementById('graph-resize-handle');
+  const graphCardEl = document.getElementById('graph-card');
+  if (graphResizeHandle && graphCardEl) {
+    let resizingGraph = false, gStartX = 0, gStartY = 0, gStartW = 0, gStartH = 0;
+    graphResizeHandle.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const rect = graphCardEl.getBoundingClientRect();
+      resizingGraph = true;
+      gStartX = e.clientX;
+      gStartY = e.clientY;
+      gStartW = rect.width || 380;
+      gStartH = rect.height || 260;
+      graphResizeHandle.setPointerCapture?.(e.pointerId);
+    });
+    graphResizeHandle.addEventListener('pointermove', (e) => {
+      if (!resizingGraph) return;
+      const dx = e.clientX - gStartX;
+      const dy = e.clientY - gStartY;
+      // Pulling bottom-left corner left (dx < 0) widens; pulling down (dy > 0) heightens
+      state.uiPanels.graphWidth = gStartW - dx;
+      state.uiPanels.graphHeight = gStartH + dy;
+      syncPanelsUI({ renderCanvas: true });
+    });
+    const endGraphResize = () => { resizingGraph = false; };
+    graphResizeHandle.addEventListener('pointerup', endGraphResize);
+    graphResizeHandle.addEventListener('pointercancel', endGraphResize);
+    graphResizeHandle.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      state.uiPanels.graphWidth = null;
+      state.uiPanels.graphHeight = null;
+      syncPanelsUI({ renderCanvas: true });
+    });
+  }
+
+  // About CJS MH Modal (triggered from top-right About button or bottom-right FluidR3 GM link)
+  document.getElementById('btn-about')?.addEventListener('click', openAboutModal);
+  document.getElementById('rhythm-status')?.addEventListener('click', openAboutModal);
+  document.getElementById('btn-about-close')?.addEventListener('click', closeAboutModal);
+  const aboutModal = document.getElementById('about-modal');
+  aboutModal?.addEventListener('click', (e) => { if (e.target === aboutModal) closeAboutModal(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeAboutModal();
+      closePopover();
+    }
   });
 
   // Camera buttons
@@ -4726,14 +5106,25 @@ function initUI() {
   document.getElementById('bpm-preset').addEventListener('change', (e) => setBpmUI(Number(e.target.value)));
   document.getElementById('chk-loop').addEventListener('change', (e) => { state.loop3d = e.target.checked; });
 
-  // Salsa Rhythm Machine controls
-  document.getElementById('btn-rhythm-toggle').addEventListener('click', () => setRhythmEnabled(!state.rhythmEnabled));
+  // Salsa Rhythm Machine controls (All 11 instruments & presets unlocked in every mode)
+  document.getElementById('btn-mute-toggle')?.addEventListener('click', async () => {
+    const isMuted = !state.rhythmEnabled || state.rhythmVol <= 0.001;
+    if (isMuted) {
+      const restoreVol = state.lastNonZeroVol > 0.01 ? state.lastNonZeroVol : 0.30;
+      rhythm.setVolume(restoreVol);
+      await setRhythmEnabled(true);
+    } else {
+      if (state.rhythmVol > 0.01) state.lastNonZeroVol = state.rhythmVol;
+      await setRhythmEnabled(false);
+    }
+  });
   document.querySelectorAll('[data-inst]').forEach(btn => btn.addEventListener('click', async () => {
-    if (!isComboAudioMode()) return;
     const inst = btn.dataset.inst;
-    const nextOn = !state.instruments[inst];
-    state.instruments[inst] = nextOn;
-    if (nextOn && !state.rhythmEnabled) {
+    const targetMap = getEffectiveInstruments();
+    const nextOn = !targetMap[inst];
+    targetMap[inst] = nextOn;
+    if (nextOn && (!state.rhythmEnabled || state.rhythmVol <= 0.001)) {
+      if (state.rhythmVol <= 0.001) rhythm.setVolume(state.lastNonZeroVol > 0.01 ? state.lastNonZeroVol : 0.30);
       await setRhythmEnabled(true);
     } else {
       updateRhythmUI();
@@ -4743,16 +5134,12 @@ function initUI() {
       if (ok) rhythm.previewInstrument(inst);
     }
   }));
-  document.querySelectorAll('[data-clave-dir]').forEach(btn => btn.addEventListener('click', () => {
-    state.claveDir = btn.dataset.claveDir;
-    updateRhythmUI();
-  }));
   document.getElementById('rhythm-preset').addEventListener('change', async (e) => {
-    if (!isComboAudioMode()) return;
     const pmap = RHYTHM_PRESETS[e.target.value];
     if (!pmap) return;
-    Object.assign(state.instruments, pmap);
-    if (!state.rhythmEnabled) {
+    Object.assign(getEffectiveInstruments(), pmap);
+    if (!state.rhythmEnabled || state.rhythmVol <= 0.001) {
+      if (state.rhythmVol <= 0.001) rhythm.setVolume(state.lastNonZeroVol > 0.01 ? state.lastNonZeroVol : 0.30);
       await setRhythmEnabled(true);
     } else {
       updateRhythmUI();
@@ -4760,9 +5147,19 @@ function initUI() {
   });
   document.getElementById('rhythm-vol').addEventListener('input', (e) => {
     const pct = Number(e.target.value);
-    rhythm.setVolume(pct / 100);
-    const lbl = document.getElementById('rhythm-vol-label');
-    if (lbl) lbl.textContent = `${Math.round(pct)}%`;
+    const v = pct / 100;
+    rhythm.setVolume(v);
+    if (v > 0.001) {
+      state.lastNonZeroVol = v;
+      if (!state.rhythmEnabled) {
+        setRhythmEnabled(true);
+        return;
+      }
+    } else if (state.rhythmEnabled) {
+      setRhythmEnabled(false);
+      return;
+    }
+    updateRhythmUI();
   });
   // Preload & unlock Web Audio on the very first user gesture since Band is ON by default
   const unlockAudioOnce = () => {
@@ -4853,7 +5250,9 @@ function initUI() {
     if (!document.getElementById('global-search-wrap').contains(e.target)) searchDrop.classList.add('hidden');
   });
 
-  window.addEventListener('resize', render3D);
+  window.addEventListener('resize', () => {
+    syncPanelsUI({ renderCanvas: true });
+  });
   refreshAll();
   requestAnimationFrame(tick);
 }

@@ -276,7 +276,7 @@ stance_preps:
     foot_override: rev_cbl_L_back_left
 
   offset_L:
-    label: "Offset L (L 偏左)"
+    label: "Offset L"
     description: "Face-to-face Hammerlock offset: Leader shifts slightly to his left so L.R holds F.L behind F's right waist while L.L holds F.R"
     allowed_beats: [1, 5]
     compatible_positions: [hammerlock]
@@ -284,7 +284,7 @@ stance_preps:
     rel_override: { L_yaw_deg: 0, F_yaw_deg: 0, slot_offset: L_off_left }
 
   offset_R:
-    label: "Offset R (L 偏右)"
+    label: "Offset R"
     description: "Face-to-face Hammerlock offset: Leader shifts slightly to his right so L.L holds F.R behind F's left waist while L.R holds F.L"
     allowed_beats: [1, 5]
     compatible_positions: [hammerlock]
