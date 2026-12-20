@@ -1186,8 +1186,13 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
   const yA0 = carry ? wrapNear(aIsLeft ? carry.yawL : carry.yawR, b0.yaw) : b0.yaw;
   const yB0 = carry ? wrapNear(aIsLeft ? carry.yawR : carry.yawL, b0.yaw) : b0.yaw;
 
+  const isFRTLeader = !!opts.isFRightTurnLeader && role === 'L' && is123;
   // Beat 3 / 7 lands at endSt's standing foot (for Basic, F Turns, CBL, and Inside Turn far-end pivot!)
-  const PA2 = aIsLeft ? fEnd.L : fEnd.R;
+  // For Leader during open-position F Right/Left Turns, Beat 3 left foot recovers naturally to neutral (+0.02)
+  // so Leader stays upright & balanced on the ball of his foot instead of lunging +19cm forward past his ankles!
+  const PA2 = isFRTLeader
+    ? localToWorld(bEnd, 0.02, 0, -0.11)
+    : (aIsLeft ? fEnd.L : fEnd.R);
   const PBEnd = aIsLeft ? fEnd.R : fEnd.L;
 
   // For CBL & Inside Turn (F walking/turning 1-2-3): smooth compact steps along the slot (28-30% Beat 1, 62-66% Beat 2, 100% Beat 3) so knees stay tall & straight!
@@ -1196,21 +1201,19 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
   const cblTravel = pa2FwdCBL - pb0FwdCBL;
   const cblPoiseB = isFInsideTurnPivot ? PBEnd : (isFCBLPivot ? localToWorld(bEnd, 0.05, 0, -0.12) : PBEnd);
   const cblDir = Math.cos(b0.yaw) >= 0 ? 1 : -1;
-  // For F Right Turn: finish Beat 4 with unweighted left foot poised slightly BEHIND & left of standing right foot
+  // For F Right/Left Turn: finish Beat 4 with unweighted left foot poised slightly BEHIND & left of standing right foot
   // (ready to step back-left onto Beat 5 — never landing in front of the right foot!)
-  const frtPoiseB = isFRTPivot ? localToWorld(bEnd, -0.06, 0, -0.12) : PBEnd;
+  const frtPoiseB = isFPivot ? localToWorld(bEnd, -0.06, 0, -0.12) : PBEnd;
 
   // For L CBL / Inside Turn / Outside Turn (from cbl_prep): Beat 1 left foot steps strictly PARALLEL to Beat-7 right foot (symmetric across midline x=0, body -90° parallel to slot)!
-  // For F Right Turn: Beat 1 (PA1) lands directly on the Beat 3 pivot spot (PA2) with Basic-sized stride (except compact Reverse Shadow)!
+  // For F Right/Left Turn: Beat 1 (PA1) lands directly on the Beat 3 pivot spot (PA2) with Basic-sized stride (except compact Reverse Shadow)!
   const isShadowRevFRT_F = isFRTPivot && startSt.position === 'shadow_rev';
   const isShadowRevFRT_L = role === 'L' && is123 && startSt.position === 'shadow_rev' && endSt.position === 'shadow_rev';
   const PA1 = isShadowRevFRT_F
     ? localToWorld(b0, 0.04, 0, 0.11)
-    : isFRTPivot
+    : isFPivot
       ? PA2
-      : isFLTPivot
-        ? localToWorld(b0, 0.08, 0, 0.11)
-        : isFInsideTurnPivot
+      : isFInsideTurnPivot
           ? localToWorld(b0, pb0FwdCBL + cblTravel * 0.28, 0, 0.09)
           : isFCBLPivot
             ? localToWorld(b0, pb0FwdCBL + cblTravel * 0.30, 0, 0.11)
@@ -1228,7 +1231,8 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
                         ? localToWorld(b0, 0.06, 0, 0.11)
                         : localToWorld(b1, a1, 0, sideA * 0.11 + sa1);
   // For F Right Turn Beat 2: Basic-length forward stride (+0.24 in bEnd, 16cm ahead of PA1) angled to 2 o'clock (+38° CW)!
-  // For F Left Turn Beat 2: Left foot steps forward-right (+20° CW check into L's right hand spring) in b0!
+  // For F Left Turn Beat 2: Basic-length STRAIGHT forward stride (+0.24, -0.11 in bEnd — NO right-side sidestep!);
+  //   torso rotates +30° CW parallel to Leader's +30° right opening so F's left side naturally meets L's right-hand check wall & rebounds!
   // For F CBL Beat 2: Left foot steps smoothly just past midline (66% of travel, straight 0°!)
   // For F Inside Turn Beat 2: Left foot steps cleanly past midline (62% of travel, compact under hips) initiating CCW spin!
   // For L CBL / Inside Turn / Outside Turn Beat 2: Right foot takes compact off-slot break parallel to Beat-1 left foot!
@@ -1243,7 +1247,7 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
     : isFRTPivot
       ? localToWorld(bEnd, 0.24, 0, 0.07)
       : isFLTPivot
-        ? localToWorld(b0, 0.27, 0, 0.15)
+        ? localToWorld(bEnd, 0.24, 0, -0.11)
         : isFInsideTurnPivot
           ? localToWorld(b0, pb0FwdCBL + cblTravel * 0.62, 0, -0.04)
           : isFCBLPivot
@@ -1266,21 +1270,20 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
                             ? localToWorld(b0, 0.23, 0, 0.13)
                             : isLMirrorLT
                               ? localToWorld(b0, 0.23, 0, -0.18)
-                              : localToWorld(b2f, b2, 0, sideB * 0.11 + sb2);
+                              : localToWorld(b2f, isFRTLeader ? Math.max(b2, -0.11) : b2, 0, sideB * 0.11 + sb2);
 
   const angleLerp = (a, b, t) => a + (b - a) * t;
   const y1 = (isPivotSpin || isFCBLPivot || isOpenSlotSideBasic) ? b0.yaw : b1.yaw;
-  const y2 = isFRTPivot ? (b0.yaw + 38 * DEG) : (isFLTPivot ? (b0.yaw + 20 * DEG) : ((isLTurnAwayPivot || isFCBLPivot || isOpenSlotSideBasic) ? b0.yaw : b2f.yaw));
+  const y2 = isFRTPivot ? (b0.yaw + 38 * DEG) : (isFLTPivot ? (b0.yaw + 14 * DEG) : ((isLTurnAwayPivot || isFCBLPivot || isOpenSlotSideBasic) ? b0.yaw : b2f.yaw));
   const yEnd = bEnd.yaw;
 
-  // Ball-of-foot (腳球) pivot geometry: shoe spans -3.5cm heel to +10.5cm toe around ankle;
-  // ball of foot sits at +7.5cm (BALL_OFF=0.075) so the heel lifts into relevé (~2.4cm) and orbits around the pinned ball!
+  // Ball-of-foot (腳球) pivot geometry: ball of foot sits at +7.5cm (BALL_OFF=0.075) ahead of ankle
+  // so the heel lifts into relevé (~2.4cm) and orbits cleanly around the pinned ball!
   const BALL_OFF = 0.075;
   const ballA = [PA2[0] + Math.cos(y1) * BALL_OFF, 0, PA2[2] + Math.sin(y1) * BALL_OFF];
 
   // C1-continuous Catmull-Rom pelvis path synced to (8) 1 2 3 (4):
-  // Beats 1-2-3 land cleanly at 0.125, 0.375, 0.625; Beat 4/8 glides weight smoothly onto Foot A's axis!
-  const isFRTLeader = !!opts.isFRightTurnLeader && role === 'L' && is123;
+  // Beats 1-2-3 land cleanly at 0.125, 0.375, 0.625; Beat 4/8 glides weight smoothly onto Foot A's ball-of-foot axis!
   const isStartLOpenSlot = (role === 'L' && startSt.position === 'open_slot');
   const isEndLOpenSlot = (role === 'L' && endSt.position === 'open_slot');
   const C0 = carry ? carry.pelvis : (isStartLOpenSlot ? b0.pos : computeSettlePelvis(PB0, PA0, b0));
@@ -1297,12 +1300,14 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
       ? V.lerp(PA1, PB1, 0.54)
       : isFTravelPivot
         ? V.lerp(PA1, PB1, 0.55)
-        : V.lerp(PA1, PB1, isFRTPivot ? 0.56 : (isFPivot ? 0.66 : (isFRTLeader ? 0.58 : 0.62)));
-  const C3 = isFRTPivot
-    ? [PA2[0] + Math.cos(y1) * 0.015, 0, PA2[2] * 0.86 + bEnd.pos[2] * 0.14]
-    : isFPivot
-      ? V.lerp(PB1, ballA, 0.35)
-      : isFInsideTurnPivot
+        : V.lerp(PA1, PB1, isFPivot ? 0.58 : (isFRTLeader ? 0.62 : 0.62));
+  // Authentic Salsa On2 ball-of-foot (腳球) poise on Beat 3:
+  // - Follower stacks pelvis +5.0cm ahead of ankle (directly over her spinning ballA = +7.5cm!) — upright & agile!
+  // - Leader recovers onto his left ball of foot (+5.5cm ahead of Beat 3 PA2, 72% weighted over left foot) — zero forward lunge!
+  const fBallPoise = stateDistance(endSt) < 0.52 ? 0.015 : 0.050;
+  const C3 = isFPivot
+    ? [PA2[0] + Math.cos(y1) * fBallPoise, 0, PA2[2] * 0.86 + bEnd.pos[2] * 0.14]
+    : isFInsideTurnPivot
         ? V.lerp(PB1, PA2, 0.58)
         : isFCBLPivot
           ? V.lerp(PB1, PA2, 0.84)
@@ -1310,13 +1315,15 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
             ? PA2
             : isOpenSlotSideBasic
               ? V.lerp(bEnd.pos, PA2, 0.14)
-              : (isFRTLeader ? V.add(V.lerp(PB1, PA2, 0.92), V.mul(b0.fwd, 0.18)) : V.lerp(PB1, PA2, 0.64));
-  // After F Right Turn spin finishes on Beat 4, settle pelvis slightly BACK behind PA2 (+0.02 vs +0.08) toward rear-left Beat 5 step!
+              : (isFRTLeader ? [PA2[0] + b0.fwd[0] * 0.055, 0, PA2[2] * 0.72 + PB1[2] * 0.28] : V.lerp(PB1, PA2, 0.64));
+  // After F Right/Left Turn spin finishes on Beat 4, settle pelvis softly back toward rear-left Beat 5 step while keeping athletic ball-of-foot poise!
   const CEnd = isEndLOpenSlot
     ? bEnd.pos
-    : isFRTPivot
-      ? localToWorld(bEnd, 0.02, 0, 0.01)
-      : computeSettlePelvis(PA2, isFTravelPivot ? cblPoiseB : ((isPivotSpin || isLInsideTurn) ? PBEnd : PB1), bEnd);
+    : isFPivot
+      ? localToWorld(bEnd, 0.04, 0, 0.00)
+      : isFRTLeader
+        ? [PA2[0] + b0.fwd[0] * 0.035, 0, PA2[2] * 0.72 + PB1[2] * 0.28]
+        : computeSettlePelvis(PA2, isFTravelPivot ? cblPoiseB : ((isPivotSpin || isLInsideTurn) ? PBEnd : PB1), bEnd);
   const pelvisKeys = isFRTPivot ? [
     [0.00, C0],
     [0.24, C1],
@@ -1324,12 +1331,12 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
     [0.63, C3],
     [0.86, C3],
     [1.00, CEnd],
-  ] : isFPivot ? [
+  ] : isFLTPivot ? [
     [0.00, C0],
     [0.14, C1],
     [0.38, C2],
-    [0.56, C3],
-    [0.80, V.lerp(PA2, CEnd, 0.55)],
+    [0.58, C3],
+    [0.84, C3],
     [1.00, CEnd],
   ] : isFInsideTurnPivot ? [
     [0.00, C0],
@@ -1376,7 +1383,7 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
     [0.86, V.lerp(C3, CEnd, 0.72)],
     [1.00, CEnd],
   ];
-  const pelvisPos = evalSplineKeys(u, pelvisKeys, isFRTPivot ? 0.36 : 0.44);
+  const pelvisPos = evalSplineKeys(u, pelvisKeys, isFPivot ? 0.36 : 0.44);
   pelvisPos[1] = 0;
 
   // Strictly 3 steps per half-bar aligned to (8) 1 2 3 (4) / (4) 5 6 7 (8) [8& -> 4& = 4.0 exact beats]:
@@ -1388,13 +1395,14 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
   const step3Dist = V.len(V.sub(PA2, PA1));
   const step3LiftH = isOpenSlotSideBasic ? 0.034 : (step3Dist < 0.03 ? 0.030 : 0.052);
   const step1LiftH = isOpenSlotSideBasic ? 0.034 : 0.050;
-  const spinReleveEnv = isFPivot ? (smoothstep(clamp((u - 0.50) / 0.10, 0, 1)) * (1 - smoothstep(clamp((u - 0.88) / 0.10, 0, 1)))) : 0;
+  const releveStart = isFLTPivot ? 0.48 : 0.50;
+  const spinReleveEnv = isFPivot ? (smoothstep(clamp((u - releveStart) / 0.10, 0, 1)) * (1 - smoothstep(clamp((u - 0.88) / 0.10, 0, 1)))) : 0;
   let heelLiftA = 0;
 
   let posA, liftA = 0, yawA;
   if (isPivotSpin) {
-    const p3Start = isFRTPivot ? 0.50 : (isFPivot ? 0.44 : 0.46);
-    const p3End = isFRTPivot ? 0.62 : (isFPivot ? 0.58 : 0.625);
+    const p3Start = isFRTPivot ? 0.50 : (isFLTPivot ? 0.48 : 0.46);
+    const p3End = isFRTPivot ? 0.62 : (isFLTPivot ? 0.60 : 0.625);
     if (u <= 0.00) {
       posA = PA0; yawA = yA0;
     } else if (u < 0.125) {
@@ -1404,10 +1412,11 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
       yawA = angleLerp(yA0, y1, smoothstep(t));
     } else if (u <= p3Start) {
       posA = PA1; yawA = y1;
-    } else if (isFRTPivot && step3Dist < 0.02) {
-      // Pure ball-of-foot (腳球) 360° pivot: ballA stays 100% pinned on the floor while heel rises ~2.4cm and orbits around ballA!
-      const t = clamp((u - 0.50) / 0.12, 0, 1);
-      yawA = u < 0.62 ? angleLerp(y1, bCur.yaw, smoothstep(t)) : bCur.yaw;
+    } else if (isFPivot && step3Dist < 0.02) {
+      // Pure ball-of-foot (腳球) 360° pivot (CW Right Turn & CCW Left Turn):
+      // ballA stays 100% pinned on the floor (0.00cm drift) while heel rises ~2.4cm into relevé and orbits around ballA!
+      const t = clamp((u - p3Start) / (p3End - p3Start), 0, 1);
+      yawA = u < p3End ? angleLerp(y1, bCur.yaw, smoothstep(t)) : bCur.yaw;
       posA = [ballA[0] - Math.cos(yawA) * BALL_OFF, 0, ballA[2] - Math.sin(yawA) * BALL_OFF];
       heelLiftA = 0.024 * spinReleveEnv;
       liftA = heelLiftA;
@@ -1477,9 +1486,9 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
 
   let posB, liftB = 0, yawB;
   if (isPivotSpin) {
-    const liftStart = isLTurnAwayPivot ? 0.64 : (isFRTPivot ? 0.56 : 0.54);
-    const liftEnd = isLTurnAwayPivot ? 0.94 : (isFRTPivot ? 0.96 : 0.91);
-    const targetPBEnd = isFRTPivot ? frtPoiseB : PBEnd;
+    const liftStart = isLTurnAwayPivot ? 0.64 : (isFRTPivot ? 0.56 : 0.50);
+    const liftEnd = isLTurnAwayPivot ? 0.94 : (isFRTPivot ? 0.96 : 0.94);
+    const targetPBEnd = isFPivot ? frtPoiseB : PBEnd;
     if (u <= 0.20) {
       posB = PB0; yawB = yB0;
     } else if (u < 0.375) {
@@ -1488,20 +1497,20 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
       liftB = arcLift(t, 0.048);
       yawB = angleLerp(yB0, y2, smoothstep(t));
     } else if (u <= liftStart) {
-      // Planted at Beat 2 prep (F 2-o'clock / L right side-step) pushing off into Beat 2.5->3 pivot
+      // Planted at Beat 2 prep (F 2-o'clock / F checked spring / L right side-step) pushing off into Beat 2.5->3 pivot
       posB = PB1; yawB = y2;
     } else if (u < liftEnd) {
-      // Unweighted free foot lifts & collects tightly beside the pivoting ankle to minimize rotational inertia!
+      // Unweighted free foot lifts & collects tightly beside the pivoting ballA to minimize rotational inertia!
       const t = (u - liftStart) / (liftEnd - liftStart);
       const wIn = smoothstep(clamp(t / 0.28, 0, 1));
       const wOut = smoothstep(clamp((t - 0.68) / 0.32, 0, 1));
       const orbitPt = isLTurnAwayPivot
         ? localToWorld(dancerBasis(pelvisPos, bCur.yaw), -0.06, 0, 0.14)
-        : isFRTPivot
+        : isFPivot
           ? localToWorld(dancerBasis(ballA, bCur.yaw), -0.04, 0, -0.105)
           : localToWorld(dancerBasis(pelvisPos, bCur.yaw), 0.06, 0, -0.13);
       posB = V.lerp(V.lerp(PB1, orbitPt, wIn), targetPBEnd, wOut);
-      liftB = isFRTPivot ? (0.032 * (Math.sin(t * Math.PI) ** 1.4)) : (0.044 * Math.sin(t * Math.PI));
+      liftB = isFPivot ? (0.032 * (Math.sin(t * Math.PI) ** 1.4)) : (0.044 * Math.sin(t * Math.PI));
       yawB = angleLerp(y2, yEnd, smoothstep(t));
     } else {
       posB = targetPBEnd; yawB = yEnd;
@@ -1602,11 +1611,13 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
   };
   const pelvisDip = isFRTPivot
     ? (-0.008 * softBounce(u, 0.26, 0.12) - 0.015 * softBounce(u, 0.50, 0.13) + 0.004 * spinReleveEnv - 0.011 * softBounce(u, 0.92, 0.14))
-    : -0.013 * (
-        0.85 * softBounce(u, 0.14, 0.12) +
-        1.00 * softBounce(u, 0.39, 0.13) +
-        0.90 * softBounce(u, 0.64, 0.15)
-      );
+    : isFLTPivot
+      ? (-0.008 * softBounce(u, 0.14, 0.11) - 0.015 * softBounce(u, 0.41, 0.13) + 0.004 * spinReleveEnv - 0.011 * softBounce(u, 0.90, 0.14))
+      : -0.013 * (
+          0.85 * softBounce(u, 0.14, 0.12) +
+          1.00 * softBounce(u, 0.39, 0.13) +
+          0.90 * softBounce(u, 0.64, 0.15)
+        );
 
   // Delayed Cuban-motion hip sway (continues settling smoothly into Foot A's hip across Beat 4 / Beat 8!)
   const wsA = aIsLeft ? -1 : 1;
@@ -1629,17 +1640,26 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
           [0.88, wsA * 0.018],
           [1.00, endWS],
         ], 0.40)
-      : evalSplineKeys(u, [
-          [0.00, startWS],
-          [0.16, wsA * 0.030],
-          [0.42, -wsA * 0.034],
-          [0.68, wsA * ((isPivotSpin || isFTravelPivot) ? 0.016 : 0.034)],
-          [1.00, endWS],
-        ], 0.44);
+      : isFLTPivot
+        ? evalSplineKeys(u, [
+            [0.00, startWS],
+            [0.16, wsA * 0.024],
+            [0.40, -wsA * 0.024],
+            [0.68, wsA * 0.006],
+            [0.86, wsA * 0.018],
+            [1.00, endWS],
+          ], 0.40)
+        : evalSplineKeys(u, [
+            [0.00, startWS],
+            [0.16, wsA * 0.030],
+            [0.42, -wsA * 0.034],
+            [0.68, wsA * ((isPivotSpin || isFTravelPivot) ? 0.016 : 0.034)],
+            [1.00, endWS],
+          ], 0.44);
 
   const footA = [posA[0], liftA, posA[2]];
   const footB = [posB[0], liftB, posB[2]];
-  const finalPB = isFTravelPivot ? cblPoiseB : (isFRTPivot ? frtPoiseB : ((isPivotSpin || isOpenSlotSideBasic || isLRightTurn270OpenSlot || isLInsideTurn) ? PBEnd : PB1));
+  const finalPB = isFTravelPivot ? cblPoiseB : (isFPivot ? frtPoiseB : ((isPivotSpin || isOpenSlotSideBasic || isLRightTurn270OpenSlot || isLInsideTurn) ? PBEnd : PB1));
   const finalYB = (isPivotSpin || isFTravelPivot || isOpenSlotSideBasic || isLRightTurn270OpenSlot || isLInsideTurn) ? yEnd : (isTurning ? evalNominal(0.58).yaw : y2);
   return {
     basis: dancerBasis(pelvisPos, bCur.yaw),
@@ -1905,28 +1925,28 @@ function buildNominalBodyEvaluator(move, startSt, endSt, slotFlipped) {
             extraSlideYawL = (style === 'f_right_turn_L' ? 14 : (isCloseEnd ? -18 : -14)) * DEG * reachW;
           }
         } else if (isFLT) {
-          // Beat 2 (0.375..0.48): stay back & angle +20° CW parallel check with F; Beat 2.5->3 (0.50..0.90): follow through into leading shoulder!
-          const reachW = smoothstep(clamp((t - 0.52) / 0.14, 0, 1)) * (1 - smoothstep(clamp((t - 0.78) / 0.16, 0, 1)));
-          extraApproachL = 0.035 * reachW;
+          // Beat 2 (0.375..0.46): Leader steps back-right and opens calmly to +30° CW parallel with F (NO forward push/lunge!);
+          // Beat 2.5->3: F rebounds off L's calm right-hand check wall while L recovers upright onto his left ball-of-foot!
+          extraApproachL = 0;
           extraSlideYawL = (style === 'f_left_turn_R'
             ? evalSplineKeys(t, [
                 [0.00, 0],
-                [0.14, 0],
-                [0.36, 13],
-                [0.48, 20],
-                [0.62, -18],
-                [0.78, -15],
-                [0.93, 0],
+                [0.14, 4],
+                [0.37, 29],
+                [0.46, 30],
+                [0.64, -10],
+                [0.80, -8],
+                [0.94, 0],
                 [1.00, 0],
               ], 0.42)
             : evalSplineKeys(t, [
                 [0.00, 0],
-                [0.14, 0],
-                [0.36, 13],
-                [0.48, 20],
-                [0.64, 18],
-                [0.80, 10],
-                [0.93, 0],
+                [0.14, 4],
+                [0.37, 29],
+                [0.46, 30],
+                [0.64, 14],
+                [0.80, 8],
+                [0.94, 0],
                 [1.00, 0],
               ], 0.42)
           ) * DEG;
@@ -2019,19 +2039,13 @@ function buildNominalBodyEvaluator(move, startSt, endSt, slotFlipped) {
           const spinBell = 0.45 * smoother(spinS) + 0.55 * smoothstep(spinS);
           fProg = clamp(0.105 * smoother(prepS) + 0.895 * spinBell, 0, 1);
         } else if (style.startsWith('f_left_turn') && turns.F_deg === -360) {
-          // (8) 1 2 3 (4): Beat 2 (0.375..0.475) winds +20° CW into check -> Beat 2.5 (0.500) spring rebounds -> Beat 3 (0.625) passes -180° under L's overhead hand -> Beat 4 (0.875-0.90) finishes -360°!
-          fProg = clamp(evalSplineKeys(t, [
-            [0.000, 0.000],
-            [0.125, 0.000],
-            [0.375, -0.042],
-            [0.475, -0.0556],
-            [0.500, -0.035],
-            [0.625, 0.415],
-            [0.750, 0.805],
-            [0.875, 0.985],
-            [0.910, 1.000],
-            [1.000, 1.000],
-          ], 0.42), -0.08, 1);
+          // Analytic unimodal C2-continuous On2 Checked-Spring Left Turn curve:
+          // Beat 1-2 (0.14..0.46): F steps straight forward while her left side coils smoothly +30° CW (fProg = -0.0833) parallel to L's +30° check wall;
+          // Beat 2.5-3-4 (0.46..0.94): F rebounds elastically off L's anchored right hand in a single bell-shaped CCW spin peaking through Beat 3!
+          const coilS = clamp((t - 0.14) / 0.30, 0, 1);
+          const spinS = clamp((t - 0.46) / 0.48, 0, 1);
+          const spinBell = 0.45 * smoother(spinS) + 0.55 * smoothstep(spinS);
+          fProg = clamp(-0.0833 * smoother(coilS) + 1.0833 * spinBell, -0.10, 1);
         }
         const yaw = baseYawF + posYawF0 + fYaw0 + ((turns.F_deg * DEG) + (fYaw1 - fYaw0)) * fProg + extraYawF;
         return dancerBasis([dirSign * dist, 0, 0], yaw);
@@ -3257,65 +3271,56 @@ function evaluateStandardMove3D(move, startSt, endSt, slotFlipped, u, carry, tr,
     const isFLTStyle = style.startsWith('f_left_turn');
     const turnSign = isFLTStyle ? -1 : 1;
     // Hand leads ahead of F's nose tracing a compact crown halo directly over F's spin axis:
-    // For Right Turn: compact dinner-plate halo centered slightly forward over forehead/crown (+4cm fwd, +13cm above skull)
-    // so Leader's forearm NEVER clips F's head and both elbows stay softly bent!
+    // Both Right Turn (CW) and Left Turn (CCW) share the same head-clear bus-strap crown perimeter
+    // (+5.5cm front -> +10.3cm over occiput) so Leader's forearm NEVER clips F's head and both elbows stay softly bent!
     const leadEnv = isFLTStyle
-      ? Math.sin(Math.PI * smoothstep(clamp((u - 0.50) / 0.38, 0, 1)))
+      ? (Math.sin(Math.PI * smoothstep(clamp((u - 0.44) / 0.46, 0, 1))) ** 1.2)
       : (Math.sin(Math.PI * smoothstep(clamp((u - 0.42) / 0.48, 0, 1))) ** 1.2);
     const fYawRel = F.yaw - baseYawF;
-    const haloTheta = fYawRel + turnSign * (isFLTStyle ? 72 : 42) * DEG * leadEnv;
     const evalHaloPoint = (fSide) => {
-      const sameSide = (fSide * turnSign) > 0; // F.L in left turn, F.R in right turn
-      const th = isFLTStyle ? haloTheta : (fYawRel + (fSide > 0 ? 42 : 12) * DEG * leadEnv);
+      const sameSide = (fSide * turnSign) > 0; // F.R in right turn, F.L in left turn
+      // Always bias toward the connected hand's own shoulder side (+fSide): in same-side turns it leads F's nose (+42°),
+      // and in opposite-side turns (f_lt_L: L.L-F.R CCW) it glides past F's left-ear entry & stays over F.R's crown half!
+      const th = fYawRel + fSide * (sameSide ? 42 : 34) * DEG * leadEnv;
       const c = Math.cos(th), sT = Math.sin(th);
-      if (isFLTStyle) {
-        const rFwd = c >= 0 ? 0.165 : 0.132;
-        const rSide = 0.170;
-        const earDip = sameSide ? 0.115 * Math.max(0, sT * turnSign) * clamp((c + 0.35) / 0.55, 0, 1) : 0;
-        const y = (fHeadTop + (sameSide ? 0.048 : 0.056)) - earDip;
-        return {
-          pt: localToWorld(bF0, rFwd * c, y, rSide * sT),
-          minY: (c < -0.20 || !sameSide) ? (fHeadTop + 0.032) : -99,
-        };
-      }
-      // Authentic compact bus-strap halo right over F's forehead/crown perimeter
-      const rFwd = c >= 0 ? 0.145 : 0.095;
-      const rSide = 0.165;
-      // Front half (c>0): compact bus-strap height (+5.5cm above skull -> ~1.78m) so upper arm stays horizontal & forearm vertical;
-      // Back half (c<0): rises smoothly over crown (+10cm -> ~1.83m) so bus-strap forearm clears brow/skull 360° without clamping L!
-      const y = fHeadTop + 0.055 + 0.048 * Math.max(0, -c) + 0.018 * Math.max(0, 1 - Math.abs(c));
+      // Continuous tilted Ear-to-Crown 3D spiral (zero two-stage "elevator up then circle"!):
+      // - Front entry/exit (c=+1): ~1.65m ear/temple height (15cm lower than old flat ceiling!) with ~21cm lateral clearance;
+      // - Passing ear (c=0): rises gracefully through ~1.76m hairline height so Leader's forearm never grazes F's temple;
+      // - Crown sweep behind head (c=-1): reaches ~1.835m (+10cm over skull) so BOTH forearms clear >=15cm!
+      const crownW = smoothstep(clamp(((sameSide ? 0.92 : 1.02) - c) / 1.58, 0, 1));
+      const rFwd = c >= 0 ? 0.165 : 0.106;
+      const rSide = 0.184 + 0.026 * (1 - crownW);
+      const y = (fHeadTop - (sameSide ? 0.085 : 0.062)) + (sameSide ? 0.185 : 0.162) * crownW;
       return {
-        pt: localToWorld(bF0, 0.015 + rFwd * c, y, rSide * sT),
-        minY: fHeadTop + 0.050 + 0.038 * Math.max(0, -c),
+        pt: localToWorld(bF0, 0.018 + rFwd * c, y, rSide * sT),
+        minY: (fHeadTop - (sameSide ? 0.095 : 0.070)) + (sameSide ? 0.188 : 0.165) * crownW,
       };
     };
     const evalFRTLeadArc = (startPt, endPt, lSide, fSide, uOverride = u) => {
       const halo = evalHaloPoint(fSide);
       const startedHigh = hasHighSide(startSt.hand_high || 'none', lSide < 0 ? 'L' : 'R');
-      // Continuous C1 prep arc (Beat 1 gentle circular lift -> Beat 2 2-o'clock shoulder-to-forehead prep, zero stop!)
-      const cueY = startedHigh ? Math.max(1.48, startPt[1]) : 1.40;
+      // Single continuous chest -> right-ear -> crown spiral (zero premature lift above forehead!):
+      const cueY = startedHigh ? Math.max(1.44, startPt[1]) : 1.24;
       const shCuePt = clampHandReach(V.mul(V.add(localToWorld(L, 0.28, cueY, lSide * 0.14), localToWorld(F, 0.24, cueY, fSide * 0.14)), 0.5), lSide, fSide);
-      const prep2Y = startedHigh ? Math.max(1.56, startPt[1]) : 1.56;
-      const prep2Pt = clampHandReach(localToWorld(bF0, 0.19, prep2Y, 0.09 + fSide * 0.04), lSide, fSide);
+      const prep2Y = startedHigh ? Math.max(1.52, startPt[1]) : 1.48;
+      const prep2Pt = clampHandReach(localToWorld(bF0, 0.18, prep2Y, 0.14 + fSide * 0.05), lSide, fSide);
       const prepArc = evalSplineKeys(uOverride, [
         [0.00, startPt],
         [0.25, shCuePt],
         [0.48, prep2Pt],
         [0.64, halo.pt],
       ], 0.42);
-      // Smooth C2 blend onto crown halo (u=0.34..0.58) and graceful early Beat-4 descent (u=0.76..1.00) with zero-slope sin^2 clearance!
-      const inT = clamp((uOverride - 0.34) / 0.24, 0, 1);
+      // Smooth C2 blend directly into ear-level spiral entry (u=0.36..0.60) and graceful Beat-4 descent (u=0.76..1.00)
+      const inT = clamp((uOverride - 0.36) / 0.24, 0, 1);
       const outT = clamp((uOverride - 0.76) / 0.24, 0, 1);
       const wIn = smoother(inT);
       const wOut = 0.5 * smoother(outT) + 0.5 * smoothstep(outT);
-      const sideLiftIn = 0.05 * (Math.sin(Math.PI * inT) ** 2) * fSide;
-      const upLiftIn = 0.025 * (Math.sin(Math.PI * inT) ** 2);
-      const sideClearOut = 0.05 * (Math.sin(Math.PI * outT) ** 2) * fSide;
-      const upLiftOut = 0.018 * (Math.sin(Math.PI * outT) ** 2);
+      const sideLiftIn = 0.045 * (Math.sin(Math.PI * inT) ** 2) * fSide;
+      const sideClearOut = 0.055 * (Math.sin(Math.PI * outT) ** 2) * fSide;
       let raw = V.lerp(prepArc, halo.pt, wIn);
-      raw = [raw[0] + bF0.right[0] * sideLiftIn, raw[1] + upLiftIn, raw[2] + bF0.right[2] * sideLiftIn];
+      raw = [raw[0] + bF0.right[0] * sideLiftIn, raw[1], raw[2] + bF0.right[2] * sideLiftIn];
       raw = V.lerp(raw, endPt, wOut);
-      raw = [raw[0] + bF0.right[0] * sideClearOut, raw[1] + upLiftOut, raw[2] + bF0.right[2] * sideClearOut];
+      raw = [raw[0] + bF0.right[0] * sideClearOut, raw[1], raw[2] + bF0.right[2] * sideClearOut];
       const haloW = wIn * (1 - wOut);
       // C2-continuous minY ceiling (NEVER steps discontinuously at any threshold!)
       const minY = raw[1] + Math.max(0, halo.minY - raw[1]) * (haloW * haloW);
@@ -3323,12 +3328,8 @@ function evaluateStandardMove3D(move, startSt, endSt, slotFlipped, u, carry, tr,
     };
     const evalOffHandRelease = (lKey, fKey, lSide, fSide, wasHeld) => {
       // Professional On2 ready-frame poise: Follower's free hand rests lightly in front of sternum/lower chest so her elbow drops straight down beside ribs (never wings into Leader!)
-      const freeL = isFLTStyle
-        ? anchorWorld('free_low', L, F, 'L', lSide)
-        : localToWorld(L, 0.16, 1.06, lSide * 0.18);
-      const freeF = isFLTStyle
-        ? anchorWorld('free_low', L, F, 'F', fSide)
-        : localToWorld(F, 0.26, 1.24, fSide * 0.06);
+      const freeL = localToWorld(L, 0.16, 1.06, lSide * 0.18);
+      const freeF = localToWorld(F, 0.26, 1.24, fSide * 0.06);
       if (wasHeld) {
         if (u < 0.26) {
           const rp = smoother(clamp((u - 0.04) / 0.22, 0, 1));
@@ -3342,17 +3343,11 @@ function evaluateStandardMove3D(move, startSt, endSt, slotFlipped, u, carry, tr,
           hands[fKey] = V.lerp(freeF, tEnd.hands[fKey], cp);
         }
       } else {
-        if (!isFLTStyle) {
-          const poiseW = Math.sin(Math.PI * smoothstep(clamp((u - 0.04) / 0.92, 0, 1))) ** 1.15;
-          const baseL = V.lerp(tStart.hands[lKey], tEnd.hands[lKey], smoother(clamp((u - 0.65) / 0.35, 0, 1)));
-          const baseF = V.lerp(tStart.hands[fKey], tEnd.hands[fKey], smoother(clamp((u - 0.65) / 0.35, 0, 1)));
-          hands[lKey] = V.lerp(baseL, freeL, poiseW * 0.90);
-          hands[fKey] = V.lerp(baseF, freeF, poiseW);
-        } else {
-          const cp = smoother(clamp((u - 0.72) / 0.28, 0, 1));
-          hands[lKey] = V.lerp(tStart.hands[lKey], tEnd.hands[lKey], cp);
-          hands[fKey] = V.lerp(tStart.hands[fKey], tEnd.hands[fKey], cp);
-        }
+        const poiseW = Math.sin(Math.PI * smoothstep(clamp((u - 0.04) / 0.92, 0, 1))) ** 1.15;
+        const baseL = V.lerp(tStart.hands[lKey], tEnd.hands[lKey], smoother(clamp((u - 0.65) / 0.35, 0, 1)));
+        const baseF = V.lerp(tStart.hands[fKey], tEnd.hands[fKey], smoother(clamp((u - 0.65) / 0.35, 0, 1)));
+        hands[lKey] = V.lerp(baseL, freeL, poiseW * 0.90);
+        hands[fKey] = V.lerp(baseF, freeF, poiseW);
       }
     };
 
@@ -3362,19 +3357,20 @@ function evaluateStandardMove3D(move, startSt, endSt, slotFlipped, u, carry, tr,
     //   - L-L stays LOW in front underneath R-R on u≈0..0.58 (as F.L swings across front), then ascends on Leader's LEFT (-Z) side
     //     and sweeps CW over crown on u≈0.62..0.92 (as F.L swings -Z -> back -> front), landing cleanly ON TOP!
     // Result: two-blade alternating crown sweep on opposite sides of F's head -> zero arm tangling, zero head clip!
-    const evalCrownPt = (theta, yOff = 0.060) => {
+    const evalCrownPt = (theta, yOff = 0.052) => {
       const c = Math.cos(theta), sT = Math.sin(theta);
-      const rFwd = c >= 0 ? 0.148 : 0.098;
-      const rSide = 0.168;
-      const y = fHeadTop + yOff + 0.045 * Math.max(0, -c) + 0.018 * Math.max(0, 1 - Math.abs(c));
+      const crownW = smoothstep(clamp((0.92 - c) / 1.58, 0, 1));
+      const rFwd = c >= 0 ? 0.166 : 0.116;
+      const rSide = 0.194 + 0.018 * (1 - crownW);
+      const y = (fHeadTop - 0.032) + (yOff + 0.062) * crownW;
       return localToWorld(bF0, 0.015 + rFwd * c, y, rSide * sT);
     };
     const evalRRFirstSweep = (startPt, endPt, uCur = u) => {
-      const cuePt = clampHandReach(localToWorld(bF0, 0.22, 1.40, 0.10), 1, 1);
-      const prepPt = clampHandReach(localToWorld(bF0, 0.18, 1.56, 0.20), 1, 1);
+      const cuePt = clampHandReach(localToWorld(bF0, 0.22, 1.24, 0.12), 1, 1);
+      const prepPt = clampHandReach(localToWorld(bF0, 0.18, 1.50, 0.21), 1, 1);
       const s1 = clamp((uCur - 0.44) / 0.34, 0, 1);
       const p1 = 0.5 * smoothstep(s1) + 0.5 * smoother(s1);
-      const halo1 = evalCrownPt((35 + 295 * p1) * DEG, 0.060);
+      const halo1 = evalCrownPt((35 + 295 * p1) * DEG, 0.052);
       const preArc = evalSplineKeys(uCur, [
         [0.00, startPt],
         [0.24, cuePt],
@@ -3388,12 +3384,13 @@ function evaluateStandardMove3D(move, startSt, endSt, slotFlipped, u, carry, tr,
       const inA = Math.sin(Math.PI * inT) ** 2;
       const outA = Math.sin(Math.PI * outT) ** 2;
       let raw = V.lerp(preArc, halo1, wIn);
-      raw = [raw[0] + bF0.right[0] * (0.06 * inA), raw[1] + 0.015 * inA, raw[2] + bF0.right[2] * (0.06 * inA)];
+      raw = [raw[0] + bF0.right[0] * (0.06 * inA), raw[1], raw[2] + bF0.right[2] * (0.06 * inA)];
       raw = V.lerp(raw, endPt, wOut);
       // Descend clearly along Leader's RIGHT (+Z = -bF0.right) side so descending R-R stays wide of ascending L-L on -Z!
-      raw = [raw[0] - bF0.right[0] * (0.14 * outA), raw[1] + 0.02 * outA, raw[2] - bF0.right[2] * (0.14 * outA)];
+      raw = [raw[0] - bF0.right[0] * (0.14 * outA), raw[1] + 0.01 * outA, raw[2] - bF0.right[2] * (0.14 * outA)];
       const haloW = wIn * (1 - wOut);
-      const minY = raw[1] + Math.max(0, (fHeadTop + 0.058) - raw[1]) * (haloW * haloW);
+      const crownW1 = smoothstep(clamp((0.92 - Math.cos((35 + 295 * p1) * DEG)) / 1.58, 0, 1));
+      const minY = raw[1] + Math.max(0, (fHeadTop - 0.036 + 0.095 * crownW1) - raw[1]) * (haloW * haloW);
       return clampHandReach(raw, 1, 1, 0.630, minY);
     };
     const evalLLSecondSweep = (lowStartPt, endPt, uStartLow, uCur = u) => {
@@ -3405,8 +3402,8 @@ function evaluateStandardMove3D(move, startSt, endSt, slotFlipped, u, carry, tr,
       // Keep L-L crown halo right over F's crown perimeter so bus-strap vertical forearm clears F's head 360°!
       const th2 = (82 + 278 * p2) * DEG;
       const c2 = Math.cos(th2), sT2 = Math.sin(th2);
-      const rFwd2 = c2 >= 0 ? 0.140 : 0.092;
-      const halo2 = localToWorld(bF0, 0.010 + rFwd2 * c2, fHeadTop + 0.085 + 0.032 * Math.max(0, -c2), 0.168 * sT2);
+      const rFwd2 = c2 >= 0 ? 0.145 : 0.104;
+      const halo2 = localToWorld(bF0, 0.012 + rFwd2 * c2, fHeadTop + 0.084 + 0.036 * Math.max(0, -c2), 0.178 * sT2);
       const preArc = evalSplineKeys(uCur, [
         [uStartLow, lowStartPt],
         [Math.max(uStartLow + 0.12, 0.52), entryLeftLow],
@@ -3577,120 +3574,115 @@ function evaluateStandardMove3D(move, startSt, endSt, slotFlipped, u, carry, tr,
       }
       contacts = [];
     } else if (style === 'f_left_turn_L') {
-      // Beat 1-2 (u=0..0.49): L.L-F.R stays naturally at chest/mid height (no premature raise!); both angle +20° CW parallel as L.R blocks F.L at chest height
-      // Beat 2.5->3 (u=0.49..0.62): L.R rebounds & instantly releases (0.55) while L.L-F.R lifts up & crosses OVER F's head right ON Beat 3 (0.625)!
+      // Beat 1-2 (u=0..0.46): L.L-F.R stays smoothly at natural waist/chest height while both angle +30° CW parallel and L.R checks F.L;
+      // Beat 2.5->3 (u=0.44..0.64): L.R releases calmly while L.L-F.R glides directly from chest toward F's left-ear entry & rises ONLY as it clears the crown!
       const halo = evalHaloPoint(1);
       const lrStartedHigh = hasHighSide(startSt.hand_high || 'none', 'L');
       const lrPrepPt = lrStartedHigh
         ? tStart.hands['L.L']
-        : clampHandReach(V.mul(V.add(localToWorld(L, 0.28, 1.20, -0.17), localToWorld(F, 0.26, 1.20, 0.17)), 0.5), -1, 1);
-      let lrRaw, lrMinY = -99;
-      if (u < 0.50) {
-        lrRaw = V.lerp(tStart.hands['L.L'], lrPrepPt, smoothstep(u / 0.50));
-      } else if (u < 0.61) {
-        const t = (u - 0.50) / 0.11;
-        const w = smoothstep(t);
-        const sideClear = 0.08 * Math.sin(Math.PI * t);
-        const liftArc = 0.09 * Math.sin(Math.PI * t);
-        lrRaw = V.lerp(lrPrepPt, halo.pt, w);
-        lrRaw = [lrRaw[0] + bF0.right[0] * sideClear, lrRaw[1] + liftArc, lrRaw[2] + bF0.right[2] * sideClear];
-        lrMinY = lrPrepPt[1] + (fHeadTop + 0.032 - lrPrepPt[1]) * (w * w);
-      } else if (u <= 0.85) {
-        lrRaw = halo.pt;
-        lrMinY = halo.minY;
-      } else {
-        const t = clamp((u - 0.85) / 0.13, 0, 1);
-        const w = smoothstep(t);
-        const sideClear = 0.08 * Math.sin(Math.PI * t);
-        lrRaw = V.lerp(halo.pt, tEnd.hands['L.L'], w);
-        lrRaw = [lrRaw[0] + bF0.right[0] * sideClear, lrRaw[1] + 0.03 * Math.sin(Math.PI * t), lrRaw[2] + bF0.right[2] * sideClear];
-      }
+        : clampHandReach(V.mul(V.add(localToWorld(L, 0.28, 1.22, -0.17), localToWorld(F, 0.26, 1.22, 0.17)), 0.5), -1, 1);
+      const lrPrepArc = V.lerp(tStart.hands['L.L'], lrPrepPt, smoother(clamp(u / 0.46, 0, 1)));
+      const inT = clamp((u - 0.42) / 0.22, 0, 1);
+      const outT = clamp((u - 0.78) / 0.22, 0, 1);
+      const wIn = smoother(inT);
+      const wOut = 0.5 * smoother(outT) + 0.5 * smoothstep(outT);
+      // Smooth ear-level glide directly into the tilted crown spiral without grazing F's brow or premature lift!
+      const sideIn = 0.015 * (Math.sin(Math.PI * inT) ** 2);
+      const sideOut = 0.045 * (Math.sin(Math.PI * outT) ** 2);
+      let lrRaw = V.lerp(lrPrepArc, halo.pt, wIn);
+      lrRaw = [lrRaw[0] + bF0.right[0] * sideIn, lrRaw[1], lrRaw[2] + bF0.right[2] * sideIn];
+      lrRaw = V.lerp(lrRaw, tEnd.hands['L.L'], wOut);
+      lrRaw = [lrRaw[0] + bF0.right[0] * sideOut, lrRaw[1], lrRaw[2] + bF0.right[2] * sideOut];
+      const haloW = wIn * (1 - wOut);
+      const lrMinY = lrRaw[1] + Math.max(0, halo.minY - lrRaw[1]) * (haloW * haloW);
       const lrPos = clampHandReach(lrRaw, -1, 1, 0.630, lrMinY);
       hands['L.L'] = lrPos; hands['F.R'] = lrPos;
-      const checkMid = V.mul(V.add(localToWorld(L, 0.30, 1.24, 0.17), localToWorld(F, 0.25, 1.24, -0.17)), 0.5);
-      const checkComp = clampHandReach(V.add(checkMid, V.mul(L.fwd, -0.035)), 1, -1);
-      const checkRebound = clampHandReach(V.add(V.add(checkMid, V.mul(L.fwd, 0.045)), V.mul(L.right, 0.025)), 1, -1);
-      const freeLR = anchorWorld('free_low', L, F, 'L', 1), freeFL = anchorWorld('free_low', L, F, 'F', -1);
-      if (u < 0.49) {
-        const rlPos = clampHandReach(V.lerp(tStart.hands['L.R'], checkComp, smoothstep(u / 0.49)), 1, -1);
+
+      const checkMid = V.mul(V.add(localToWorld(L, 0.28, 1.24, 0.18), localToWorld(F, 0.25, 1.24, -0.17)), 0.5);
+      // Calm right-hand check wall: absorbs F's Beat 2 forward momentum and lets F rebound elastically (no active forward shove by L!)
+      const checkComp = clampHandReach(V.add(checkMid, V.mul(L.fwd, -0.025)), 1, -1);
+      const checkRebound = clampHandReach(V.add(checkMid, V.mul(L.right, 0.015)), 1, -1);
+      const freeLR = localToWorld(L, 0.16, 1.06, 0.18);
+      const freeFL = localToWorld(F, 0.26, 1.24, -0.06);
+      const endsWithRL = eh === 'LR+RL';
+      activeHolds = [{ pair: ['L.L', 'F.R'], pos: lrPos, place: haloW > 0.25 ? 'F.head_above' : 'between_mid', grip: 'L_under_F' }];
+      if (u < 0.46) {
+        const rlPos = clampHandReach(V.lerp(tStart.hands['L.R'], checkComp, smoother(u / 0.46)), 1, -1);
         hands['L.R'] = rlPos; hands['F.L'] = rlPos;
-        activeHolds = [
-          { pair: ['L.L', 'F.R'], pos: lrPos, place: lrStartedHigh ? 'between_high' : 'between_mid', grip: 'L_under_F' },
-          { pair: ['L.R', 'F.L'], pos: rlPos, place: 'between_mid', grip: 'L_under_F' },
-        ];
-      } else if (u < 0.55) {
-        const rlPos = clampHandReach(V.lerp(checkComp, checkRebound, smoothstep((u - 0.49) / 0.06)), 1, -1);
+        activeHolds.push({ pair: ['L.R', 'F.L'], pos: rlPos, place: 'between_mid', grip: 'L_under_F' });
+      } else if (u < 0.52) {
+        const rlPos = clampHandReach(V.lerp(checkComp, checkRebound, smoothstep((u - 0.46) / 0.06)), 1, -1);
         hands['L.R'] = rlPos; hands['F.L'] = rlPos;
-        activeHolds = [
-          { pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' },
-          { pair: ['L.R', 'F.L'], pos: rlPos, place: 'between_mid', grip: 'L_under_F' },
-        ];
-      } else if (u < 0.82) {
-        const rp = smoother(clamp((u - 0.55) / 0.20, 0, 1));
+        activeHolds.push({ pair: ['L.R', 'F.L'], pos: rlPos, place: 'between_mid', grip: 'L_under_F' });
+      } else if (u < 0.80) {
+        const rp = smoother(clamp((u - 0.52) / 0.20, 0, 1));
         hands['L.R'] = V.lerp(checkRebound, freeLR, rp);
         hands['F.L'] = V.lerp(checkRebound, freeFL, rp);
-        activeHolds = [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' }];
       } else {
-        const cp = smoother((u - 0.82) / 0.18);
+        const cp = smoother((u - 0.80) / 0.20);
         hands['L.R'] = V.lerp(freeLR, tEnd.hands['L.R'], cp);
         hands['F.L'] = V.lerp(freeFL, tEnd.hands['F.L'], cp);
-        activeHolds = u > 0.88 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' }];
+        if (endsWithRL && cp > 0.94) {
+          const midRL = V.lerp(hands['L.R'], hands['F.L'], 0.5);
+          hands['L.R'] = midRL; hands['F.L'] = midRL;
+          activeHolds.push({ pair: ['L.R', 'F.L'], pos: midRL, place: 'between_mid', grip: 'L_under_F' });
+        }
       }
       contacts = [];
     } else if (style === 'f_left_turn_R') {
-      // Beat 1-2 (u=0..0.49): both +20° CW parallel, L.R blocks F.L at chest height with elastic compression (if Both, L.L-F.R stays connected until Beat 2.5->3!)
-      // Beat 2.5->3 (u=0.49..0.61): spring rebounds -> L.L-F.R releases cleanly while L.R-F.L scoops up past F's left ear & crosses OVER F's head right ON Beat 3 (0.625)!
-      const checkMid = V.mul(V.add(localToWorld(L, 0.30, 1.24, 0.17), localToWorld(F, 0.25, 1.24, -0.17)), 0.5);
-      const checkComp = clampHandReach(V.add(checkMid, V.mul(L.fwd, -0.035)), 1, -1);
+      // Beat 1-2 (u=0..0.46): both +30° CW parallel, L.R anchors calmly at chest height to check F.L;
+      // Beat 2.5->3 (u=0.44..0.64): F rebounds elastically -> L.R-F.L glides directly from chest toward F's left ear & rises ONLY to sweep cleanly over her crown!
+      const checkMid = V.mul(V.add(localToWorld(L, 0.28, 1.24, 0.18), localToWorld(F, 0.25, 1.24, -0.17)), 0.5);
+      const checkComp = clampHandReach(V.add(checkMid, V.mul(L.fwd, -0.025)), 1, -1);
       const halo = evalHaloPoint(-1);
-      let rlRaw, rlMinY = -99;
-      if (u < 0.49) {
-        rlRaw = V.lerp(tStart.hands['L.R'], checkComp, smoothstep(u / 0.49));
-      } else if (u < 0.61) {
-        // Spring rebounds on Beat 2.5: hand scoops UP & OUT past F's left ear -> crosses OVER F's head right ON Beat 3 (0.625)!
-        const t = (u - 0.49) / 0.12;
-        const w = smoothstep(t);
-        const sideClear = -0.06 * Math.sin(Math.PI * t);
-        const liftArc = 0.04 * Math.sin(Math.PI * t);
-        rlRaw = V.lerp(checkComp, halo.pt, w);
-        rlRaw = [rlRaw[0] + bF0.right[0] * sideClear, rlRaw[1] + liftArc, rlRaw[2] + bF0.right[2] * sideClear];
-      } else if (u <= 0.85) {
-        rlRaw = halo.pt;
-        rlMinY = halo.minY;
-      } else {
-        const t = clamp((u - 0.85) / 0.13, 0, 1);
-        const w = smoothstep(t);
-        const sideClear = -0.08 * Math.sin(Math.PI * t);
-        rlRaw = V.lerp(halo.pt, tEnd.hands['L.R'], w);
-        rlRaw = [rlRaw[0] + bF0.right[0] * sideClear, rlRaw[1] + 0.03 * Math.sin(Math.PI * t), rlRaw[2] + bF0.right[2] * sideClear];
-      }
+      const rlPrepArc = V.lerp(tStart.hands['L.R'], checkComp, smoother(clamp(u / 0.46, 0, 1)));
+      const inT = clamp((u - 0.44) / 0.22, 0, 1);
+      const outT = clamp((u - 0.78) / 0.22, 0, 1);
+      const wIn = smoother(inT);
+      const wOut = 0.5 * smoother(outT) + 0.5 * smoothstep(outT);
+      // Direct diagonal glide from chest check -> F's left ear (-bF0.right), ZERO premature upward elevator pop!
+      const sideIn = -0.055 * (Math.sin(Math.PI * inT) ** 2);
+      const sideOut = -0.050 * (Math.sin(Math.PI * outT) ** 2);
+      let rlRaw = V.lerp(rlPrepArc, halo.pt, wIn);
+      rlRaw = [rlRaw[0] + bF0.right[0] * sideIn, rlRaw[1], rlRaw[2] + bF0.right[2] * sideIn];
+      rlRaw = V.lerp(rlRaw, tEnd.hands['L.R'], wOut);
+      rlRaw = [rlRaw[0] + bF0.right[0] * sideOut, rlRaw[1], rlRaw[2] + bF0.right[2] * sideOut];
+      const haloW = wIn * (1 - wOut);
+      const rlMinY = rlRaw[1] + Math.max(0, halo.minY - rlRaw[1]) * (haloW * haloW);
       const rlPos = clampHandReach(rlRaw, 1, -1, 0.630, rlMinY);
       hands['L.R'] = rlPos; hands['F.L'] = rlPos;
-      let lrHoldActive = null;
+
+      const endsWithLR = eh === 'LR+RL';
+      activeHolds = [{ pair: ['L.R', 'F.L'], pos: rlPos, place: haloW > 0.25 ? 'F.head_above' : 'between_mid', grip: 'L_under_F' }];
       if (sh === 'LR+RL') {
-        const freeLL = anchorWorld('free_low', L, F, 'L', -1), freeFR = anchorWorld('free_low', L, F, 'F', 1);
-        const lrHoldPt = clampHandReach(V.mul(V.add(localToWorld(L, 0.28, 1.14, -0.17), localToWorld(F, 0.26, 1.14, 0.17)), 0.5), -1, 1);
-        if (u < 0.52) {
-          const lrPos = clampHandReach(V.lerp(tStart.hands['L.L'], lrHoldPt, smoothstep(clamp(u / 0.48, 0, 1))), -1, 1);
+        const freeLL = localToWorld(L, 0.16, 1.06, -0.18);
+        const freeFR = localToWorld(F, 0.26, 1.24, 0.06);
+        const lrHoldPt = clampHandReach(V.mul(V.add(localToWorld(L, 0.28, 1.18, -0.17), localToWorld(F, 0.26, 1.18, 0.17)), 0.5), -1, 1);
+        if (u < 0.48) {
+          const lrPos = clampHandReach(V.lerp(tStart.hands['L.L'], lrHoldPt, smoother(clamp(u / 0.44, 0, 1))), -1, 1);
           hands['L.L'] = lrPos; hands['F.R'] = lrPos;
-          lrHoldActive = { pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' };
-        } else if (u < 0.82) {
-          const rp = smoother(clamp((u - 0.52) / 0.20, 0, 1));
+          activeHolds.push({ pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' });
+        } else if (u < 0.80) {
+          const rp = smoother(clamp((u - 0.48) / 0.20, 0, 1));
           hands['L.L'] = V.lerp(lrHoldPt, freeLL, rp);
           hands['F.R'] = V.lerp(lrHoldPt, freeFR, rp);
         } else {
-          const cp = smoother((u - 0.82) / 0.18);
+          const cp = smoother((u - 0.80) / 0.20);
           hands['L.L'] = V.lerp(freeLL, tEnd.hands['L.L'], cp);
           hands['F.R'] = V.lerp(freeFR, tEnd.hands['F.R'], cp);
+          if (endsWithLR && cp > 0.94) {
+            const midLR = V.lerp(hands['L.L'], hands['F.R'], 0.5);
+            hands['L.L'] = midLR; hands['F.R'] = midLR;
+            activeHolds.push({ pair: ['L.L', 'F.R'], pos: midLR, place: 'between_mid', grip: 'L_under_F' });
+          }
         }
       } else {
         evalOffHandRelease('L.L', 'F.R', -1, 1, false);
-      }
-      if (u > 0.88) {
-        activeHolds = tEnd.activeHolds;
-      } else {
-        activeHolds = [{ pair: ['L.R', 'F.L'], pos: rlPos, place: u < 0.54 ? 'between_mid' : 'F.head_above', grip: 'L_under_F' }];
-        if (lrHoldActive) activeHolds.push(lrHoldActive);
+        if (endsWithLR && u > 0.94) {
+          const midLR = V.lerp(hands['L.L'], hands['F.R'], 0.5);
+          hands['L.L'] = midLR; hands['F.R'] = midLR;
+          activeHolds.push({ pair: ['L.L', 'F.R'], pos: midLR, place: 'between_mid', grip: 'L_under_F' });
+        }
       }
       contacts = [];
     }
@@ -4757,12 +4749,13 @@ function evaluateStandardMove3D(move, startSt, endSt, slotFlipped, u, carry, tr,
     }
   }
 
-  // Authentic Salsa On2 Head Spotting & subtle upper-body lead dissociation for Follower Right Turn
+  // Authentic Salsa On2 Head Spotting & subtle upper-body lead dissociation for Follower Right & Left Turns
   let fHeadYawOff = 0, fChestYawOff = 0;
-  if (isFRTPivot) {
-    const turnFrac = clamp((F.yaw - baseYawF) / (Math.PI * 2), 0, 1);
-    // Spotting curve: eyes lock on Leader through first ~115° (neck trails up to ~-62°),
-    // whip rapidly around the back (115°..235°), and re-acquire Leader early (+55° ahead) before hips finish!
+  if (isFRTPivot || isFLTPivot) {
+    const turnSign = isFLTPivot ? -1 : 1;
+    const turnFrac = clamp(turnSign * (F.yaw - baseYawF) / (Math.PI * 2), 0, 1);
+    // Spotting curve: eyes lock on Leader through first ~115° (neck trails up to ~±62°),
+    // whip rapidly around the back (115°..235°), and re-acquire Leader early before hips finish!
     const spotFrac = clamp(evalSplineKeys(turnFrac, [
       [0.00, 0.000],
       [0.16, 0.025],
@@ -4772,9 +4765,9 @@ function evaluateStandardMove3D(move, startSt, endSt, slotFlipped, u, carry, tr,
       [0.84, 0.975],
       [1.00, 1.000],
     ], 0.38), 0, 1);
-    fHeadYawOff = clamp((spotFrac - turnFrac) * Math.PI * 2, -65 * DEG, 65 * DEG);
-    // Subtle ribcage/shoulder lead (+12° max) through prep & Beat 3 spin, squaring smoothly by Beat 4
-    fChestYawOff = 12 * DEG * (Math.sin(Math.PI * smoothstep(clamp((u - 0.28) / 0.64, 0, 1))) ** 1.6);
+    fHeadYawOff = clamp(turnSign * (spotFrac - turnFrac) * Math.PI * 2, -65 * DEG, 65 * DEG);
+    // Subtle ribcage/shoulder lead (±12° max) through prep & Beat 3 spin, squaring smoothly by Beat 4
+    fChestYawOff = turnSign * 12 * DEG * (Math.sin(Math.PI * smoothstep(clamp((u - (isFLTPivot ? 0.38 : 0.28)) / (isFLTPivot ? 0.54 : 0.64), 0, 1))) ** 1.6);
   }
 
   return { L, F, hands, activeHolds, contacts, feetL, feetF, fHeadYawOff, fChestYawOff, beats: beatsStr, tr, armPoleOverrides };
@@ -4956,7 +4949,7 @@ function buildDancerGeometry(basis, role, hands, feet, pal, opts = {}) {
     ];
   };
   const eyeL = facePt(0.028, -0.042), eyeR = facePt(0.028, 0.042);
-  const mouthPts = [-1, -0.5, 0, 0.5, 1].map(t => facePt(-0.020 - (1 - t * t) * 0.030, t * 0.052));
+  const mouthPts = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].map(t => facePt(-0.020 - (1 - t * t) * 0.030, t * 0.052));
   const roleTagPos = localToWorld(basis, 0, headY + 0.19, headZ);
   const shL = [chest[0] - chestBasis.right[0] * 0.19, 1.37 + dip * 0.85, chest[2] - chestBasis.right[2] * 0.19];
   const shR = [chest[0] + chestBasis.right[0] * 0.19, 1.37 + dip * 0.85, chest[2] + chestBasis.right[2] * 0.19];
@@ -5005,49 +4998,80 @@ function buildDancerGeometry(basis, role, hands, feet, pal, opts = {}) {
     return V.sub(c, p); // vector from p -> closest point on segment
   };
   const solveArm = (sh, w, rel, sideSign) => {
-    let pole = armPole(sh, w, rel, sideSign);
-    let arm = solve2BoneIK(sh, w, 0.325, 0.315, pole);
-    if (role !== 'F') return arm;
-    // Exact minimal swivel refinement for Follower:
-    // Keeps pure horizontal inward bus-strap posture whenever clear, and applies only the minimal C2-smooth swivel
-    // needed to guarantee (1) forearm/upper-arm clears own head (>=15.2cm) and (2) elbow never collides with Leader's torso!
+    const pole0 = armPole(sh, w, rel, sideSign);
+    const arm0 = solve2BoneIK(sh, w, 0.325, 0.315, pole0);
+    if (role !== 'F') return arm0;
+    // Exact 1D Swivel-Circle Unified C2 Energy Minimizer for Follower:
+    // Parameterizes all valid 2-bone IK elbows as E(theta) = C + R*(cos(theta)*e1 + sin(theta)*e2) around the shoulder->wrist axis.
+    // Minimizing a single smooth energy J(theta) = bus-strap spring + C2 cubic head barrier + C2 cubic partner-torso barrier
+    // guarantees: (1) zero fighting between head & partner repulsion, (2) zero iteration-count popping / jitter,
+    // (3) exact minimal departure from authentic horizontal inward bus-strap posture whenever clear!
+    const l1 = 0.325, l2 = 0.315;
+    const toW = V.sub(w, sh);
+    const dist = clamp(V.len(toW), Math.abs(l1 - l2) + 0.015, (l1 + l2) * 0.996);
+    const uAxis = V.norm(toW);
+    const cosA = clamp((l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist), -1, 1);
+    const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+    if (sinA < 1e-3) return arm0;
+    let e1 = V.sub(pole0, V.mul(uAxis, V.dot(pole0, uAxis)));
+    if (V.len(e1) < 1e-4) e1 = V.cross(uAxis, [0, 1, 0]);
+    if (V.len(e1) < 1e-4) e1 = [1, 0, 0];
+    e1 = V.norm(e1);
+    const e2 = V.cross(uAxis, e1);
+    const center = V.add(sh, V.mul(uAxis, l1 * cosA));
+    const R = l1 * sinA;
+    const endPt = V.add(sh, V.mul(uAxis, dist));
     const pPos = opts.partnerPos || null;
-    // 1) Self-head clearance on forearm & upper-arm (skull 11.5cm + arm 3.1cm = 14.6cm; smooth C2 ramp starts at 21.4cm)
-    for (let it = 0; it < 4; it++) {
-      const vFore = segClosestVec(arm.mid, arm.end, head);
-      const vUp = segClosestVec(sh, arm.mid, head);
-      const dFore = V.len(vFore), dUp = V.len(vUp);
-      const vMin = dFore <= dUp ? vFore : vUp;
-      const dMin = Math.min(dFore, dUp);
-      if (dMin >= 0.214) break;
-      const wH = smoother(clamp((0.214 - dMin) / 0.072, 0, 1));
-      const dirH = dMin > 1e-4 ? V.mul(vMin, 1 / dMin) : chestBasis.fwd;
-      const awayH = V.norm([
-        dirH[0] + chestBasis.fwd[0] * 0.16 + chestBasis.right[0] * sideSign * 0.24,
-        dirH[1] * 0.90 - 0.04,
-        dirH[2] + chestBasis.fwd[2] * 0.16 + chestBasis.right[2] * sideSign * 0.24,
-      ]);
-      pole = V.norm(V.add(pole, V.mul(awayH, 1.80 * wH)));
-      arm = solve2BoneIK(sh, w, 0.325, 0.315, pole);
-    }
-    // 2) Single-pass C2-continuous partner torso deflection (zero multi-step flip/flash!):
-    // Downward-dominant away vector pulls F's elbow down beside her ribs (authentic bus-strap!) without
-    // pushing the forearm back into F's own head; continuous at dotP=0 so pole can never flip!
+    // Unit vector from Partner -> Follower in XZ: linear half-space clearance is strictly single-well (zero saddle flip!)
+    let pNx = 0, pNz = 0, latMask = 0;
     if (pPos) {
-      const dx = arm.mid[0] - pPos[0], dz = arm.mid[2] - pPos[2];
-      const dP = Math.hypot(dx, dz);
-      if (dP < 0.27 && arm.mid[1] > 0.85 && arm.mid[1] < 1.75) {
-        const wP = smoother(clamp((0.27 - dP) / 0.14, 0, 1));
-        const sdx = basis.pos[0] - pPos[0], sdz = basis.pos[2] - pPos[2];
-        const sLen = Math.hypot(sdx, sdz) || 1;
-        const rawAway = V.norm([sdx / sLen * 0.58, -0.82, sdz / sLen * 0.58]);
-        const dotP = V.dot(rawAway, pole);
-        const safeAway = dotP < 0 ? V.norm(V.sub(rawAway, V.mul(pole, dotP))) : rawAway;
-        pole = V.norm(V.lerp(pole, safeAway, 0.76 * wP));
-        arm = solve2BoneIK(sh, w, 0.325, 0.315, pole);
-      }
+      const sdx = basis.pos[0] - pPos[0], sdz = basis.pos[2] - pPos[2], sLen = Math.hypot(sdx, sdz) || 1;
+      pNx = sdx / sLen; pNz = sdz / sLen;
+      const e0x = center[0] + R * e1[0] - pPos[0], e0z = center[2] + R * e1[2] - pPos[2];
+      const dLat0 = Math.abs(-e0x * pNz + e0z * pNx);
+      latMask = 1 - smoothstep(clamp((dLat0 - 0.12) / 0.11, 0, 1));
     }
-    return arm;
+    // Gentle outward bias breaks symmetry smoothly if elbow ever passes dead-center across head
+    const outBias = V.dot(e2, V.add(V.mul(chestBasis.right, sideSign), V.mul(chestBasis.fwd, 0.35)));
+    const elbowAt = (th) => {
+      const ct = Math.cos(th), st = Math.sin(th);
+      return [
+        center[0] + R * (ct * e1[0] + st * e2[0]),
+        center[1] + R * (ct * e1[1] + st * e2[1]),
+        center[2] + R * (ct * e1[2] + st * e2[2]),
+      ];
+    };
+    const energyAt = (th) => {
+      const elb = elbowAt(th);
+      // 1) Natural bus-strap spring centered at theta = 0 (+ tiny smooth symmetry breaker)
+      let E = 0.85 * (1 - Math.cos(th)) - 0.02 * outBias * Math.sin(th);
+      // 2) C2 cubic self-head clearance barrier (activates smoothly below 18.0cm, steep below 15.8cm)
+      const dFore = V.len(segClosestVec(elb, endPt, head));
+      const dUp = V.len(segClosestVec(sh, elb, head));
+      const pF = Math.max(0, 0.180 - dFore);
+      const pU = Math.max(0, 0.180 - dUp);
+      E += 26000 * (pF * pF * pF + pU * pU * pU);
+      // 3) Single-well linear half-space partner-torso clearance barrier (strictly convex, gated to Leader's torso width!)
+      if (pPos && latMask > 1e-4) {
+        const yMask = smoothstep(clamp((elb[1] - 0.80) / 0.12, 0, 1)) * (1 - smoothstep(clamp((elb[1] - 1.68) / 0.14, 0, 1)));
+        const dPlane = (elb[0] - pPos[0]) * pNx + (elb[2] - pPos[2]) * pNz;
+        const pP = Math.max(0, 0.215 - dPlane);
+        E += 6500 * latMask * yMask * (pP * pP * pP);
+      }
+      return E;
+    };
+    // Fast smooth damped Newton / secant descent in 1D theta from theta = 0 (always exits smoothly at unique local min!)
+    let th = 0;
+    const eps = 0.015;
+    for (let it = 0; it < 12; it++) {
+      const e0 = energyAt(th);
+      const em = energyAt(th - eps), ep = energyAt(th + eps);
+      const g = (ep - em) / (2 * eps);
+      const h = Math.max(1.2, (ep - 2 * e0 + em) / (eps * eps));
+      const step = clamp(-g / h, -0.22, 0.22);
+      th = clamp(th + step, -1.65, 1.65);
+    }
+    return { mid: elbowAt(th), end: endPt };
   };
   const armL = solveArm(shL, wL, relL, -1);
   const armR = solveArm(shR, wR, relR, 1);
@@ -5213,12 +5237,12 @@ function render3D() {
     } else if (pr.type === 'face') {
       const pp = project3D(pr.p, w, h);
       if (!pp) continue;
-      const pEyeL = project3D(pr.eyeL, w, h), pEyeR = project3D(pr.eyeR, w, h);
-      const pMouth = pr.mouthPts.map(pt => project3D(pt, w, h));
-      const dHead = V.len(V.sub(pr.p, activeCam.eye));
-      const dEyeL = V.len(V.sub(pr.eyeL, activeCam.eye));
-      const dEyeR = V.len(V.sub(pr.eyeR, activeCam.eye));
-      if (pEyeL && pEyeR && dEyeL < dHead && dEyeR < dHead) {
+      // True 3D sphere-horizon visibility per feature: near eye & front half of smile remain visible in side profile!
+      const isFront = (pt) => V.dot(V.sub(pt, pr.p), V.sub(activeCam.eye, pt)) > -0.002;
+      const pEyeL = isFront(pr.eyeL) ? project3D(pr.eyeL, w, h) : null;
+      const pEyeR = isFront(pr.eyeR) ? project3D(pr.eyeR, w, h) : null;
+      const pMouth = pr.mouthPts.map(pt => (isFront(pt) ? project3D(pt, w, h) : null));
+      if (pEyeL || pEyeR || pMouth.filter(Boolean).length >= 2) {
         drawList.push({ ...pr, pp, pEyeL, pEyeR, pMouth, z: pp.z - 0.14, order, alpha: 1 });
       }
     } else {
@@ -5263,17 +5287,23 @@ function render3D() {
         ctx.beginPath(); ctx.arc(d.pp.x, d.pp.y, rr, 0, Math.PI * 2); ctx.fill();
       }
     } else if (d.type === 'face') {
-      const eyeScale = (d.pEyeL.scale + d.pEyeR.scale) * 0.5;
+      const eyeScale = (d.pEyeL && d.pEyeR) ? (d.pEyeL.scale + d.pEyeR.scale) * 0.5 : (d.pEyeL ? d.pEyeL.scale : (d.pEyeR ? d.pEyeR.scale : d.pp.scale));
       const er = clamp(0.014 * eyeScale, 1.6, 18);
       ctx.fillStyle = d.col;
-      ctx.beginPath(); ctx.arc(d.pEyeL.x, d.pEyeL.y, er, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(d.pEyeR.x, d.pEyeR.y, er, 0, Math.PI * 2); ctx.fill();
-      if (d.pMouth.every(Boolean)) {
-        ctx.strokeStyle = d.col; ctx.lineWidth = clamp(0.011 * eyeScale, 1.5, 11); ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(d.pMouth[0].x, d.pMouth[0].y);
-        for (let i = 1; i < d.pMouth.length; i++) ctx.lineTo(d.pMouth[i].x, d.pMouth[i].y);
-        ctx.stroke();
+      if (d.pEyeL) { ctx.beginPath(); ctx.arc(d.pEyeL.x, d.pEyeL.y, er, 0, Math.PI * 2); ctx.fill(); }
+      if (d.pEyeR) { ctx.beginPath(); ctx.arc(d.pEyeR.x, d.pEyeR.y, er, 0, Math.PI * 2); ctx.fill(); }
+      ctx.strokeStyle = d.col; ctx.lineWidth = clamp(0.011 * eyeScale, 1.5, 11); ctx.lineCap = 'round';
+      let drawingMouth = false;
+      ctx.beginPath();
+      for (const mp of d.pMouth) {
+        if (mp) {
+          if (!drawingMouth) { ctx.moveTo(mp.x, mp.y); drawingMouth = true; }
+          else ctx.lineTo(mp.x, mp.y);
+        } else {
+          drawingMouth = false;
+        }
       }
+      ctx.stroke();
     } else if (d.type === 'roletag') {
       ctx.font = `bold ${Math.max(10, Math.min(13, 0.08 * d.pp.scale))}px ui-sans-serif, system-ui`;
       ctx.textAlign = 'center'; ctx.fillStyle = d.col;
