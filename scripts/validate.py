@@ -143,10 +143,10 @@ def compute_move_allowed_end_hands(
     if rule == "f_rt_R_standard":
         in_hand = start_state["hands"]
         f_rt_r_map = {
-            "RL":    (["RL", "LR+RL"],    "RL"),
-            "LR+RL": (["LR+RL", "RL"],    "LR+RL"),
-            "RR":    (["RR"],             "RR"),
-            "RR/LL": (["LL", "RR"],       "LL"),
+            "RL":    (["RL", "LR+RL"],          "RL"),
+            "LR+RL": (["LR+RL", "RL"],          "LR+RL"),
+            "RR":    (["RR"],                   "RR"),
+            "RR/LL": (["LL/RR", "LL", "RR"],    "LL/RR"),
         }
         cand, def_h = f_rt_r_map.get(in_hand, ([in_hand], in_hand))
         allowed = [hid for hid in cand if hid in hands_def and end_pos in hands_def[hid].get("positions", [])]
@@ -158,7 +158,7 @@ def compute_move_allowed_end_hands(
         f_rt_l_map = {
             "LR":    (["LR", "LR+RL"],    "LR"),
             "LR+RL": (["LR+RL", "LR"],    "LR+RL"),
-            "LL":    (["LL"],             "LL"),
+            "LL":    (["LL", "LL/RR"],    "LL"),
         }
         cand, def_h = f_rt_l_map.get(in_hand, ([in_hand], in_hand))
         allowed = [hid for hid in cand if hid in hands_def and end_pos in hands_def[hid].get("positions", [])]
@@ -216,8 +216,10 @@ def compute_move_allowed_end_highs(
     if rule == "f_rt_R_standard":
         in_hand = start_state["hands"]
         in_hi = start_state.get("hand_high", "none")
-        if in_hand == "RR/LL" and end_hand == "LL":
-            cand, def_hi = ["L", "none"], "L"
+        if in_hand == "RR/LL" and end_hand == "LL/RR":
+            cand, def_hi = ["none", "L", "LR"], "none"
+        elif in_hand == "RR/LL" and end_hand == "LL":
+            cand, def_hi = ["none", "L"], "none"
         else:
             cand = ["none", "R"]
             def_hi = "R" if (in_hand == "LR+RL" and in_hi in ("R", "LR") and end_hand == "LR+RL") else "none"
@@ -357,7 +359,8 @@ def resolve_combo_steps(
                 warnings.append(f"[combo:{cid}] step {idx + 1} timestamp {t0} overlaps previous end {prev_t_end}")
             prev_t_end = t1
 
-        expected_beats = "123" if cur_state["beat"] == 1 else "567"
+        is_full_bar = bool((move.get("motion") or {}).get("full_bar"))
+        expected_beats = "123567" if (is_full_bar and cur_state["beat"] == 1) else ("123" if cur_state["beat"] == 1 else "567")
         if str(st.get("beats", "")) != expected_beats:
             errors.append(
                 f"[combo:{cid}] step {idx + 1} ({mid}): step beats={st.get('beats')!r} != current state beat={cur_state['beat']} (expected {expected_beats})"
@@ -369,8 +372,30 @@ def resolve_combo_steps(
                 f"[combo:{cid}] step {idx + 1} ({mid}) precondition failed from {cur_state}: {'; '.join(pre_errs)}"
             )
 
-        end_beat = compute_move_end_beat(move, cur_state["beat"])
-        allowed_positions = compute_move_allowed_end_positions(move, cur_state["position"])
+        mid_st = None
+        l567_id = None
+        eff_move = move
+        eff_in = cur_state
+        if move.get("mid_state"):
+            mid_st = dict(move["mid_state"])
+            if st.get("mid_hand"):
+                mid_st["hands"] = st["mid_hand"]
+            if st.get("mid_high") is not None:
+                mid_st["hand_high"] = st["mid_high"]
+            l567_id = st.get("leader_567") or move.get("leader_567_default") or "basic"
+            if l567_id not in moves:
+                errors.append(f"[combo:{cid}] step {idx + 1} ({mid}) unknown leader_567 move: {l567_id!r}")
+                continue
+            eff_move = moves[l567_id]
+            eff_in = mid_st
+            l567_pre_errs = check_move_precondition(eff_move, mid_st)
+            if l567_pre_errs:
+                errors.append(
+                    f"[combo:{cid}] step {idx + 1} ({mid} + 567:{l567_id}) leader_567 precondition failed from mid_state {mid_st}: {'; '.join(l567_pre_errs)}"
+                )
+
+        end_beat = compute_move_end_beat(eff_move, eff_in["beat"])
+        allowed_positions = compute_move_allowed_end_positions(eff_move, eff_in["position"])
         next_move = moves.get(steps[idx + 1]["move"]) if idx + 1 < len(steps) else None
 
         # Choose end position
@@ -379,7 +404,7 @@ def resolve_combo_steps(
         elif next_move is not None:
             next_positions = next_move["precondition"].get("positions", [])
             common_pos = [p for p in allowed_positions if p in next_positions]
-            def_p = move["end_pose"].get("default_position")
+            def_p = eff_move["end_pose"].get("default_position")
             if def_p in common_pos:
                 end_pos = def_p
             elif common_pos:
@@ -387,13 +412,13 @@ def resolve_combo_steps(
             else:
                 end_pos = def_p or allowed_positions[0]
         else:
-            end_pos = move["end_pose"].get("default_position") or allowed_positions[0]
+            end_pos = eff_move["end_pose"].get("default_position") or allowed_positions[0]
 
         if end_pos not in allowed_positions:
             errors.append(f"[combo:{cid}] step {idx + 1} ({mid}) invalid out_position {end_pos!r} (allowed {allowed_positions})")
 
         # Choose end hand
-        allowed_hands, def_hand = compute_move_allowed_end_hands(move, cur_state, end_pos, hands_def)
+        allowed_hands, def_hand = compute_move_allowed_end_hands(eff_move, eff_in, end_pos, hands_def)
         if st.get("out_hand"):
             end_hand = st["out_hand"]
         elif next_move is not None:
@@ -415,7 +440,7 @@ def resolve_combo_steps(
             errors.append(f"[combo:{cid}] step {idx + 1} ({mid}) invalid out_hand {end_hand!r} (allowed {allowed_hands})")
 
         # Choose end hand_high
-        allowed_highs, def_high = compute_move_allowed_end_highs(move, cur_state, end_pos, end_hand, hands_def)
+        allowed_highs, def_high = compute_move_allowed_end_highs(eff_move, eff_in, end_pos, end_hand, hands_def)
         if st.get("out_high") is not None:
             end_high = st["out_high"]
         elif next_move is not None:
@@ -437,7 +462,7 @@ def resolve_combo_steps(
             errors.append(f"[combo:{cid}] step {idx + 1} ({mid}) invalid out_high {end_high!r} (allowed {allowed_highs})")
 
         # Choose end stance_prep
-        allowed_preps, def_prep = compute_move_allowed_end_preps(move, end_pos, end_beat, end_hand, hands_def, stance_preps)
+        allowed_preps, def_prep = compute_move_allowed_end_preps(eff_move, end_pos, end_beat, end_hand, hands_def, stance_preps)
         if st.get("out_prep"):
             end_prep = st["out_prep"]
         elif next_move is not None:
@@ -465,11 +490,15 @@ def resolve_combo_steps(
             "stance_prep": end_prep,
             "beat": end_beat,
         }
-        resolved.append({
+        res_entry = {
             **st,
             "resolved_in": dict(cur_state),
             "resolved_out": dict(next_state),
-        })
+        }
+        if mid_st is not None and l567_id is not None:
+            res_entry["leader_567"] = l567_id
+            res_entry["resolved_mid"] = dict(mid_st)
+        resolved.append(res_entry)
         cur_state = next_state
 
     return resolved, errors, warnings
@@ -670,6 +699,8 @@ def main() -> int:
     for steps in resolved_combos.values():
         for st in steps:
             move_usage[st["move"]] += 1
+            if st.get("leader_567"):
+                move_usage[st["leader_567"]] += 1
 
     positions = nodes_doc["positions"]
     hands_def = nodes_doc["hands"]
@@ -690,8 +721,9 @@ def main() -> int:
         for idx, st in enumerate(steps, start=1):
             ri = st["resolved_in"]
             ro = st["resolved_out"]
+            l567_tag = f" + [567:{st['leader_567']}]" if st.get("leader_567") else ""
             print(
-                f"        {idx:2d}. Bar {st['bar']} ({st['beats']}) {st['move']}: "
+                f"        {idx:2d}. Bar {st['bar']} ({st['beats']}) {st['move']}{l567_tag}: "
                 f"({ri['position']}, {ri['hands']}{_fmt_hi(ri['hand_high'])}, {ri['stance_prep']}, b={ri['beat']}) -> "
                 f"({ro['position']}, {ro['hands']}{_fmt_hi(ro['hand_high'])}, {ro['stance_prep']}, b={ro['beat']})"
             )

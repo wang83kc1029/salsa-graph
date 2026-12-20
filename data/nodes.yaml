@@ -44,10 +44,34 @@ positions:
     default_stance: "neutral"
     description: "Same-direction front/back alignment on the slot with Leader in front facing away from Follower."
 
+  side_R:
+    name: "Side-by-Side Right"
+    rel: { facing: side_by_side, distance: close, slot_offset: on_slot }
+    distance_m: 0.44
+    default_hand: "L.R@F.back+F.L@L.Rsh"
+    default_high: "none"
+    default_stance: "neutral"
+    description: "Same-direction side-by-side alignment perpendicular to the slot with Follower on Leader's right."
+
+  open_slot:
+    name: "Open Slot"
+    rel: { facing: open_slot, distance: medium, slot_offset: L_off_right }
+    distance_m: 0.66
+    default_hand: "RR"
+    default_high: "none"
+    default_stance: "neutral"
+    description: "Leader straddles the midline slightly off-slot to his right (-90°, body parallel to the slot facing across it, same body geometry as CBL Step 1) while Follower faces down the slot."
+
+  side_L:
+    name: "Sweetheart"
+    rel: { facing: side_by_side, distance: close, slot_offset: L_off_right }
+    distance_m: 0.44
+    default_hand: "LL+RR@F.Rsh"
+    default_high: "none"
+    default_stance: "neutral"
+    description: "Sweetheart (Cuddle) position facing down the slot with Leader slightly behind on Follower's left (L right shoulder tucked behind-left of F left shoulder, R-R draped over F right shoulder + L-L at chest)."
+
 reserved_positions:
-  - { id: shadow, name: "Shadow Position", description: "Same-direction front/back alignment (L behind F)" }
-  - { id: side_R, name: "Side-by-Side Right", description: "Same-direction side-by-side (F on L right; Cuddle/Sweetheart)" }
-  - { id: side_L, name: "Side-by-Side Left", description: "Same-direction side-by-side (F on L left)" }
   - { id: back_to_back, name: "Back-to-Back", description: "Spine-to-spine opposite facing" }
 
 hand_groups:
@@ -100,7 +124,7 @@ hands:
     label: "Single R-R Handshake (L.R–F.R)"
     group: single
     pairing: "RR"
-    positions: [open]
+    positions: [open, open_slot]
     raisable: ["R"]
     slots: { L.L: free_low, L.R: F.R_hand, F.L: free_low, F.R: L.R_hand }
     holds:
@@ -220,17 +244,17 @@ hands:
     crossing: none
 
   "L.R@F.back+F.L@L.Rsh":
-    label: "One-Hand Closed Frame (L.R on Back, L.L Free)"
+    label: "One-Hand Closed / Side Frame (L.R on Back, F.L on Shoulder)"
     short: "L.R@F.back"
     group: frame
     pairing: "closed_R"
-    positions: [closed]
+    positions: [closed, side_R]
     raisable: []
     slots: { L.L: free_mid, L.R: F.L_upper_back, F.L: L.R_shoulder_back, F.R: free_low }
     holds: []
     crossing: none
 
-  # --- Body Contact (shadow_rev) ---
+  # --- Body Contact / Reverse Shadow / Sweetheart ---
   "F.R@L.Rsh":
     label: "Follower Right Hand on Leader Right Shoulder (Reverse Shadow)"
     short: "F.R@L.Rsh"
@@ -242,12 +266,49 @@ hands:
     holds: []
     crossing: none
 
+  "RR@L.Rsh":
+    label: "R-R Handshake at Leader Right Shoulder (Reverse Shadow)"
+    short: "RR@L.Rsh"
+    group: contact
+    pairing: "RR@L.Rsh"
+    positions: [shadow_rev]
+    raisable: []
+    slots: { L.L: free_low, L.R: F.R_hand, F.L: free_low, F.R: L.R_hand }
+    holds:
+      - { pair: [L.R, F.R], place: L.R_shoulder_back, grip: handshake }
+    crossing: none
+
+  "LL+RR@F.Rsh":
+    label: "Sweetheart Neck Wrap (L-L Chest + R-R @ F Right Shoulder)"
+    short: "LL+RR@F.Rsh"
+    group: contact
+    pairing: "side_L_neck_wrap"
+    positions: [side_L]
+    raisable: []
+    slots: { L.L: F.L_hand, L.R: F.R_hand, F.L: L.L_hand, F.R: L.R_hand }
+    holds:
+      - { pair: [L.L, F.L], place: between_mid, grip: L_under_F }
+      - { pair: [L.R, F.R], place: F.R_shoulder_front, grip: handshake }
+    crossing: none
+
+  # --- Hands Free / Shine (open / shadow_rev) ---
+  "free":
+    label: "Hands Free (Shine / Styling)"
+    short: "Free"
+    group: free
+    pairing: "free"
+    positions: [open, shadow_rev]
+    raisable: []
+    slots: { L.L: free_low, L.R: free_low, F.L: free_low, F.R: free_low }
+    holds: []
+    crossing: none
+
 stance_preps:
   neutral:
     label: "Neutral"
     description: "Standard square face-to-face stance (0° yaw, centered on slot)"
     allowed_beats: [1, 5]
-    compatible_positions: [open, closed, hammerlock, shadow_rev]
+    compatible_positions: [open, closed, hammerlock, shadow_rev, side_R, open_slot, side_L]
     compatible_hands: [any]
     incompatible_hands: ["LR+RL@F.Rwaist_b", "RL+LR@F.Lwaist_b"]
     rel_override: { L_yaw_deg: 0, F_yaw_deg: 0, slot_offset: on_slot }

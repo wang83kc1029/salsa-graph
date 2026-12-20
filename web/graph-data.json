@@ -454,6 +454,118 @@
           0.18,
           -0.04
         ]
+      },
+      "et2_l_right_turn_270_open_slot_567": {
+        "beats": "567",
+        "start_beat": 5,
+        "L": [
+          "R_fwd_prep",
+          "L_pivot_cw180_off_slot",
+          "R_finish_cw270_straddle"
+        ],
+        "F": [
+          "L_step_back",
+          "R_break_back",
+          "L_recover_fwd"
+        ],
+        "L_stride": [
+          0.1,
+          0.14,
+          0.0
+        ],
+        "F_stride": [
+          -0.13,
+          -0.25,
+          0.06
+        ]
+      },
+      "et2_open_slot_basic_123": {
+        "beats": "123",
+        "start_beat": 1,
+        "L": [
+          "L_in_place",
+          "R_side_right",
+          "L_in_place_collect_R"
+        ],
+        "F": [
+          "R_step_fwd_cbl_intent",
+          "L_break_fwd_checked",
+          "R_recover_back"
+        ],
+        "L_stride": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "L_side": [
+          0.0,
+          0.14,
+          0.0
+        ],
+        "F_stride": [
+          0.22,
+          0.4,
+          -0.06
+        ]
+      },
+      "et2_open_slot_basic_567": {
+        "beats": "567",
+        "start_beat": 5,
+        "L": [
+          "R_in_place",
+          "L_side_left",
+          "R_in_place_collect_L"
+        ],
+        "F": [
+          "L_step_back",
+          "R_break_back",
+          "L_recover_fwd"
+        ],
+        "L_stride": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "L_side": [
+          0.0,
+          -0.14,
+          0.0
+        ],
+        "F_stride": [
+          -0.13,
+          -0.25,
+          0.06
+        ]
+      },
+      "et2_open_slot_to_side_L_wrap_8beat": {
+        "beats": "123567",
+        "start_beat": 1,
+        "L": [
+          "L_in_place",
+          "R_side_right",
+          "L_in_place_hold_R",
+          "R_step_right_to_side",
+          "L_pivot_ccw90_back_left",
+          "R_replace_side_L"
+        ],
+        "F": [
+          "R_step_fwd_cbl_intent",
+          "L_break_fwd_checked",
+          "R_pivot_ccw180",
+          "L_step_back_facing_back",
+          "R_small_step_ccw90",
+          "L_finish_ccw360_fwd"
+        ],
+        "L_stride": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "F_stride": [
+          0.22,
+          0.4,
+          -0.06
+        ]
       }
     }
   },
@@ -509,24 +621,48 @@
       "default_high": "none",
       "default_stance": "neutral",
       "description": "Same-direction front/back alignment on the slot with Leader in front facing away from Follower."
+    },
+    "side_R": {
+      "name": "Side-by-Side Right",
+      "rel": {
+        "facing": "side_by_side",
+        "distance": "close",
+        "slot_offset": "on_slot"
+      },
+      "distance_m": 0.44,
+      "default_hand": "L.R@F.back+F.L@L.Rsh",
+      "default_high": "none",
+      "default_stance": "neutral",
+      "description": "Same-direction side-by-side alignment perpendicular to the slot with Follower on Leader's right."
+    },
+    "open_slot": {
+      "name": "Open Slot",
+      "rel": {
+        "facing": "open_slot",
+        "distance": "medium",
+        "slot_offset": "L_off_right"
+      },
+      "distance_m": 0.66,
+      "default_hand": "RR",
+      "default_high": "none",
+      "default_stance": "neutral",
+      "description": "Leader straddles the midline slightly off-slot to his right (-90°, body parallel to the slot facing across it, same body geometry as CBL Step 1) while Follower faces down the slot."
+    },
+    "side_L": {
+      "name": "Sweetheart",
+      "rel": {
+        "facing": "side_by_side",
+        "distance": "close",
+        "slot_offset": "L_off_right"
+      },
+      "distance_m": 0.44,
+      "default_hand": "LL+RR@F.Rsh",
+      "default_high": "none",
+      "default_stance": "neutral",
+      "description": "Sweetheart (Cuddle) position facing down the slot with Leader slightly behind on Follower's left (L right shoulder tucked behind-left of F left shoulder, R-R draped over F right shoulder + L-L at chest)."
     }
   },
   "reserved_positions": [
-    {
-      "id": "shadow",
-      "name": "Shadow Position",
-      "description": "Same-direction front/back alignment (L behind F)"
-    },
-    {
-      "id": "side_R",
-      "name": "Side-by-Side Right",
-      "description": "Same-direction side-by-side (F on L right; Cuddle/Sweetheart)"
-    },
-    {
-      "id": "side_L",
-      "name": "Side-by-Side Left",
-      "description": "Same-direction side-by-side (F on L left)"
-    },
     {
       "id": "back_to_back",
       "name": "Back-to-Back",
@@ -642,7 +778,8 @@
       "group": "single",
       "pairing": "RR",
       "positions": [
-        "open"
+        "open",
+        "open_slot"
       ],
       "raisable": [
         "R"
@@ -945,12 +1082,13 @@
       "crossing": "none"
     },
     "L.R@F.back+F.L@L.Rsh": {
-      "label": "One-Hand Closed Frame (L.R on Back, L.L Free)",
+      "label": "One-Hand Closed / Side Frame (L.R on Back, F.L on Shoulder)",
       "short": "L.R@F.back",
       "group": "frame",
       "pairing": "closed_R",
       "positions": [
-        "closed"
+        "closed",
+        "side_R"
       ],
       "raisable": [],
       "slots": {
@@ -979,6 +1117,87 @@
       },
       "holds": [],
       "crossing": "none"
+    },
+    "RR@L.Rsh": {
+      "label": "R-R Handshake at Leader Right Shoulder (Reverse Shadow)",
+      "short": "RR@L.Rsh",
+      "group": "contact",
+      "pairing": "RR@L.Rsh",
+      "positions": [
+        "shadow_rev"
+      ],
+      "raisable": [],
+      "slots": {
+        "L.L": "free_low",
+        "L.R": "F.R_hand",
+        "F.L": "free_low",
+        "F.R": "L.R_hand"
+      },
+      "holds": [
+        {
+          "pair": [
+            "L.R",
+            "F.R"
+          ],
+          "place": "L.R_shoulder_back",
+          "grip": "handshake"
+        }
+      ],
+      "crossing": "none"
+    },
+    "LL+RR@F.Rsh": {
+      "label": "Sweetheart Neck Wrap (L-L Chest + R-R @ F Right Shoulder)",
+      "short": "LL+RR@F.Rsh",
+      "group": "contact",
+      "pairing": "side_L_neck_wrap",
+      "positions": [
+        "side_L"
+      ],
+      "raisable": [],
+      "slots": {
+        "L.L": "F.L_hand",
+        "L.R": "F.R_hand",
+        "F.L": "L.L_hand",
+        "F.R": "L.R_hand"
+      },
+      "holds": [
+        {
+          "pair": [
+            "L.L",
+            "F.L"
+          ],
+          "place": "between_mid",
+          "grip": "L_under_F"
+        },
+        {
+          "pair": [
+            "L.R",
+            "F.R"
+          ],
+          "place": "F.R_shoulder_front",
+          "grip": "handshake"
+        }
+      ],
+      "crossing": "none"
+    },
+    "free": {
+      "label": "Hands Free (Shine / Styling)",
+      "short": "Free",
+      "group": "free",
+      "pairing": "free",
+      "positions": [
+        "open",
+        "shadow_rev"
+      ],
+      "raisable": [],
+      "slots": {
+        "L.L": "free_low",
+        "L.R": "free_low",
+        "F.L": "free_low",
+        "F.R": "free_low"
+      },
+      "holds": [],
+      "crossing": "none"
     }
   },
   "stance_preps": {
@@ -993,7 +1212,10 @@
         "open",
         "closed",
         "hammerlock",
-        "shadow_rev"
+        "shadow_rev",
+        "side_R",
+        "open_slot",
+        "side_L"
       ],
       "compatible_hands": [
         "any"
@@ -1109,8 +1331,8 @@
   "families": {
     "basic": {
       "name": "Basic",
-      "has_mid_variants": false,
-      "description": "In-place On2 footwork keeping current position & hand pairing (may adjust hand height & step-7 stance prep)."
+      "has_mid_variants": true,
+      "description": "In-place On2 footwork keeping current position & hand pairing (may adjust hand height, styling flicks & step-7 stance prep)."
     },
     "hand_switch": {
       "name": "Hand Switch",
@@ -1145,7 +1367,7 @@
     "follower_right_turn": {
       "name": "Follower Right Turn",
       "has_mid_variants": true,
-      "description": "In-place 360° CW Follower turn on beat 123. Strictly requires open + neutral stance."
+      "description": "In-place 360° CW Follower turn on beat 123 (Open or Reverse Shadow)."
     },
     "follower_left_turn": {
       "name": "Follower Left Turn",
@@ -1155,7 +1377,12 @@
     "leader_right_turn": {
       "name": "Leader Right Turn",
       "has_mid_variants": true,
-      "description": "In-place 360° CW Leader turn on beat 567."
+      "description": "In-place CW Leader turn on beat 567 (360° full turn, 270° to Open Slot, or 180° half turn to Reverse Shadow)."
+    },
+    "leader_left_turn": {
+      "name": "Leader Left Turn",
+      "has_mid_variants": true,
+      "description": "In-place CCW Leader turn on beat 567 (360° full turn or 180° Reverse Shadow exit to Open)."
     },
     "hair_comb": {
       "name": "Hair Comb",
@@ -1178,7 +1405,10 @@
           "open",
           "closed",
           "hammerlock",
-          "shadow_rev"
+          "shadow_rev",
+          "side_R",
+          "open_slot",
+          "side_L"
         ],
         "beats": [
           1,
@@ -1211,16 +1441,17 @@
         },
         "style": "basic"
       },
-      "usage_count": 13,
+      "usage_count": 12,
       "combos": [
         "IMG_9259",
         "IMG_0023",
         "IMG_0403",
         "IMG_0445",
         "IMG_0532",
-        "IMG_0626",
         "IMG_0711",
-        "IMG_0822"
+        "IMG_0822",
+        "IMG_0868",
+        "IMG_1021"
       ]
     },
     "hand_switch": {
@@ -1262,9 +1493,12 @@
         },
         "style": "hand_switch"
       },
-      "usage_count": 1,
+      "usage_count": 4,
       "combos": [
-        "IMG_9259"
+        "IMG_9259",
+        "IMG_0868",
+        "IMG_1021",
+        "IMG_2071"
       ]
     },
     "change_pos_open_to_closed": {
@@ -1455,12 +1689,13 @@
         },
         "style": "cbl_to_open"
       },
-      "usage_count": 5,
+      "usage_count": 6,
       "combos": [
         "IMG_9259",
         "IMG_0023",
         "IMG_0403",
-        "IMG_0822"
+        "IMG_0822",
+        "IMG_1021"
       ]
     },
     "rev_cbl_to_closed": {
@@ -1557,8 +1792,8 @@
     },
     "inside_turn_closed_LR": {
       "family": "inside_turn",
-      "name": "Closed L-R Overhead",
-      "full_name": "Inside Turn · Closed L-R Overhead",
+      "name": "Closed L-R Overhead (8-Beat)",
+      "full_name": "Inside Turn · Closed L-R Overhead (8-Beat)",
       "precondition": {
         "positions": [
           "closed"
@@ -1573,8 +1808,16 @@
           "cbl_prep"
         ]
       },
+      "mid_state": {
+        "position": "open",
+        "hands": "LR",
+        "hand_high": "none",
+        "stance_prep": "neutral",
+        "beat": 5
+      },
+      "leader_567_default": "basic",
       "end_pose": {
-        "beat": 5,
+        "beat": 1,
         "targets": [
           {
             "position": "open",
@@ -1586,7 +1829,9 @@
             "default_hand": "LR",
             "allow_highs": [
               "none",
-              "R"
+              "L",
+              "R",
+              "LR"
             ],
             "default_high": "none"
           }
@@ -1595,9 +1840,10 @@
         "default_prep": "neutral"
       },
       "footwork": "et2_cbl_inside_turn_123",
-      "description": "From Closed Position (cbl_prep), Leader opens right off-slot, releases the back frame, and lifts L.L-F.R overhead to lead Follower through a 1.5-turn CCW Inside Turn across the slot.",
+      "description": "8-beat NY On2 Inside Turn from Closed (cbl_prep): Beats 1–4 L steps parallel off-slot (-90°) into CBL while F drives straight (1-2) and pivots -360° CCW on her right foot (3+4); Beats 5–8 F walks 5-6 and pivots final -180° onto left foot (7) while L executes the chosen 567 Leader Action.",
       "motion": {
         "travel": "cbl_right",
+        "full_bar": true,
         "turns": {
           "L_deg": -180,
           "F_deg": -540
@@ -1613,8 +1859,8 @@
     },
     "inside_turn_shoulder_free": {
       "family": "inside_turn",
-      "name": "Shoulder Lead (Free)",
-      "full_name": "Inside Turn · Shoulder Lead (Free)",
+      "name": "Shoulder Lead · Free (8-Beat)",
+      "full_name": "Inside Turn · Shoulder Lead · Free (8-Beat)",
       "precondition": {
         "positions": [
           "closed"
@@ -1630,8 +1876,16 @@
           "cbl_prep"
         ]
       },
+      "mid_state": {
+        "position": "open",
+        "hands": "LR+RL",
+        "hand_high": "none",
+        "stance_prep": "neutral",
+        "beat": 5
+      },
+      "leader_567_default": "basic",
       "end_pose": {
-        "beat": 5,
+        "beat": 1,
         "targets": [
           {
             "position": "open",
@@ -1646,9 +1900,10 @@
         "default_prep": "neutral"
       },
       "footwork": "et2_cbl_inside_turn_123",
-      "description": "From Closed back frame (cbl_prep), Leader guides Follower forward with his right hand on her back and taps her right shoulder with his left hand to launch a free 1.5-turn CCW Inside Turn, catching Open Position.",
+      "description": "8-beat Shoulder-Led Free Inside Turn from Closed (cbl_prep): Beats 1–4 L guides F forward with right hand on back and taps her right shoulder to launch -360° CCW free spin on 3+4; Beats 5–8 F walks 5-6 and pivots final -180° onto left foot (7) as L catches Open Position.",
       "motion": {
         "travel": "cbl_right",
+        "full_bar": true,
         "turns": {
           "L_deg": -180,
           "F_deg": -540
@@ -1664,8 +1919,8 @@
     },
     "inside_turn_hammerlock_LL": {
       "family": "inside_turn",
-      "name": "Hammerlock Unwrap (L-L)",
-      "full_name": "Inside Turn · Hammerlock Unwrap (L-L)",
+      "name": "Hammerlock Unwrap L-L (8-Beat)",
+      "full_name": "Inside Turn · Hammerlock Unwrap L-L (8-Beat)",
       "precondition": {
         "positions": [
           "hammerlock"
@@ -1680,8 +1935,16 @@
           "cbl_prep"
         ]
       },
+      "mid_state": {
+        "position": "open",
+        "hands": "LL",
+        "hand_high": "none",
+        "stance_prep": "neutral",
+        "beat": 5
+      },
+      "leader_567_default": "basic",
       "end_pose": {
-        "beat": 5,
+        "beat": 1,
         "targets": [
           {
             "position": "open",
@@ -1695,9 +1958,10 @@
         "default_prep": "neutral"
       },
       "footwork": "et2_cbl_inside_turn_123",
-      "description": "From close Center Left Hammerlock (cbl_prep), Leader opens right off-slot, guides Follower across from her left shoulder, and keeps L-L connected throughout to unwrap the Hammerlock via a 1.5-turn CCW Inside Turn.",
+      "description": "8-beat Hammerlock Unwrap Inside Turn from Center Left Hammerlock (cbl_prep): Beats 1–4 L unwraps F through -360° CCW keeping L-L connected; Beats 5–8 F finishes final -180° (5-6-7) while L executes the chosen 567 Leader Action.",
       "motion": {
         "travel": "cbl_right",
+        "full_bar": true,
         "turns": {
           "L_deg": -180,
           "F_deg": -540
@@ -1711,8 +1975,8 @@
     },
     "inside_turn_open_RR_waist": {
       "family": "inside_turn",
-      "name": "Waist R-R (Low)",
-      "full_name": "Inside Turn · Waist R-R (Low)",
+      "name": "Waist R-R Low (8-Beat)",
+      "full_name": "Inside Turn · Waist R-R Low (8-Beat)",
       "precondition": {
         "positions": [
           "open"
@@ -1727,8 +1991,16 @@
           "cbl_prep"
         ]
       },
+      "mid_state": {
+        "position": "open",
+        "hands": "RR",
+        "hand_high": "none",
+        "stance_prep": "neutral",
+        "beat": 5
+      },
+      "leader_567_default": "basic",
       "end_pose": {
-        "beat": 5,
+        "beat": 1,
         "targets": [
           {
             "position": "open",
@@ -1744,9 +2016,10 @@
         "default_prep": "neutral"
       },
       "footwork": "et2_cbl_inside_turn_123",
-      "description": "From Open R-R (cbl_prep), Leader keeps R-R low at waist height without lifting overhead while redirecting Follower across the slot through a 1.5-turn CCW Inside Turn.",
+      "description": "8-beat Low Waist R-R Inside Turn from Open R-R (cbl_prep): Beats 1–4 L keeps R-R at waist height leading F through -360° CCW on 3+4; Beats 5–8 F finishes final -180° (5-6-7) while L executes the chosen 567 Leader Action.",
       "motion": {
         "travel": "cbl_right",
+        "full_bar": true,
         "turns": {
           "L_deg": -180,
           "F_deg": -540
@@ -1760,8 +2033,8 @@
     },
     "inside_turn_open_RR_high": {
       "family": "inside_turn",
-      "name": "High R-R (Overhead)",
-      "full_name": "Inside Turn · High R-R (Overhead)",
+      "name": "High R-R Overhead (8-Beat)",
+      "full_name": "Inside Turn · High R-R Overhead (8-Beat)",
       "precondition": {
         "positions": [
           "open"
@@ -1776,8 +2049,16 @@
           "cbl_prep"
         ]
       },
+      "mid_state": {
+        "position": "open",
+        "hands": "RR",
+        "hand_high": "none",
+        "stance_prep": "neutral",
+        "beat": 5
+      },
+      "leader_567_default": "basic",
       "end_pose": {
-        "beat": 5,
+        "beat": 1,
         "targets": [
           {
             "position": "open",
@@ -1793,9 +2074,10 @@
         "default_prep": "neutral"
       },
       "footwork": "et2_cbl_inside_turn_123",
-      "description": "From Open R-R (cbl_prep), Leader sends Follower forward at waist height on beat 1, then lifts R-R overhead on beats 2-3 to lead a 1.5-turn CCW Inside Turn across the slot.",
+      "description": "8-beat High R-R Overhead Inside Turn from Open R-R (cbl_prep): Beats 1–4 L sends F forward at waist height then lifts R-R overhead driving -360° CCW on 3+4; Beats 5–8 F finishes final -180° (5-6-7) while L executes the chosen 567 Leader Action.",
       "motion": {
         "travel": "cbl_right",
+        "full_bar": true,
         "turns": {
           "L_deg": -180,
           "F_deg": -540
@@ -1963,6 +2245,62 @@
         "IMG_0626"
       ]
     },
+    "outside_turn_side_L_LL": {
+      "family": "outside_turn",
+      "name": "Sweetheart · Left Hand Lead (L-L)",
+      "full_name": "Outside Turn · Sweetheart (L-L Lead)",
+      "precondition": {
+        "positions": [
+          "side_L"
+        ],
+        "beats": [
+          1
+        ],
+        "hands": [
+          "LL+RR@F.Rsh"
+        ],
+        "stances": [
+          "neutral"
+        ]
+      },
+      "end_pose": {
+        "beat": 5,
+        "targets": [
+          {
+            "position": "open",
+            "allow_hands": [
+              "LR+RL",
+              "LL",
+              "RL"
+            ],
+            "default_hand": "LR+RL",
+            "allow_highs": [
+              "none",
+              "L",
+              "R",
+              "LR"
+            ],
+            "default_high": "none"
+          }
+        ],
+        "default_position": "open",
+        "default_prep": "neutral"
+      },
+      "footwork": "et2_cbl_outside_turn_123",
+      "description": "From Sweetheart Neck Wrap (LL+RR@F.Rsh), Leader lifts his left hand (L.L–F.L) on Beat 1 to lead Follower forward down the slot into a 1.5-turn CW Outside Turn (+540°), releasing the neck-wrapped right hand (R-R) cleanly on Beat 2, then passes/catches into Open Position Both Hands (LR+RL) on Beat 4.",
+      "motion": {
+        "travel": "cbl_right",
+        "turns": {
+          "L_deg": 0,
+          "F_deg": 540
+        },
+        "style": "outside_turn_side_L_LL"
+      },
+      "usage_count": 1,
+      "combos": [
+        "IMG_0868"
+      ]
+    },
     "apache_reverse_outside_RL": {
       "family": "apache",
       "name": "Reverse Outside Turn (R-L)",
@@ -2060,12 +2398,13 @@
         },
         "style": "f_right_turn_R"
       },
-      "usage_count": 4,
+      "usage_count": 5,
       "combos": [
         "IMG_0023",
         "IMG_0445",
         "IMG_0626",
-        "IMG_0711"
+        "IMG_0711",
+        "IMG_1021"
       ]
     },
     "f_rt_L": {
@@ -2108,12 +2447,14 @@
         },
         "style": "f_right_turn_L"
       },
-      "usage_count": 4,
+      "usage_count": 7,
       "combos": [
         "IMG_0403",
         "IMG_0532",
         "IMG_0626",
-        "IMG_0822"
+        "IMG_0822",
+        "IMG_0868",
+        "IMG_1021"
       ]
     },
     "f_rt_catch_crossed": {
@@ -2357,10 +2698,62 @@
         },
         "style": "f_left_turn_L"
       },
-      "usage_count": 2,
+      "usage_count": 3,
       "combos": [
         "IMG_0445",
-        "IMG_0822"
+        "IMG_0822",
+        "IMG_2071"
+      ]
+    },
+    "f_lt_open_slot_to_side_L_wrap": {
+      "family": "follower_left_turn",
+      "name": "Open Slot → Sweetheart Wrap (8-Beat)",
+      "full_name": "Follower Left Turn · Open Slot → Sweetheart Wrap (8-Beat)",
+      "precondition": {
+        "positions": [
+          "open_slot"
+        ],
+        "beats": [
+          1
+        ],
+        "hands": [
+          "RR"
+        ],
+        "hand_high": [
+          "any"
+        ],
+        "stances": [
+          "neutral"
+        ]
+      },
+      "end_pose": {
+        "beat": 1,
+        "targets": [
+          {
+            "position": "side_L",
+            "allow_hands": [
+              "LL+RR@F.Rsh"
+            ],
+            "default_hand": "LL+RR@F.Rsh"
+          }
+        ],
+        "default_position": "side_L",
+        "default_prep": "neutral"
+      },
+      "footwork": "et2_open_slot_to_side_L_wrap_8beat",
+      "description": "Continuous 8-beat (pre_1 → pre_1) transition from Open Slot (R-R) into Sweetheart Neck Wrap. Beats 1–2: F steps forward with CBL intent while L raises R-R in a front circular arc and checks F.L at waist height with L.L; Beats 3–7: L releases L.L and orbits R-R 360° CCW around F's head as F completes a smooth slow 360° CCW turn (180° by beat 4–5, 360° by beat 7) while L steps right on 5, pivots -90° CCW with a small back-left step on 6, and replaces on 7 tucked behind-left of F's left shoulder, draping R-R around F's nape onto her right shoulder and catching L-L at chest height.",
+      "motion": {
+        "travel": "in_place",
+        "full_bar": true,
+        "turns": {
+          "L_deg": -90,
+          "F_deg": -360
+        },
+        "style": "open_slot_to_side_L_wrap_8beat"
+      },
+      "usage_count": 1,
+      "combos": [
+        "IMG_0868"
       ]
     },
     "l_rt_behind_back_RL": {
@@ -2442,7 +2835,12 @@
             "allow_hands": [
               "RR"
             ],
-            "default_hand": "RR"
+            "default_hand": "RR",
+            "allow_highs": [
+              "none",
+              "R"
+            ],
+            "default_high": "none"
           }
         ],
         "default_position": "open",
@@ -2458,10 +2856,61 @@
         },
         "style": "l_right_turn_behind_back_LR_to_RR"
       },
-      "usage_count": 2,
+      "usage_count": 1,
       "combos": [
-        "IMG_0445",
-        "IMG_0532"
+        "IMG_0445"
+      ]
+    },
+    "l_rt_behind_back_LR_to_RR_270": {
+      "family": "leader_right_turn",
+      "name": "Behind the Back 270° → Open Slot (L-R → R-R)",
+      "full_name": "Leader Right Turn · Behind the Back 270° → Open Slot (L-R → R-R)",
+      "precondition": {
+        "positions": [
+          "open"
+        ],
+        "beats": [
+          5
+        ],
+        "hands": [
+          "LR"
+        ],
+        "stances": [
+          "any"
+        ]
+      },
+      "end_pose": {
+        "beat": 1,
+        "targets": [
+          {
+            "position": "open_slot",
+            "allow_hands": [
+              "RR"
+            ],
+            "default_hand": "RR",
+            "allow_highs": [
+              "none",
+              "R"
+            ],
+            "default_high": "none"
+          }
+        ],
+        "default_position": "open_slot",
+        "default_prep": "neutral"
+      },
+      "footwork": "et2_l_right_turn_270_open_slot_567",
+      "description": "From single L-R, Leader starts the same behind-the-back L.L → L.R pass as the 360° turn, but stops at 270° CW stepping slightly off-slot into Open Slot (straddling midline, body parallel to slot) holding R-R handshake.",
+      "motion": {
+        "travel": "in_place",
+        "turns": {
+          "L_deg": 270,
+          "F_deg": 0
+        },
+        "style": "l_right_turn_behind_back_LR_to_RR_270"
+      },
+      "usage_count": 1,
+      "combos": [
+        "IMG_0868"
       ]
     },
     "l_rt_behind_back_RR": {
@@ -2506,10 +2955,9 @@
         },
         "style": "l_right_turn_behind_back_RR"
       },
-      "usage_count": 2,
+      "usage_count": 1,
       "combos": [
-        "IMG_0626",
-        "IMG_0822"
+        "IMG_0626"
       ]
     },
     "l_rt_pizza_RR": {
@@ -2559,10 +3007,8 @@
         },
         "style": "l_right_turn_pizza_RR"
       },
-      "usage_count": 1,
-      "combos": [
-        "IMG_0445"
-      ]
+      "usage_count": 0,
+      "combos": []
     },
     "l_rt_pizza_LR": {
       "family": "leader_right_turn",
@@ -2660,10 +3106,8 @@
         },
         "style": "l_right_turn_pizza_slide"
       },
-      "usage_count": 1,
-      "combos": [
-        "IMG_0403"
-      ]
+      "usage_count": 0,
+      "combos": []
     },
     "l_rt_double_pizza_to_LL": {
       "family": "leader_right_turn",
@@ -2969,9 +3413,8 @@
         },
         "style": "l_hair_comb_closed"
       },
-      "usage_count": 4,
+      "usage_count": 3,
       "combos": [
-        "IMG_9259",
         "IMG_0403",
         "IMG_0532",
         "IMG_0711"
@@ -3074,9 +3517,8 @@
         },
         "style": "l_hair_comb_slide_to_RR"
       },
-      "usage_count": 3,
+      "usage_count": 2,
       "combos": [
-        "IMG_0023",
         "IMG_0626",
         "IMG_0822"
       ]
@@ -3329,6 +3771,544 @@
       "combos": [
         "IMG_0023"
       ]
+    },
+    "inside_turn_crossed_LL_RR_to_RR_LL": {
+      "family": "inside_turn",
+      "name": "Crossed Two-Hand · LL/RR → RR/LL (8-Beat)",
+      "full_name": "Inside Turn · Crossed Two-Hand (LL/RR → RR/LL, 8-Beat)",
+      "precondition": {
+        "positions": [
+          "open"
+        ],
+        "beats": [
+          1
+        ],
+        "hands": [
+          "LL/RR"
+        ],
+        "hand_high": [
+          "L",
+          "LR",
+          "none"
+        ],
+        "stances": [
+          "cbl_prep"
+        ]
+      },
+      "mid_state": {
+        "position": "open",
+        "hands": "RR/LL",
+        "hand_high": "none",
+        "stance_prep": "neutral",
+        "beat": 5
+      },
+      "leader_567_default": "basic",
+      "end_pose": {
+        "beat": 1,
+        "targets": [
+          {
+            "position": "open",
+            "allow_hands": [
+              "RR/LL"
+            ],
+            "default_hand": "RR/LL",
+            "allow_highs": [
+              "none",
+              "R"
+            ],
+            "default_high": "none"
+          }
+        ],
+        "default_position": "open",
+        "default_prep": "neutral"
+      },
+      "footwork": "et2_cbl_inside_turn_123",
+      "description": "8-beat Two-Hand Crossed Inside Turn (LL/RR → RR/LL): Beats 1–4 L.L–F.L sweeps overhead first then lowers while L.R–F.R sweeps overhead second into natural-height RR/LL on beat 5 as F glides through a smooth -540° CCW spin; Beats 5–8 L executes the chosen 567 Leader Action.",
+      "motion": {
+        "travel": "cbl_right",
+        "full_bar": true,
+        "turns": {
+          "L_deg": -180,
+          "F_deg": -540
+        },
+        "style": "inside_turn_crossed_LL_RR_to_RR_LL"
+      },
+      "usage_count": 2,
+      "combos": [
+        "IMG_1021",
+        "IMG_2071"
+      ]
+    },
+    "cbl_side_R_to_open": {
+      "family": "cbl",
+      "name": "Side-by-Side Right → Open",
+      "full_name": "CBL · Side-by-Side Right → Open",
+      "precondition": {
+        "positions": [
+          "side_R"
+        ],
+        "beats": [
+          1
+        ],
+        "hands": [
+          "L.R@F.back+F.L@L.Rsh"
+        ],
+        "hand_high": [
+          "any"
+        ],
+        "stances": [
+          "neutral"
+        ]
+      },
+      "end_pose": {
+        "beat": 5,
+        "targets": [
+          {
+            "position": "open",
+            "allow_hands": [
+              "LR",
+              "LR+RL"
+            ],
+            "default_hand": "LR"
+          }
+        ],
+        "default_position": "open",
+        "default_prep": "neutral"
+      },
+      "footwork": "et2_cbl_123",
+      "description": "From Side-by-Side Right (L.R on F upper back, F.L on L shoulder), Leader guides Follower across in front of him turning CCW back to face-to-face and catches L.L-F.R into Open Position.",
+      "motion": {
+        "travel": "cbl_right",
+        "turns": {
+          "L_deg": -90,
+          "F_deg": -270
+        },
+        "style": "cbl_side_R_to_open"
+      },
+      "usage_count": 0,
+      "combos": []
+    },
+    "l_rt_pizza_LL_shoulder_drop_RR": {
+      "family": "leader_right_turn",
+      "name": "Pizza on Shoulder (RR/LL → L-L)",
+      "full_name": "Leader Right Turn · Pizza on Shoulder (RR/LL → L-L)",
+      "precondition": {
+        "positions": [
+          "open"
+        ],
+        "beats": [
+          5
+        ],
+        "hands": [
+          "RR/LL"
+        ],
+        "hand_high": [
+          "any"
+        ],
+        "stances": [
+          "any"
+        ]
+      },
+      "end_pose": {
+        "beat": 1,
+        "targets": [
+          {
+            "position": "open",
+            "allow_hands": [
+              "LL",
+              "LL/RR",
+              "RR/LL"
+            ],
+            "default_hand": "LL",
+            "allow_highs": [
+              "none",
+              "L"
+            ],
+            "default_high": "none"
+          }
+        ],
+        "default_position": "open",
+        "default_prep": "neutral"
+      },
+      "footwork": "et2_l_right_turn_567",
+      "description": "From crossed RR/LL formed on beat 5, Leader steps forward-right on beat 6 placing F.R onto his left shoulder and releasing L.R, then pivots +360° CW on beats 6–7 guiding L.L–F.L overhead while F.R slides off his left shoulder (optional re-catch or release into single L-L).",
+      "motion": {
+        "travel": "in_place",
+        "turns": {
+          "L_deg": 360,
+          "F_deg": 0
+        },
+        "style": "l_rt_pizza_LL_shoulder_drop_RR"
+      },
+      "usage_count": 0,
+      "combos": []
+    },
+    "l_lt_crossed_RR_over_LL_shoulder_slide": {
+      "family": "leader_left_turn",
+      "name": "Pizza on Shoulder Mirror (LL/RR → RR/LL)",
+      "full_name": "Leader Left Turn · Pizza on Shoulder Mirror (LL/RR → RR/LL)",
+      "precondition": {
+        "positions": [
+          "open"
+        ],
+        "beats": [
+          5
+        ],
+        "hands": [
+          "LL/RR"
+        ],
+        "hand_high": [
+          "any"
+        ],
+        "stances": [
+          "any"
+        ]
+      },
+      "end_pose": {
+        "beat": 1,
+        "targets": [
+          {
+            "position": "open",
+            "allow_hands": [
+              "RR/LL",
+              "RR"
+            ],
+            "default_hand": "RR/LL",
+            "allow_highs": [
+              "none",
+              "R"
+            ],
+            "default_high": "none"
+          }
+        ],
+        "default_position": "open",
+        "default_prep": "neutral"
+      },
+      "footwork": "et2_l_left_turn_567",
+      "description": "Mirror left-turn version: from crossed LL/RR formed on beat 5, Leader steps forward-left on beat 6 with rebound energy placing F.L onto his right shoulder, then releases L.L and pivots -360° CCW on beats 7–8 guiding R-R overhead while F.L slides off his right shoulder (optional re-catch into RR/LL or release into RR).",
+      "motion": {
+        "travel": "in_place",
+        "turns": {
+          "L_deg": -360,
+          "F_deg": 0
+        },
+        "style": "l_lt_crossed_RR_over_LL_shoulder_slide"
+      },
+      "usage_count": 1,
+      "combos": [
+        "IMG_1021"
+      ]
+    },
+    "hc_f_double_to_closed": {
+      "family": "hair_comb",
+      "name": "F · Double Hair Comb (LL/RR → Closed)",
+      "full_name": "Hair Comb · F Double (LL/RR → Closed)",
+      "precondition": {
+        "positions": [
+          "open"
+        ],
+        "beats": [
+          5
+        ],
+        "hands": [
+          "LL/RR"
+        ],
+        "hand_high": [
+          "any"
+        ],
+        "stances": [
+          "any"
+        ]
+      },
+      "end_pose": {
+        "beat": 1,
+        "targets": [
+          {
+            "position": "closed",
+            "allow_hands": [
+              "L.R@F.back+F.L@L.Rsh",
+              "LR+L.R@F.back+F.L@L.Rsh"
+            ],
+            "default_hand": "L.R@F.back+F.L@L.Rsh"
+          }
+        ],
+        "default_position": "closed",
+        "default_prep": "cbl_prep"
+      },
+      "footwork": "et2_basic_567",
+      "description": "From crossed LL/RR, Leader lifts both hands over Follower's crown like placing a flower crown, releases smoothly behind her head, and settles into Closed Position (cbl_prep, L.R on F's back).",
+      "motion": {
+        "travel": "in_place",
+        "turns": {
+          "L_deg": 0,
+          "F_deg": 0
+        },
+        "style": "hc_f_double_to_closed"
+      },
+      "usage_count": 1,
+      "combos": [
+        "IMG_1021"
+      ]
+    },
+    "outside_turn_RR_catch_LL_touch_go": {
+      "family": "outside_turn",
+      "name": "R-R Touch-and-Go Catch → LL/RR",
+      "full_name": "Outside Turn · R-R Touch-and-Go Catch → LL/RR",
+      "precondition": {
+        "positions": [
+          "open"
+        ],
+        "beats": [
+          1
+        ],
+        "hands": [
+          "RR"
+        ],
+        "hand_high": [
+          "any"
+        ],
+        "stances": [
+          "cbl_prep"
+        ]
+      },
+      "end_pose": {
+        "beat": 5,
+        "targets": [
+          {
+            "position": "open",
+            "allow_hands": [
+              "LL/RR"
+            ],
+            "default_hand": "LL/RR",
+            "allow_highs": [
+              "none",
+              "L"
+            ],
+            "default_high": "none"
+          }
+        ],
+        "default_position": "open",
+        "default_prep": "neutral"
+      },
+      "footwork": "et2_cbl_outside_turn_123",
+      "description": "From Open R-R (cbl_prep), Leader leads a 1.5-turn CW Outside Turn with R-R overhead and catches L-L overhead as F starts turning, executing a brief touch-and-go release/re-catch on L-L during F's first turn so arms never tangle, finishing cleanly in Crossed LL/RR.",
+      "motion": {
+        "travel": "cbl_right",
+        "turns": {
+          "L_deg": -180,
+          "F_deg": 540
+        },
+        "style": "outside_turn_RR_catch_LL_touch_go"
+      },
+      "usage_count": 1,
+      "combos": [
+        "IMG_2071"
+      ]
+    },
+    "basic_crossed_hand_flick_567": {
+      "family": "basic",
+      "name": "Crossed LL/RR Double Hand Flick (567)",
+      "full_name": "Basic · Crossed LL/RR Double Hand Flick (567)",
+      "precondition": {
+        "positions": [
+          "open"
+        ],
+        "beats": [
+          5
+        ],
+        "hands": [
+          "LL/RR"
+        ],
+        "hand_high": [
+          "any"
+        ],
+        "stances": [
+          "any"
+        ]
+      },
+      "end_pose": {
+        "beat": 1,
+        "targets": [
+          {
+            "position": "open",
+            "allow_hands": [
+              "LL/RR"
+            ],
+            "default_hand": "LL/RR",
+            "allow_highs": [
+              "none",
+              "L"
+            ],
+            "default_high": "none"
+          }
+        ],
+        "default_position": "open",
+        "default_prep": "cbl_prep"
+      },
+      "footwork": "et2_basic_567",
+      "description": "Stylized 567 basic from Crossed LL/RR: on beat 5 Leader flicks F.R down-left so her right hand sweeps a vertical semicircle up over her head and back; on beat 6 Leader mirrors with F.L down-right so her left hand sweeps over her head and back; on beat 7 both hands reconnect in LL/RR with cbl_prep.",
+      "motion": {
+        "travel": "in_place",
+        "turns": {
+          "L_deg": 0,
+          "F_deg": 0
+        },
+        "style": "basic_crossed_hand_flick_567"
+      },
+      "usage_count": 1,
+      "combos": [
+        "IMG_2071"
+      ]
+    },
+    "l_rt_pizza_half_to_shadow_rev": {
+      "family": "leader_right_turn",
+      "name": "Pizza Hand Half Turn → Rev. Shadow (RR@L.Rsh)",
+      "full_name": "Leader Right Turn · Pizza Half Turn → Rev. Shadow",
+      "precondition": {
+        "positions": [
+          "open"
+        ],
+        "beats": [
+          5
+        ],
+        "hands": [
+          "RR/LL",
+          "RR"
+        ],
+        "hand_high": [
+          "any"
+        ],
+        "stances": [
+          "any"
+        ]
+      },
+      "end_pose": {
+        "beat": 1,
+        "targets": [
+          {
+            "position": "shadow_rev",
+            "allow_hands": [
+              "RR@L.Rsh"
+            ],
+            "default_hand": "RR@L.Rsh"
+          }
+        ],
+        "default_position": "shadow_rev",
+        "default_prep": "neutral"
+      },
+      "footwork": "et2_l_right_turn_567",
+      "description": "From Crossed RR/LL (or RR), Leader releases bottom L-L and pivots a +180° CW half turn underneath a Pizza Hand R-R, settling his right hand (still holding F.R) behind his right shoulder in Reverse Shadow (RR@L.Rsh).",
+      "motion": {
+        "travel": "in_place",
+        "turns": {
+          "L_deg": 180,
+          "F_deg": 0
+        },
+        "style": "l_rt_pizza_half_to_shadow_rev"
+      },
+      "usage_count": 0,
+      "combos": []
+    },
+    "f_rt_shadow_rev_R": {
+      "family": "follower_right_turn",
+      "name": "Rev. Shadow · R-R Lead → Free",
+      "full_name": "Follower Right Turn · Rev. Shadow R-R Lead → Free",
+      "precondition": {
+        "positions": [
+          "shadow_rev"
+        ],
+        "beats": [
+          1
+        ],
+        "hands": [
+          "RR@L.Rsh"
+        ],
+        "hand_high": [
+          "any"
+        ],
+        "stances": [
+          "neutral"
+        ]
+      },
+      "end_pose": {
+        "beat": 5,
+        "targets": [
+          {
+            "position": "shadow_rev",
+            "allow_hands": [
+              "free"
+            ],
+            "default_hand": "free"
+          }
+        ],
+        "default_position": "shadow_rev",
+        "default_prep": "neutral"
+      },
+      "footwork": "et2_f_right_turn_123",
+      "description": "From Reverse Shadow (RR@L.Rsh), Leader dances a backward 123 basic while lifting R-R from his right shoulder to send Follower into a 360° CW right turn and releasing cleanly on beat 3 into hands-free Reverse Shadow.",
+      "motion": {
+        "travel": "in_place",
+        "turns": {
+          "L_deg": 0,
+          "F_deg": 360
+        },
+        "style": "f_rt_shadow_rev_R"
+      },
+      "usage_count": 1,
+      "combos": [
+        "IMG_2071"
+      ]
+    },
+    "l_lt_shadow_rev_180_to_open": {
+      "family": "leader_left_turn",
+      "name": "Rev. Shadow 180° → Open",
+      "full_name": "Leader Left Turn · Rev. Shadow 180° → Open",
+      "precondition": {
+        "positions": [
+          "shadow_rev"
+        ],
+        "beats": [
+          5
+        ],
+        "hands": [
+          "free"
+        ],
+        "hand_high": [
+          "any"
+        ],
+        "stances": [
+          "neutral"
+        ]
+      },
+      "end_pose": {
+        "beat": 1,
+        "targets": [
+          {
+            "position": "open",
+            "allow_hands": [
+              "LR+RL",
+              "LR"
+            ],
+            "default_hand": "LR+RL"
+          }
+        ],
+        "default_position": "open",
+        "default_prep": "neutral"
+      },
+      "footwork": "et2_basic_567",
+      "description": "From hands-free Reverse Shadow, on beat 5 Leader takes a small forward-right rebound step with R, pivots -180° CCW through beats 5–6 so L lands facing Follower on beat 6, then steps R back to basic 7 reconnecting Open Both Hands (LR+RL).",
+      "motion": {
+        "travel": "in_place",
+        "turns": {
+          "L_deg": -180,
+          "F_deg": 0
+        },
+        "style": "l_lt_shadow_rev_180_to_open"
+      },
+      "usage_count": 1,
+      "combos": [
+        "IMG_2071"
+      ]
     }
   },
   "combos": {
@@ -3444,12 +4424,13 @@
         },
         {
           "bar": 3,
-          "beats": "123",
+          "beats": "123567",
           "t": [
             6.4,
-            8.3
+            9.9
           ],
           "move": "inside_turn_hammerlock_LL",
+          "leader_567": "hc_l_LL_to_closed",
           "resolved_in": {
             "position": "hammerlock",
             "hands": "LL@F.Rwaist_b+L.R@F.Lsh",
@@ -3458,34 +4439,18 @@
             "beat": 1
           },
           "resolved_out": {
-            "position": "open",
-            "hands": "LL",
-            "hand_high": "none",
-            "stance_prep": "neutral",
-            "beat": 5
-          }
-        },
-        {
-          "bar": 3,
-          "beats": "567",
-          "t": [
-            8.5,
-            9.9
-          ],
-          "move": "hc_l_LL_to_closed",
-          "resolved_in": {
-            "position": "open",
-            "hands": "LL",
-            "hand_high": "none",
-            "stance_prep": "neutral",
-            "beat": 5
-          },
-          "resolved_out": {
             "position": "closed",
             "hands": "LR+L.R@F.back+F.L@L.Rsh",
             "hand_high": "none",
             "stance_prep": "cbl_prep",
             "beat": 1
+          },
+          "resolved_mid": {
+            "position": "open",
+            "hands": "LL",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
           }
         },
         {
@@ -3678,12 +4643,13 @@
         },
         {
           "bar": 4,
-          "beats": "123",
+          "beats": "123567",
           "t": [
             7.9,
-            9.2
+            10.8
           ],
           "move": "inside_turn_closed_LR",
+          "leader_567": "hc_l_LR_slide_to_RR",
           "resolved_in": {
             "position": "closed",
             "hands": "LR+L.R@F.back+F.L@L.Rsh",
@@ -3693,33 +4659,17 @@
           },
           "resolved_out": {
             "position": "open",
-            "hands": "LR",
-            "hand_high": "none",
-            "stance_prep": "neutral",
-            "beat": 5
-          }
-        },
-        {
-          "bar": 4,
-          "beats": "567",
-          "t": [
-            9.3,
-            10.8
-          ],
-          "move": "hc_l_LR_slide_to_RR",
-          "resolved_in": {
-            "position": "open",
-            "hands": "LR",
-            "hand_high": "none",
-            "stance_prep": "neutral",
-            "beat": 5
-          },
-          "resolved_out": {
-            "position": "open",
             "hands": "RR",
             "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
+          },
+          "resolved_mid": {
+            "position": "open",
+            "hands": "LR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
           }
         },
         {
@@ -3954,12 +4904,13 @@
         },
         {
           "bar": 4,
-          "beats": "123",
+          "beats": "123567",
           "t": [
             9.6,
-            10.8
+            12.5
           ],
           "move": "inside_turn_closed_LR",
+          "leader_567": "l_rt_pizza_shoulder_slide_LR",
           "resolved_in": {
             "position": "closed",
             "hands": "LR+L.R@F.back+F.L@L.Rsh",
@@ -3969,33 +4920,17 @@
           },
           "resolved_out": {
             "position": "open",
-            "hands": "LR",
-            "hand_high": "none",
-            "stance_prep": "neutral",
-            "beat": 5
-          }
-        },
-        {
-          "bar": 4,
-          "beats": "567",
-          "t": [
-            11.0,
-            12.5
-          ],
-          "move": "l_rt_pizza_shoulder_slide_LR",
-          "resolved_in": {
-            "position": "open",
-            "hands": "LR",
-            "hand_high": "none",
-            "stance_prep": "neutral",
-            "beat": 5
-          },
-          "resolved_out": {
-            "position": "open",
             "hands": "RR",
             "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
+          },
+          "resolved_mid": {
+            "position": "open",
+            "hands": "LR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
           }
         },
         {
@@ -4046,12 +4981,15 @@
         },
         {
           "bar": 6,
-          "beats": "123",
+          "beats": "123567",
           "t": [
             15.4,
-            17.1
+            18.4
           ],
           "move": "inside_turn_open_RR_waist",
+          "leader_567": "basic",
+          "out_hand": "RR",
+          "out_prep": "neutral",
           "resolved_in": {
             "position": "open",
             "hands": "RR",
@@ -4064,32 +5002,14 @@
             "hands": "RR",
             "hand_high": "none",
             "stance_prep": "neutral",
-            "beat": 5
-          }
-        },
-        {
-          "bar": 6,
-          "beats": "567",
-          "t": [
-            17.1,
-            18.4
-          ],
-          "move": "basic",
-          "out_hand": "RR",
-          "out_prep": "neutral",
-          "resolved_in": {
-            "position": "open",
-            "hands": "RR",
-            "hand_high": "none",
-            "stance_prep": "neutral",
-            "beat": 5
-          },
-          "resolved_out": {
-            "position": "open",
-            "hands": "RR",
-            "hand_high": "none",
-            "stance_prep": "neutral",
             "beat": 1
+          },
+          "resolved_mid": {
+            "position": "open",
+            "hands": "RR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
           }
         }
       ]
@@ -4252,12 +5172,13 @@
         },
         {
           "bar": 4,
-          "beats": "123",
+          "beats": "123567",
           "t": [
             47.0,
-            49.5
+            51.7
           ],
           "move": "inside_turn_open_RR_high",
+          "leader_567": "l_rt_pizza_RR",
           "resolved_in": {
             "position": "open",
             "hands": "RR",
@@ -4270,30 +5191,14 @@
             "hands": "RR",
             "hand_high": "none",
             "stance_prep": "neutral",
-            "beat": 5
-          }
-        },
-        {
-          "bar": 4,
-          "beats": "567",
-          "t": [
-            49.5,
-            51.7
-          ],
-          "move": "l_rt_pizza_RR",
-          "resolved_in": {
-            "position": "open",
-            "hands": "RR",
-            "hand_high": "none",
-            "stance_prep": "neutral",
-            "beat": 5
-          },
-          "resolved_out": {
-            "position": "open",
-            "hands": "RR",
-            "hand_high": "none",
-            "stance_prep": "neutral",
             "beat": 1
+          },
+          "resolved_mid": {
+            "position": "open",
+            "hands": "RR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
           }
         },
         {
@@ -4409,12 +5314,13 @@
         },
         {
           "bar": 2,
-          "beats": "123",
+          "beats": "123567",
           "t": [
             2.3,
-            4.7
+            6.8
           ],
           "move": "inside_turn_closed_LR",
+          "leader_567": "l_rt_behind_back_LR_to_RR",
           "resolved_in": {
             "position": "closed",
             "hands": "LR+L.R@F.back+F.L@L.Rsh",
@@ -4424,33 +5330,17 @@
           },
           "resolved_out": {
             "position": "open",
-            "hands": "LR",
-            "hand_high": "none",
-            "stance_prep": "neutral",
-            "beat": 5
-          }
-        },
-        {
-          "bar": 2,
-          "beats": "567",
-          "t": [
-            5.0,
-            6.8
-          ],
-          "move": "l_rt_behind_back_LR_to_RR",
-          "resolved_in": {
-            "position": "open",
-            "hands": "LR",
-            "hand_high": "none",
-            "stance_prep": "neutral",
-            "beat": 5
-          },
-          "resolved_out": {
-            "position": "open",
             "hands": "RR",
             "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1
+          },
+          "resolved_mid": {
+            "position": "open",
+            "hands": "LR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
           }
         },
         {
@@ -4597,12 +5487,15 @@
         },
         {
           "bar": 6,
-          "beats": "123",
+          "beats": "123567",
           "t": [
             19.7,
-            22.0
+            24.0
           ],
           "move": "inside_turn_shoulder_free",
+          "leader_567": "basic",
+          "out_hand": "LR+RL",
+          "out_prep": "neutral",
           "resolved_in": {
             "position": "closed",
             "hands": "L.R@F.back+F.L@L.Rsh",
@@ -4615,32 +5508,14 @@
             "hands": "LR+RL",
             "hand_high": "none",
             "stance_prep": "neutral",
-            "beat": 5
-          }
-        },
-        {
-          "bar": 6,
-          "beats": "567",
-          "t": [
-            22.3,
-            24.0
-          ],
-          "move": "basic",
-          "out_hand": "LR+RL",
-          "out_prep": "neutral",
-          "resolved_in": {
-            "position": "open",
-            "hands": "LR+RL",
-            "hand_high": "none",
-            "stance_prep": "neutral",
-            "beat": 5
-          },
-          "resolved_out": {
-            "position": "open",
-            "hands": "LR+RL",
-            "hand_high": "none",
-            "stance_prep": "neutral",
             "beat": 1
+          },
+          "resolved_mid": {
+            "position": "open",
+            "hands": "LR+RL",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
           }
         }
       ]
@@ -4851,12 +5726,16 @@
         },
         {
           "bar": 5,
-          "beats": "123",
+          "beats": "123567",
           "t": [
             13.6,
-            15.4
+            16.08
           ],
           "move": "inside_turn_shoulder_free",
+          "leader_567": "basic",
+          "out_hand": "LR+RL",
+          "out_prep": "neutral",
+          "partial": true,
           "resolved_in": {
             "position": "closed",
             "hands": "L.R@F.back+F.L@L.Rsh",
@@ -4869,33 +5748,14 @@
             "hands": "LR+RL",
             "hand_high": "none",
             "stance_prep": "neutral",
-            "beat": 5
-          }
-        },
-        {
-          "bar": 5,
-          "beats": "567",
-          "t": [
-            15.4,
-            16.08
-          ],
-          "move": "basic",
-          "out_hand": "LR+RL",
-          "out_prep": "neutral",
-          "partial": true,
-          "resolved_in": {
-            "position": "open",
-            "hands": "LR+RL",
-            "hand_high": "none",
-            "stance_prep": "neutral",
-            "beat": 5
-          },
-          "resolved_out": {
-            "position": "open",
-            "hands": "LR+RL",
-            "hand_high": "none",
-            "stance_prep": "neutral",
             "beat": 1
+          },
+          "resolved_mid": {
+            "position": "open",
+            "hands": "LR+RL",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
           }
         }
       ]
@@ -5069,6 +5929,8 @@
             10.15
           ],
           "move": "f_rt_R",
+          "out_hand": "LL",
+          "out_high": "L",
           "resolved_in": {
             "position": "open",
             "hands": "RR/LL",
@@ -5111,12 +5973,15 @@
         },
         {
           "bar": 5,
-          "beats": "123",
+          "beats": "123567",
           "t": [
             11.4,
-            12.8
+            14.35
           ],
           "move": "inside_turn_shoulder_free",
+          "leader_567": "basic",
+          "out_hand": "LR+RL",
+          "out_prep": "neutral",
           "resolved_in": {
             "position": "closed",
             "hands": "L.R@F.back+F.L@L.Rsh",
@@ -5129,32 +5994,14 @@
             "hands": "LR+RL",
             "hand_high": "none",
             "stance_prep": "neutral",
-            "beat": 5
-          }
-        },
-        {
-          "bar": 5,
-          "beats": "567",
-          "t": [
-            12.8,
-            14.35
-          ],
-          "move": "basic",
-          "out_hand": "LR+RL",
-          "out_prep": "neutral",
-          "resolved_in": {
-            "position": "open",
-            "hands": "LR+RL",
-            "hand_high": "none",
-            "stance_prep": "neutral",
-            "beat": 5
-          },
-          "resolved_out": {
-            "position": "open",
-            "hands": "LR+RL",
-            "hand_high": "none",
-            "stance_prep": "neutral",
             "beat": 1
+          },
+          "resolved_mid": {
+            "position": "open",
+            "hands": "LR+RL",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
           }
         }
       ]
@@ -5271,12 +6118,13 @@
         },
         {
           "bar": 3,
-          "beats": "123",
+          "beats": "123567",
           "t": [
             8.0,
-            10.3
+            11.6
           ],
           "move": "inside_turn_open_RR_high",
+          "leader_567": "l_rt_behind_back_RR",
           "resolved_in": {
             "position": "open",
             "hands": "RR",
@@ -5289,30 +6137,14 @@
             "hands": "RR",
             "hand_high": "none",
             "stance_prep": "neutral",
-            "beat": 5
-          }
-        },
-        {
-          "bar": 3,
-          "beats": "567",
-          "t": [
-            10.4,
-            11.6
-          ],
-          "move": "l_rt_behind_back_RR",
-          "resolved_in": {
-            "position": "open",
-            "hands": "RR",
-            "hand_high": "none",
-            "stance_prep": "neutral",
-            "beat": 5
-          },
-          "resolved_out": {
-            "position": "open",
-            "hands": "RR",
-            "hand_high": "none",
-            "stance_prep": "neutral",
             "beat": 1
+          },
+          "resolved_mid": {
+            "position": "open",
+            "hands": "RR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
           }
         },
         {
@@ -5403,6 +6235,648 @@
           "resolved_out": {
             "position": "open",
             "hands": "LR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 1
+          }
+        }
+      ]
+    },
+    "IMG_0868": {
+      "title": "Behind-the-Back 270° → Open Slot 8-Beat Wrap to Sweetheart → Sweetheart L-L Outside Turn",
+      "source_file": "IMG_0868.MOV",
+      "drive_file_id": "1u0PFr7ipmWkWrcVIpmdd99X3JJZ3oUGo",
+      "recorded_at": "2026-07-25T18:04:09+08:00",
+      "style": "salsa_on2_et2",
+      "perspective": "leader",
+      "bpm_approx": 136,
+      "start_state": {
+        "position": "open",
+        "hands": "LR+RL",
+        "hand_high": "none",
+        "stance_prep": "neutral",
+        "beat": 1
+      },
+      "steps": [
+        {
+          "bar": 1,
+          "beats": "123",
+          "t": [
+            0.0,
+            1.7
+          ],
+          "move": "basic",
+          "out_hand": "LR+RL",
+          "resolved_in": {
+            "position": "open",
+            "hands": "LR+RL",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 1
+          },
+          "resolved_out": {
+            "position": "open",
+            "hands": "LR+RL",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          }
+        },
+        {
+          "bar": 1,
+          "beats": "567",
+          "t": [
+            1.7,
+            3.45
+          ],
+          "move": "hand_switch",
+          "out_hand": "LR",
+          "out_high": "L",
+          "out_prep": "neutral",
+          "resolved_in": {
+            "position": "open",
+            "hands": "LR+RL",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          },
+          "resolved_out": {
+            "position": "open",
+            "hands": "LR",
+            "hand_high": "L",
+            "stance_prep": "neutral",
+            "beat": 1
+          }
+        },
+        {
+          "bar": 2,
+          "beats": "123",
+          "t": [
+            3.45,
+            5.25
+          ],
+          "move": "f_rt_L",
+          "out_hand": "LR",
+          "out_high": "none",
+          "resolved_in": {
+            "position": "open",
+            "hands": "LR",
+            "hand_high": "L",
+            "stance_prep": "neutral",
+            "beat": 1
+          },
+          "resolved_out": {
+            "position": "open",
+            "hands": "LR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          }
+        },
+        {
+          "bar": 2,
+          "beats": "567",
+          "t": [
+            5.25,
+            7.0
+          ],
+          "move": "l_rt_behind_back_LR_to_RR_270",
+          "out_hand": "RR",
+          "out_high": "none",
+          "resolved_in": {
+            "position": "open",
+            "hands": "LR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          },
+          "resolved_out": {
+            "position": "open_slot",
+            "hands": "RR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 1
+          }
+        },
+        {
+          "bar": 3,
+          "beats": "123567",
+          "t": [
+            7.0,
+            10.75
+          ],
+          "move": "f_lt_open_slot_to_side_L_wrap",
+          "out_hand": "LL+RR@F.Rsh",
+          "resolved_in": {
+            "position": "open_slot",
+            "hands": "RR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 1
+          },
+          "resolved_out": {
+            "position": "side_L",
+            "hands": "LL+RR@F.Rsh",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 1
+          }
+        },
+        {
+          "bar": 4,
+          "beats": "123",
+          "t": [
+            10.75,
+            12.35
+          ],
+          "move": "outside_turn_side_L_LL",
+          "out_hand": "LR+RL",
+          "resolved_in": {
+            "position": "side_L",
+            "hands": "LL+RR@F.Rsh",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 1
+          },
+          "resolved_out": {
+            "position": "open",
+            "hands": "LR+RL",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          }
+        },
+        {
+          "bar": 4,
+          "beats": "567",
+          "t": [
+            12.35,
+            13.77
+          ],
+          "move": "basic",
+          "out_hand": "LR+RL",
+          "out_prep": "neutral",
+          "resolved_in": {
+            "position": "open",
+            "hands": "LR+RL",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          },
+          "resolved_out": {
+            "position": "open",
+            "hands": "LR+RL",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 1
+          }
+        }
+      ]
+    },
+    "IMG_1021": {
+      "title": "Crossed LL/RR Inside Turn → Pizza on Shoulder → Leader Left Turn Shoulder Slide → Double Hair Comb Closed CBL",
+      "source_file": "IMG_1021.MOV",
+      "drive_file_id": "192DfLUZdjobjBnJCx5eHeCtMX5BEAGCg",
+      "recorded_at": "2026-08-15T18:10:50+08:00",
+      "style": "salsa_on2_et2",
+      "perspective": "leader",
+      "bpm_approx": 145,
+      "start_state": {
+        "position": "open",
+        "hands": "LR",
+        "hand_high": "L",
+        "stance_prep": "neutral",
+        "beat": 1
+      },
+      "steps": [
+        {
+          "bar": 1,
+          "beats": "123",
+          "t": [
+            2.5,
+            4.1
+          ],
+          "move": "f_rt_L",
+          "out_hand": "LR",
+          "out_high": "none",
+          "resolved_in": {
+            "position": "open",
+            "hands": "LR",
+            "hand_high": "L",
+            "stance_prep": "neutral",
+            "beat": 1
+          },
+          "resolved_out": {
+            "position": "open",
+            "hands": "LR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          }
+        },
+        {
+          "bar": 1,
+          "beats": "567",
+          "t": [
+            4.1,
+            5.7
+          ],
+          "move": "hand_switch",
+          "out_hand": "LL/RR",
+          "out_high": "none",
+          "out_prep": "cbl_prep",
+          "resolved_in": {
+            "position": "open",
+            "hands": "LR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          },
+          "resolved_out": {
+            "position": "open",
+            "hands": "LL/RR",
+            "hand_high": "none",
+            "stance_prep": "cbl_prep",
+            "beat": 1
+          }
+        },
+        {
+          "bar": 2,
+          "beats": "123567",
+          "t": [
+            5.7,
+            9.15
+          ],
+          "move": "inside_turn_crossed_LL_RR_to_RR_LL",
+          "leader_567": "l_rt_pizza_LL_shoulder_drop_RR",
+          "out_hand": "LL",
+          "out_high": "none",
+          "resolved_in": {
+            "position": "open",
+            "hands": "LL/RR",
+            "hand_high": "none",
+            "stance_prep": "cbl_prep",
+            "beat": 1
+          },
+          "resolved_out": {
+            "position": "open",
+            "hands": "LL",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 1
+          },
+          "resolved_mid": {
+            "position": "open",
+            "hands": "RR/LL",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          }
+        },
+        {
+          "bar": 3,
+          "beats": "123",
+          "t": [
+            9.15,
+            10.75
+          ],
+          "move": "f_rt_L",
+          "out_hand": "LL/RR",
+          "out_high": "none",
+          "resolved_in": {
+            "position": "open",
+            "hands": "LL",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 1
+          },
+          "resolved_out": {
+            "position": "open",
+            "hands": "LL/RR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          }
+        },
+        {
+          "bar": 3,
+          "beats": "567",
+          "t": [
+            10.75,
+            12.65
+          ],
+          "move": "l_lt_crossed_RR_over_LL_shoulder_slide",
+          "out_hand": "RR/LL",
+          "out_high": "none",
+          "resolved_in": {
+            "position": "open",
+            "hands": "LL/RR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          },
+          "resolved_out": {
+            "position": "open",
+            "hands": "RR/LL",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 1
+          }
+        },
+        {
+          "bar": 4,
+          "beats": "123",
+          "t": [
+            12.65,
+            14.15
+          ],
+          "move": "f_rt_R",
+          "out_hand": "LL/RR",
+          "out_high": "none",
+          "resolved_in": {
+            "position": "open",
+            "hands": "RR/LL",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 1
+          },
+          "resolved_out": {
+            "position": "open",
+            "hands": "LL/RR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          }
+        },
+        {
+          "bar": 4,
+          "beats": "567",
+          "t": [
+            14.15,
+            15.7
+          ],
+          "move": "hc_f_double_to_closed",
+          "out_hand": "L.R@F.back+F.L@L.Rsh",
+          "out_prep": "cbl_prep",
+          "resolved_in": {
+            "position": "open",
+            "hands": "LL/RR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          },
+          "resolved_out": {
+            "position": "closed",
+            "hands": "L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
+            "stance_prep": "cbl_prep",
+            "beat": 1
+          }
+        },
+        {
+          "bar": 5,
+          "beats": "123",
+          "t": [
+            15.7,
+            17.3
+          ],
+          "move": "cbl_to_open",
+          "out_hand": "LR",
+          "resolved_in": {
+            "position": "closed",
+            "hands": "L.R@F.back+F.L@L.Rsh",
+            "hand_high": "none",
+            "stance_prep": "cbl_prep",
+            "beat": 1
+          },
+          "resolved_out": {
+            "position": "open",
+            "hands": "LR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          }
+        },
+        {
+          "bar": 5,
+          "beats": "567",
+          "t": [
+            17.3,
+            18.3
+          ],
+          "move": "basic",
+          "out_hand": "LR",
+          "out_prep": "neutral",
+          "partial": true,
+          "resolved_in": {
+            "position": "open",
+            "hands": "LR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          },
+          "resolved_out": {
+            "position": "open",
+            "hands": "LR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 1
+          }
+        }
+      ]
+    },
+    "IMG_2071": {
+      "title": "F Left Turn → Touch-and-Go Outside Turn (LL/RR) → Double Hand Flick → Crossed Inside Turn Pizza Half Turn → Rev. Shadow F Right Turn",
+      "source_file": "IMG_2071.MOV",
+      "drive_file_id": "1FKQb5UM78S9an1YO7f-Sr6LtteZ1lBMz",
+      "recorded_at": "2026-09-12T18:02:33+08:00",
+      "style": "salsa_on2_et2",
+      "perspective": "leader",
+      "bpm_approx": 151,
+      "start_state": {
+        "position": "open",
+        "hands": "LR+RL",
+        "hand_high": "none",
+        "stance_prep": "neutral",
+        "beat": 1
+      },
+      "steps": [
+        {
+          "bar": 1,
+          "beats": "123",
+          "t": [
+            1.0,
+            2.55
+          ],
+          "move": "f_lt_L",
+          "out_hand": "LR",
+          "out_high": "none",
+          "resolved_in": {
+            "position": "open",
+            "hands": "LR+RL",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 1
+          },
+          "resolved_out": {
+            "position": "open",
+            "hands": "LR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          }
+        },
+        {
+          "bar": 1,
+          "beats": "567",
+          "t": [
+            2.55,
+            4.05
+          ],
+          "move": "hand_switch",
+          "out_hand": "RR",
+          "out_high": "R",
+          "out_prep": "cbl_prep",
+          "resolved_in": {
+            "position": "open",
+            "hands": "LR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          },
+          "resolved_out": {
+            "position": "open",
+            "hands": "RR",
+            "hand_high": "R",
+            "stance_prep": "cbl_prep",
+            "beat": 1
+          }
+        },
+        {
+          "bar": 2,
+          "beats": "123",
+          "t": [
+            4.1,
+            5.85
+          ],
+          "move": "outside_turn_RR_catch_LL_touch_go",
+          "out_hand": "LL/RR",
+          "out_high": "none",
+          "resolved_in": {
+            "position": "open",
+            "hands": "RR",
+            "hand_high": "R",
+            "stance_prep": "cbl_prep",
+            "beat": 1
+          },
+          "resolved_out": {
+            "position": "open",
+            "hands": "LL/RR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          }
+        },
+        {
+          "bar": 2,
+          "beats": "567",
+          "t": [
+            5.85,
+            7.3
+          ],
+          "move": "basic_crossed_hand_flick_567",
+          "out_hand": "LL/RR",
+          "out_high": "none",
+          "out_prep": "cbl_prep",
+          "resolved_in": {
+            "position": "open",
+            "hands": "LL/RR",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          },
+          "resolved_out": {
+            "position": "open",
+            "hands": "LL/RR",
+            "hand_high": "none",
+            "stance_prep": "cbl_prep",
+            "beat": 1
+          }
+        },
+        {
+          "bar": 3,
+          "beats": "123567",
+          "t": [
+            7.35,
+            10.45
+          ],
+          "move": "inside_turn_crossed_LL_RR_to_RR_LL",
+          "leader_567": "l_rt_pizza_half_to_shadow_rev",
+          "out_hand": "RR@L.Rsh",
+          "resolved_in": {
+            "position": "open",
+            "hands": "LL/RR",
+            "hand_high": "none",
+            "stance_prep": "cbl_prep",
+            "beat": 1
+          },
+          "resolved_out": {
+            "position": "shadow_rev",
+            "hands": "RR@L.Rsh",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 1
+          },
+          "resolved_mid": {
+            "position": "open",
+            "hands": "RR/LL",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          }
+        },
+        {
+          "bar": 4,
+          "beats": "123",
+          "t": [
+            10.5,
+            12.15
+          ],
+          "move": "f_rt_shadow_rev_R",
+          "resolved_in": {
+            "position": "shadow_rev",
+            "hands": "RR@L.Rsh",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 1
+          },
+          "resolved_out": {
+            "position": "shadow_rev",
+            "hands": "free",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          }
+        },
+        {
+          "bar": 4,
+          "beats": "567",
+          "t": [
+            12.2,
+            13.18
+          ],
+          "move": "l_lt_shadow_rev_180_to_open",
+          "out_hand": "LR+RL",
+          "resolved_in": {
+            "position": "shadow_rev",
+            "hands": "free",
+            "hand_high": "none",
+            "stance_prep": "neutral",
+            "beat": 5
+          },
+          "resolved_out": {
+            "position": "open",
+            "hands": "LR+RL",
             "hand_high": "none",
             "stance_prep": "neutral",
             "beat": 1

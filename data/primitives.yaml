@@ -217,3 +217,39 @@ footwork_presets:
     L_stride: [0.18, 0.22, -0.06]
     F_stride: [0.14, 0.18, -0.04]
 
+  et2_l_right_turn_270_open_slot_567:
+    beats: "567"
+    start_beat: 5
+    L: [R_fwd_prep, L_pivot_cw180_off_slot, R_finish_cw270_straddle]
+    F: [L_step_back, R_break_back, L_recover_fwd]
+    L_stride: [0.10, 0.14, 0.00]
+    F_stride: [-0.13, -0.25, 0.06]
+
+  et2_open_slot_basic_123:
+    beats: "123"
+    start_beat: 1
+    L: [L_in_place, R_side_right, L_in_place_collect_R]
+    F: [R_step_fwd_cbl_intent, L_break_fwd_checked, R_recover_back]
+    L_stride: [0.00, 0.00, 0.00]
+    L_side: [0.00, 0.14, 0.00]
+    F_stride: [0.22, 0.40, -0.06]
+
+  et2_open_slot_basic_567:
+    beats: "567"
+    start_beat: 5
+    L: [R_in_place, L_side_left, R_in_place_collect_L]
+    F: [L_step_back, R_break_back, L_recover_fwd]
+    L_stride: [0.00, 0.00, 0.00]
+    L_side: [0.00, -0.14, 0.00]
+    F_stride: [-0.13, -0.25, 0.06]
+
+  et2_open_slot_to_side_L_wrap_8beat:
+    beats: "123567"
+    start_beat: 1
+    L: [L_in_place, R_side_right, L_in_place_hold_R, R_step_right_to_side, L_pivot_ccw90_back_left, R_replace_side_L]
+    F: [R_step_fwd_cbl_intent, L_break_fwd_checked, R_pivot_ccw180, L_step_back_facing_back, R_small_step_ccw90, L_finish_ccw360_fwd]
+    L_stride: [0.00, 0.00, 0.00]
+    F_stride: [0.22, 0.40, -0.06]
+
+
+
