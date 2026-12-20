@@ -146,9 +146,9 @@ footwork_presets:
     start_beat: 1
     L: [L_compact_back, R_compact_break, L_recover_fwd]
     F: [R_fwd_basic, L_2oclock_prep, R_pivot_cw360]
-    L_stride: [-0.06, -0.16, -0.08]
-    F_stride: [0.08, 0.27, 0.08]
-    F_side: [0.00, 0.28, 0.00]
+    L_stride: [-0.04, -0.11, -0.04]
+    F_stride: [0.08, 0.20, 0.08]
+    F_side: [0.00, 0.19, 0.00]
 
   et2_f_left_turn_123:
     beats: "123"
