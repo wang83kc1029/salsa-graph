@@ -1536,3 +1536,56 @@ moves:
       turns: { L_deg: -180, F_deg: 0 }
       style: l_lt_shadow_rev_180_to_open
 
+  l_rt_pizza_Lsh_to_free:
+    family: leader_right_turn
+    name: "Pizza on Left Shoulder → Free (R-R / R-L)"
+    full_name: "Leader Right Turn · Pizza on Left Shoulder → Free"
+    precondition:
+      positions: [open]
+      beats: [5]
+      hands: ["RR", "RL"]
+      hand_high: [any]
+      stances: [any]
+    end_pose:
+      beat: 1
+      targets:
+        - position: open
+          allow_hands: ["free"]
+          default_hand: "free"
+      default_position: open
+      default_prep: neutral
+    footwork: et2_l_right_turn_567
+    description: "From Open R-R (or R-L), Leader steps forward-right on beat 6 angling his left shoulder toward Follower while placing Follower's connected hand onto his left shoulder via a right-hand pizza gesture, releases his right hand, and completes a +360° CW turn as Follower's hand glides smoothly off his shoulders into hands-free Open."
+    motion:
+      travel: in_place
+      turns: { L_deg: 360, F_deg: 0 }
+      style: l_rt_pizza_Lsh_to_free
+
+  basic_R_ccw_circle_free_to_both:
+    family: basic
+    name: "Right-Hand CCW Arm Circle → Both Hands (123)"
+    full_name: "Basic · Right-Hand CCW Arm Circle → Both Hands (123)"
+    precondition:
+      positions: [open]
+      beats: [1]
+      hands: ["free"]
+      hand_high: [none]
+      stances: [neutral]
+    end_pose:
+      beat: 5
+      targets:
+        - position: open
+          allow_hands: ["LR+RL"]
+          default_hand: "LR+RL"
+          allow_highs: ["R", "none"]
+          default_high: "R"
+      default_position: open
+      default_prep: neutral
+    footwork: et2_basic_123
+    description: "Stylized 123 Basic from hands-free Open: Leader's right hand rises outside F's left arm to 12 o'clock on beat 1, circles CCW inside and underneath to scoop-catch F's left hand at 6 o'clock on beat 2, then sweeps outward and lifts high on beat 3 while Leader's left hand catches F's right hand at waist height, finishing in Both Hands (LR+RL, R high)."
+    motion:
+      travel: in_place
+      turns: { L_deg: 0, F_deg: 0 }
+      style: basic_R_ccw_circle_free_to_both
+
+

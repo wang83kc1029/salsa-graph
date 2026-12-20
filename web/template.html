@@ -1934,8 +1934,8 @@ function buildNominalBodyEvaluator(move, startSt, endSt, slotFlipped) {
           // Beat 5-6: step slightly forward into the CW turn so behind-the-back L.L->L.R pass stays comfortably in F's natural arm reach, then settle into Open Slot!
           const w = Math.sin(Math.PI * smoothstep(clamp((t - 0.06) / 0.78, 0, 1)));
           extraApproachL = 0.24 * w;
-        } else if (style === 'l_rt_pizza_LL_shoulder_drop_RR') {
-          // Beat 5-6: step forward-right & rotate +45° CW bringing L's LEFT shoulder forward toward F so L.R places F.R cleanly without clipping L's torso;
+        } else if (style === 'l_rt_pizza_LL_shoulder_drop_RR' || style === 'l_rt_pizza_Lsh_to_free') {
+          // Beat 5-6: step forward-right & rotate +45° CW bringing L's LEFT shoulder forward toward F so L.R places F's hand cleanly without clipping L's torso;
           // Beat 6.5-7.5: finish remaining +45° -> +360° CW turn smoothly!
           const w = Math.sin(Math.PI * smoothstep(clamp((t - 0.14) / 0.68, 0, 1)));
           extraApproachL = 0.08 * w;
@@ -1967,14 +1967,14 @@ function buildNominalBodyEvaluator(move, startSt, endSt, slotFlipped) {
         if (style === 'f_right_turn_LR_l_turn_away') lProg = smoothstep(clamp((t - 0.64) / 0.30, 0, 1));
         else if (style === 'l_shoulder_slide_R_turn_back') lProg = smoothstep(clamp((t - 0.58) / 0.32, 0, 1));
         else if (style === 'l_right_turn_behind_back_LR_to_RR_270') lProg = smoothstep(clamp((t - 0.10) / 0.62, 0, 1));
-        else if (style === 'l_rt_pizza_LL_shoulder_drop_RR') {
+        else if (style === 'l_rt_pizza_LL_shoulder_drop_RR' || style === 'l_rt_pizza_Lsh_to_free') {
           // 0..0.44: smooth +45° (0.125 of 360°) shoulder presentation; 0.44..0.88: remaining +315° CW spin!
           lProg = evalSplineKeys(t, [
             [0.00, 0.000],
             [0.12, 0.000],
             [0.38, 0.125], // +45° CW bringing L's left shoulder toward F!
-            [0.46, 0.140], // F.R placed & L.R released
-            [0.68, 0.620], // Core CW spin with L.L-F.L overhead
+            [0.46, 0.140], // F hand placed & L.R released
+            [0.68, 0.620], // Core CW spin
             [0.88, 1.000], // +360° CW complete
             [1.00, 1.000],
           ], 0.42);
@@ -2079,7 +2079,7 @@ function getComboStepCarry(cid, stepIdx) {
       const isLTurnAwayPivot = m.motion?.style === 'f_right_turn_LR_l_turn_away';
       const isOpenSlotSideBasic = (m.motion?.style === 'basic' && st.resolved_in.position === 'open_slot' && st.resolved_out.position === 'open_slot');
       const isLRightTurn270OpenSlot = m.motion?.style === 'l_right_turn_behind_back_LR_to_RR_270';
-      const isLPizzaRT = m.motion?.style === 'l_rt_pizza_LL_shoulder_drop_RR';
+      const isLPizzaRT = m.motion?.style === 'l_rt_pizza_LL_shoulder_drop_RR' || m.motion?.style === 'l_rt_pizza_Lsh_to_free';
       const isLMirrorLT = m.motion?.style === 'l_lt_crossed_RR_over_LL_shoulder_slide';
       const isLShadowRevExit180 = m.motion?.style === 'l_lt_shadow_rev_180_to_open';
       const isFRTLeader = !!((isFRTPivot || isFLTPivot) && !isLTurnAwayPivot && m.motion?.style !== 'f_rt_shadow_rev_R' && stateDistance(st.resolved_out) >= 0.52);
@@ -2991,7 +2991,7 @@ function evaluateStandardMove3D(move, startSt, endSt, slotFlipped, u, carry, tr,
   const isLTurnAwayPivot = style === 'f_right_turn_LR_l_turn_away';
   const isOpenSlotSideBasic = (style === 'basic' && startSt.position === 'open_slot' && endSt.position === 'open_slot');
   const isLRightTurn270OpenSlot = style === 'l_right_turn_behind_back_LR_to_RR_270';
-  const isLPizzaRT = style === 'l_rt_pizza_LL_shoulder_drop_RR';
+  const isLPizzaRT = style === 'l_rt_pizza_LL_shoulder_drop_RR' || style === 'l_rt_pizza_Lsh_to_free';
   const isLMirrorLT = style === 'l_lt_crossed_RR_over_LL_shoulder_slide';
   const isLShadowRevExit180 = style === 'l_lt_shadow_rev_180_to_open';
   const isFRTLeader = !!((isFRTPivot || isFLTPivot) && !isLTurnAwayPivot && style !== 'f_rt_shadow_rev_R' && stateDistance(endSt) >= 0.52);
@@ -4452,6 +4452,140 @@ function evaluateStandardMove3D(move, startSt, endSt, slotFlipped, u, carry, tr,
     activeHolds = [];
     if (llHeld) activeHolds.push({ pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'between_mid', grip: 'L_under_F' });
     if (rrHeld) activeHolds.push({ pair: ['L.R', 'F.R'], pos: hands['L.R'], place: 'between_low', grip: 'handshake' });
+    contacts = [];
+  } else if (style === 'l_rt_pizza_Lsh_to_free') {
+    // Bar 1 (567) Leader Right Turn · Pizza on Left Shoulder -> Free (supports RR or RL):
+    // Beats 5-6 (u=0..0.44): L rotates +45° CW bringing L's LEFT shoulder toward F while L.R guides F's hand strictly IN FRONT of L's chest onto L.Lsh & releases!
+    // Beats 6.5-7.5 (u=0.44..0.88): L finishes +360° CW turn while L.R sweeps smoothly down/outward & F's hand glides cleanly across L's shoulders into hands-free Open!
+    const isRLStart = startSt.hands === 'RL';
+    const fConnKey = isRLStart ? 'F.L' : 'F.R';
+    const fIdleKey = isRLStart ? 'F.R' : 'F.L';
+    const fConnSide = isRLStart ? -1 : 1;
+    const dipLNow = computeDancerDip(L, feetL), dipFNow = computeDancerDip(F, feetF);
+    const shLR = localToWorld(L, 0, 1.37 + dipLNow * 0.85, 0.19);
+    const shFConn = localToWorld(F, 0, 1.37 + dipFNow * 0.85, fConnSide * 0.19);
+    const clampPairPZ = (rawPt, maxR = 0.625) => {
+      let p = [rawPt[0], rawPt[1], rawPt[2]];
+      for (let it = 0; it < 4; it++) {
+        const dL = V.sub(p, shLR), lenL = V.len(dL);
+        if (lenL > maxR) p = V.add(shLR, V.mul(dL, maxR / lenL));
+        const dF = V.sub(p, shFConn), lenF = V.len(dF);
+        if (lenF > maxR) p = V.add(shFConn, V.mul(dF, maxR / lenF));
+      }
+      return p;
+    };
+    const clampSingleF = (rawPt, maxR = 0.610) => {
+      const dF = V.sub(rawPt, shFConn), lenF = V.len(dF);
+      return lenF > maxR ? V.add(shFConn, V.mul(dF, maxR / lenF)) : rawPt;
+    };
+    const chestClear = clampPairPZ(localToWorld(L, 0.34, 1.38, -0.02));
+    const lLSh = clampPairPZ(localToWorld(L, 0.14, 1.40, -0.21));
+    const lBackL = clampSingleF(localToWorld(L, -0.18, 1.38, -0.12));
+    const lBackR = clampSingleF(localToWorld(L, -0.18, 1.32,  0.14));
+    const relMid = localToWorld(L, 0.30, 1.28, 0.08);
+    const lOutR  = localToWorld(L, 0.24, 1.12, 0.24);
+
+    // Idle hands settle gently to free_low
+    const pIdle = smoother(clamp(u / 0.85, 0, 1));
+    hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], pIdle);
+    hands[fIdleKey] = V.lerp(tStart.hands[fIdleKey], tEnd.hands[fIdleKey], pIdle);
+
+    if (u < 0.44) {
+      const p = smoother(clamp((u - 0.06) / 0.34, 0, 1));
+      const pt = clampPairPZ(p < 0.5 ? V.lerp(tStart.hands['L.R'], chestClear, smoothstep(p * 2)) : V.lerp(chestClear, lLSh, smoothstep((p - 0.5) * 2)));
+      hands['L.R'] = pt;
+      hands[fConnKey] = pt;
+      activeHolds = [{ pair: ['L.R', fConnKey], pos: pt, place: u > 0.30 ? 'L.L_shoulder_front' : 'between_high', grip: isRLStart ? 'L_under_F' : 'handshake' }];
+      contacts = u > 0.34 ? [{ hand: fConnKey, target: 'L.L_shoulder_front', pos: pt }] : [];
+    } else if (u < 0.86) {
+      const sp = (u - 0.44) / 0.42;
+      const rp = smoother(clamp(sp / 0.45, 0, 1));
+      hands['L.R'] = rp < 0.5 ? V.lerp(lLSh, relMid, smoothstep(rp * 2)) : V.lerp(relMid, lOutR, smoothstep((rp - 0.5) * 2));
+      hands[fConnKey] = clampSingleF(evalArc([[0.44, lLSh], [0.60, lBackL], [0.74, lBackR], [0.86, tEnd.hands[fConnKey]]], u));
+      activeHolds = [];
+      contacts = sp < 0.68 ? [{ hand: fConnKey, target: 'L.L_shoulder_front', pos: hands[fConnKey] }] : [];
+    } else {
+      const p = smoother((u - 0.86) / 0.14);
+      hands['L.R'] = V.lerp(lOutR, tEnd.hands['L.R'], p);
+      hands[fConnKey] = tEnd.hands[fConnKey];
+      activeHolds = [];
+      contacts = [];
+    }
+    // Forward-outward elbow pole on L.R during pizza placement so L.R never clips L's torso!
+    const wLRPole = smoothstep(clamp((u - 0.06) / 0.12, 0, 1)) * (1 - smoothstep(clamp((u - 0.50) / 0.14, 0, 1)));
+    if (wLRPole > 0.02) {
+      armPoleOverrides = { ...(armPoleOverrides || {}), 'L.R': { dir: V.add(V.mul(L.fwd, 1.0), V.add([0, -0.22, 0], V.mul(L.right, 0.78))), weight: wLRPole } };
+    }
+  } else if (style === 'basic_R_ccw_circle_free_to_both') {
+    // Bar 2 (123) Stylized Basic from Free -> Both Hands (LR+RL, R high):
+    // L.R enters OUTSIDE F.L (3 o'clock) -> rises straight to 12 o'clock pointing skyward on Beat 1 (u≈0.14)
+    // -> circles CCW INSIDE F.L (9 o'clock, u≈0.26) -> drops to 6 o'clock directly underneath to catch F.L on Beat 2 (u≈0.38)
+    // -> sweeps F.L OUTWARD (3 o'clock, u≈0.50) and lifts HIGH overhead on Beat 3 (u≈0.65) while L.L catches F.R low -> LR+RL (R high)!
+    const dipLNow = computeDancerDip(L, feetL), dipFNow = computeDancerDip(F, feetF);
+    const shLR = localToWorld(L, 0, 1.37 + dipLNow * 0.85,  0.19);
+    const shFL = localToWorld(F, 0, 1.37 + dipFNow * 0.85, -0.19);
+    const clampRL = (rawPt, maxR = 0.625) => {
+      let p = [rawPt[0], rawPt[1], rawPt[2]];
+      for (let it = 0; it < 4; it++) {
+        const dL = V.sub(p, shLR), lenL = V.len(dL);
+        if (lenL > maxR) p = V.add(shLR, V.mul(dL, maxR / lenL));
+        const dF = V.sub(p, shFL), lenF = V.len(dF);
+        if (lenF > maxR) p = V.add(shFL, V.mul(dF, maxR / lenF));
+      }
+      return p;
+    };
+    const pOut3    = localToWorld(L, 0.28, 1.32, 0.34); // Outside F.L (3 o'clock)
+    const pTop12   = localToWorld(L, 0.20, 1.82, 0.22); // Beat 1: 12 o'clock pointing straight up to the sky!
+    const pIn9     = localToWorld(L, 0.30, 1.24, 0.04); // CCW inside F.L (9 o'clock)
+    const catch6   = clampRL(V.lerp(localToWorld(L, 0.30, 1.02, 0.18), localToWorld(F, 0.28, 1.02, -0.18), 0.5)); // Beat 2: 6 o'clock bottom catch!
+    const fLWait   = localToWorld(F, 0.28, 1.18, -0.18); // F.L poised forward at chest height before Beat 2 scoop
+    const pSweep3  = clampRL(localToWorld(L, 0.32, 1.26, 0.34)); // Outward sweep carrying F.L out to 3 o'clock
+    const pLiftTop = clampRL(V.lerp(localToWorld(L, 0.26, 1.58, 0.20), localToWorld(F, 0.24, 1.58, -0.20), 0.5)); // Beat 3: lifted high!
+
+    // --- Right-to-Left (L.R & F.L): CCW circle -> Beat 2 bottom catch -> outward lift high ---
+    let rlHeld = false;
+    if (u < 0.38) {
+      hands['L.R'] = evalSplineKeys(u, [
+        [0.00, tStart.hands['L.R']],
+        [0.06, pOut3],
+        [0.14, pTop12],
+        [0.26, pIn9],
+        [0.38, catch6],
+      ], 0.42);
+      hands['F.L'] = evalSplineKeys(u, [
+        [0.00, tStart.hands['F.L']],
+        [0.14, fLWait],
+        [0.26, fLWait],
+        [0.38, catch6],
+      ], 0.40);
+    } else {
+      rlHeld = true;
+      const rlPos = clampRL(evalSplineKeys(u, [
+        [0.38, catch6],
+        [0.50, pSweep3],
+        [0.65, pLiftTop],
+        [0.86, tEnd.hands['L.R']],
+        [1.00, tEnd.hands['L.R']],
+      ], 0.42));
+      hands['L.R'] = rlPos;
+      hands['F.L'] = rlPos;
+    }
+
+    // --- Left-to-Right (L.L & F.R): catches cleanly at waist height on Beat 3 -> Beat 4 ---
+    const llP = smoother(clamp((u - 0.50) / 0.36, 0, 1));
+    hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], llP);
+    hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], llP);
+    const lrHeld = llP > 0.94;
+
+    // Soft downward-forward elbow on Beat 1 12-o'clock peak so L's right forearm points straight up to the sky!
+    const wSky = smoothstep(clamp((u - 0.04) / 0.08, 0, 1)) * (1 - smoothstep(clamp((u - 0.16) / 0.10, 0, 1)));
+    if (wSky > 0.02) {
+      armPoleOverrides = { ...(armPoleOverrides || {}), 'L.R': { dir: V.add(V.mul(L.fwd, 0.72), V.add([0, -0.65, 0], V.mul(L.right, 0.32))), weight: wSky } };
+    }
+
+    activeHolds = [];
+    if (lrHeld) activeHolds.push({ pair: ['L.L', 'F.R'], pos: V.lerp(hands['L.L'], hands['F.R'], 0.5), place: 'between_mid', grip: 'L_under_F' });
+    if (rlHeld) activeHolds.push({ pair: ['L.R', 'F.L'], pos: hands['L.R'], place: u > 0.54 ? 'between_high' : 'between_low', grip: 'L_under_F' });
     contacts = [];
   } else if (style === 'l_rt_pizza_half_to_shadow_rev') {
     // Bar 3 (567): Leader Pizza Hand Right Turn Half Turn (+180° CW) into Reverse Shadow (RR@L.Rsh):

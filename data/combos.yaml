@@ -219,3 +219,23 @@ combos:
       - { bar: 4, beats: "123",    t: [10.50, 12.15], move: f_rt_shadow_rev_R }
       - { bar: 4, beats: "567",    t: [12.20, 13.18], move: l_lt_shadow_rev_180_to_open, out_hand: "LR+RL" }
 
+  IMG_3255:
+    title: "F Right Turn (RL) → L Pizza Left Shoulder to Free → CCW Arm Circle Basic → F Hair Comb → F Right Turn → L Hair Comb Slide → Outside Turn → Switch LR"
+    source_file: "IMG_3255.MOV"
+    drive_file_id: "1lRBXqqbKgdiwgX26oO4CJlGwSaOfQe93"
+    recorded_at: "2026-12-14T20:29:10+08:00"
+    style: salsa_on2_et2
+    perspective: leader
+    bpm_approx: 158
+    start_state: { position: open, hands: "LR+RL", hand_high: "R", stance_prep: neutral, beat: 1 }
+    steps:
+      - { bar: 1, beats: "123", t: [2.50, 3.90],   move: f_rt_R, out_hand: "RL", out_high: "R" }
+      - { bar: 1, beats: "567", t: [4.00, 5.50],   move: l_rt_pizza_Lsh_to_free, out_hand: "free", out_high: "none" }
+      - { bar: 2, beats: "123", t: [5.60, 7.10],   move: basic_R_ccw_circle_free_to_both, out_hand: "LR+RL", out_high: "R" }
+      - { bar: 2, beats: "567", t: [7.20, 8.60],   move: hc_f_RL_to_open, out_hand: "LR", out_high: "none" }
+      - { bar: 3, beats: "123", t: [8.70, 10.10],  move: f_rt_L, out_hand: "LR", out_high: "L" }
+      - { bar: 3, beats: "567", t: [10.20, 11.60], move: hc_l_LR_slide_to_RR, out_hand: "RR", out_high: "none", out_prep: cbl_prep }
+      - { bar: 4, beats: "123", t: [11.70, 13.20], move: outside_turn_high_RR, out_hand: "RR", out_high: "none" }
+      - { bar: 4, beats: "567", t: [13.30, 14.90], move: hand_switch, out_hand: "LR", out_high: "none" }
+
+
