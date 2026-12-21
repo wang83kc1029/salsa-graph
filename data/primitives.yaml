@@ -186,10 +186,10 @@ footwork_presets:
   et2_l_right_turn_567:
     beats: "567"
     start_beat: 5
-    L: [R_fwd_prep, L_pivot_cw180, R_finish_cw180]
+    L: [R_anchor_cw20, L_45deg_off_slot_right, R_pivot_cw315_L_orbit]
     F: [L_step_back, R_break_back, L_recover_fwd]
-    L_stride: [0.12, 0.16, -0.04]
-    F_stride: [-0.13, -0.25, 0.06]
+    L_stride: [0.08, 0.24, 0.08]
+    F_stride: [-0.08, -0.15, 0.06]
 
   et2_l_left_turn_567:
     beats: "567"
@@ -220,7 +220,7 @@ footwork_presets:
   et2_l_right_turn_270_open_slot_567:
     beats: "567"
     start_beat: 5
-    L: [R_fwd_prep, L_pivot_cw180_off_slot, R_finish_cw270_straddle]
+    L: [R_anchor_cw20_off_slot, L_45deg_off_slot_right, R_pivot_cw225_L_orbit_parallel]
     F: [L_step_back, R_break_back, L_recover_fwd]
     L_stride: [0.10, 0.14, 0.00]
     F_stride: [-0.13, -0.25, 0.06]

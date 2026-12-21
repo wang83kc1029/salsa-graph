@@ -14,14 +14,30 @@ from validate import load_dataset, validate_dataset
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 WEB_DIR = ROOT_DIR / "web"
+SRC_DIR = WEB_DIR / "src"
+MANIFEST_PATH = SRC_DIR / "manifest.json"
 AUDIO_DIR = WEB_DIR / "audio"
 TEMPLATE_PATH = WEB_DIR / "template.html"
 OUT_HTML = WEB_DIR / "index.html"
 OUT_JSON = WEB_DIR / "graph-data.json"
 MARKER = "/*__GRAPH_DATA__*/null/*__END_GRAPH_DATA__*/"
 AUDIO_MARKER = "/*__AUDIO_INLINE__*/null/*__END_AUDIO_INLINE__*/"
+JS_MODULES_MARKER = "/*__SALSA_JS_MODULES__*/"
 ARTIFACT_TW_SRC = "https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"
 PUBLIC_TW_SRC = "https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"
+
+
+def load_js_modules_bundle() -> tuple[str, int]:
+    """Concatenate ordered web/src/*.js modules declared in web/src/manifest.json."""
+    manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    rel_paths = [*manifest.get("headless", []), *manifest.get("ui", [])]
+    chunks: list[str] = []
+    for rel in rel_paths:
+        mod_path = SRC_DIR / rel
+        if not mod_path.exists():
+            raise FileNotFoundError(f"Missing JS module declared in manifest: {mod_path}")
+        chunks.append(f"// --- MODULE: web/src/{rel} ---\n" + mod_path.read_text(encoding="utf-8").rstrip())
+    return "\n\n".join(chunks), len(rel_paths)
 
 
 def build_inline_audio_json() -> str:
@@ -97,9 +113,13 @@ def main() -> int:
     if MARKER not in template:
         print(f"ERROR: Marker {MARKER!r} not found in {TEMPLATE_PATH}", file=sys.stderr)
         return 1
+    if JS_MODULES_MARKER not in template:
+        print(f"ERROR: Marker {JS_MODULES_MARKER!r} not found in {TEMPLATE_PATH}", file=sys.stderr)
+        return 1
 
+    js_bundle, mod_count = load_js_modules_bundle()
     safe_json = json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/")
-    base_html = template.replace(MARKER, safe_json, 1)
+    base_html = template.replace(MARKER, safe_json, 1).replace(JS_MODULES_MARKER, js_bundle, 1)
 
     inline_audio_json = build_inline_audio_json()
     if args.artifact_out:
@@ -140,7 +160,7 @@ def main() -> int:
         f"{len(nodes_doc['stance_preps'])} stances, {len(edges_doc['families'])} families / {len(edges_doc['moves'])} moves, "
         f"{len(combos)} combos){mode_tag}"
     )
-    print(f"Built {OUT_JSON} and {OUT_HTML} ({len(standalone_html):,} bytes)")
+    print(f"Built {OUT_JSON} and {OUT_HTML} ({len(standalone_html):,} bytes, {mod_count} JS modules)")
     return 0
 
 

@@ -1,0 +1,18 @@
+{
+  "headless": [
+    "core/rules.js",
+    "core/math_and_anchors.js",
+    "core/hand_helpers.js",
+    "core/footwork.js",
+    "moves/leader_turns.js",
+    "moves/follower_turns.js",
+    "moves/slot_and_wraps.js",
+    "core/scene_evaluator.js",
+    "core/rig_and_ik.js"
+  ],
+  "ui": [
+    "ui/renderer_3d.js",
+    "ui/panels_and_graph.js",
+    "ui/audio_and_app.js"
+  ]
+}
