@@ -338,7 +338,7 @@ function evaluateFollowerTurnHands(ctx) {
       // Tuck L's idle right arm cleanly beside L's ribs with F-avoiding spin pole so L.elbR stays >=19cm clear of F!
       hands['L.R'] = evalLSpinFreeHand(L, hands['L.R'], tEnd.hands['L.R'], u, 1, 0.34, 0.96);
       const wPull = smoother(clamp((u - 0.54) / 0.18, 0, 1));
-      const wRel = smoother(clamp((u - 0.80) / 0.20, 0, 1));
+      const relT = clamp((u - 0.80) / 0.20, 0, 1);
       const pullSpline = evalSplineKeys(u, [
         [0.52, fHaloPt],
         [0.70, lTop],
@@ -357,11 +357,11 @@ function evaluateFollowerTurnHands(ctx) {
         // Arch L.L smoothly over L's crown -> down L's left ear while F.R lands gently onto L.Rsh on L's right!
         const lCrownArch = localToWorld(L, 0.08, lHeadTop + 0.175, -0.06);
         const lLeftEar = localToWorld(L, 0.14, lHeadTop - 0.08, -0.30);
-        hands['L.L'] = evalSplineKeys(wRel, [[0, lrHeldPos], [0.34, lCrownArch], [0.68, lLeftEar], [1, tEnd.hands['L.L']]], 0.42);
+        hands['L.L'] = evalSplineKeys(relT, [[0, lrHeldPos], [0.34, lCrownArch], [0.68, lLeftEar], [1, tEnd.hands['L.L']]], 0.42);
         const fLandMid = localToWorld(L, -0.10, lHeadTop - 0.02, 0.24);
-        hands['F.R'] = evalSplineKeys(wRel, [[0, lrHeldPos], [0.46, fLandMid], [1, lRSh]], 0.42);
+        hands['F.R'] = evalSplineKeys(relT, [[0, lrHeldPos], [0.46, fLandMid], [1, lRSh]], 0.42);
         activeHolds = [];
-        contacts = wRel > 0.50 ? [{ hand: 'F.R', target: 'L.R_shoulder_back', pos: hands['F.R'] }] : [];
+        contacts = relT > 0.50 ? [{ hand: 'F.R', target: 'L.R_shoulder_back', pos: hands['F.R'] }] : [];
       }
       // Overhead scapular-plane pole for L.L + F-deflecting spin-free pole for L.R
       const wLLPole = smoother(clamp((u - 0.50) / 0.14, 0, 1)) * (1 - smoother(clamp((u - 0.94) / 0.06, 0, 1)));

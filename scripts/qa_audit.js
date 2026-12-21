@@ -446,12 +446,80 @@ function runParityCheck(ctx, GD, goldenPath) {
   return maxDiffMm > 0.0001 ? 1 : 0;
 }
 
+function scoreVariantHealth(r) {
+  const pHead = Math.max(0, 14.6 - r.minHeadAny) * 3.0;
+  const pTorso = Math.max(0, 14.0 - r.minChestL) * 1.6 + Math.max(0, 14.5 - r.minNeckL) * 1.2 + Math.max(0, 36.0 - r.minBody) * 2.2;
+  const pCollision = Math.min(35, pHead + pTorso);
+  const pSmooth = Math.min(25, Math.max(0, r.maxHJ - 10.0) * 1.5 + Math.max(0, r.maxElbS - 22.0) * 0.55);
+  const pOrb = Math.min(20, Math.max(0, r.maxOrb - 2.0) * 1.4);
+  const pElb = Math.min(15, Math.max(0, 16.5 - r.minFElbL) * 1.3 + Math.max(0, 16.5 - r.minLElbF) * 1.3);
+  const pReach = Math.min(5, (r.maxArmR > 0.99 ? (r.maxArmR - 0.99) * 100 : 0) + (r.maxLegR > 0.996 ? 3 : 0));
+  return {
+    score: Math.max(0, 100 - (pCollision + pSmooth + pOrb + pElb + pReach)),
+    pCollision, pSmooth, pOrb, pElb, pReach,
+  };
+}
+
+function runHealthScope(ctx, GD, N = 50, famFilter = null) {
+  const famMap = {};
+  let totalVars = 0;
+  for (const [mid, mv] of Object.entries(GD.moves)) {
+    if (famFilter && mv.family !== famFilter) continue;
+    let vs = enumerateMoveVariants(ctx, GD, id => id === mid);
+    if (!vs.length) {
+      const c = ctx.buildCanonicalStateForMove(mid);
+      if (c) vs = [{ moveId: mid, style: mv.motion?.style || 'basic', family: mv.family, startSt: c.startSt, endSt: c.endSt }];
+    }
+    if (!famMap[mv.family]) famMap[mv.family] = { moves: new Set(), variants: [] };
+    famMap[mv.family].moves.add(mid);
+    for (const v of vs) {
+      totalVars++;
+      const r = auditVariant(ctx, GD, v, N);
+      const sc = scoreVariantHealth(r);
+      famMap[mv.family].variants.push({ id: `${mid}[${v.startSt.hands}->${v.endSt.hands}]`, ...sc, r });
+    }
+  }
+  console.log(`\n=== Full-Repo Motion Health Radar (${totalVars} variants, N=${N}${famFilter ? ', family=' + famFilter : ''}) ===`);
+  const rows = Object.entries(famMap).map(([fam, info]) => {
+    const arr = info.variants;
+    const avg = arr.reduce((s, x) => s + x.score, 0) / arr.length;
+    const minItem = arr.reduce((a, b) => a.score < b.score ? a : b);
+    const pass85 = arr.filter(x => x.score >= 85).length;
+    const avgH = arr.reduce((s, x) => s + x.r.minHeadAny, 0) / arr.length;
+    const avgB = arr.reduce((s, x) => s + x.r.minBody, 0) / arr.length;
+    const avgHJ = arr.reduce((s, x) => s + x.r.maxHJ, 0) / arr.length;
+    const avgO = arr.reduce((s, x) => s + x.r.maxOrb, 0) / arr.length;
+    const avgE = arr.reduce((s, x) => s + x.r.maxElbS, 0) / arr.length;
+    return { fam, moves: info.moves.size, vars: arr.length, avg, min: minItem.score, worstId: minItem.id, pass85, avgH, avgB, avgHJ, avgO, avgE };
+  }).sort((a, b) => b.avg - a.avg);
+
+  let weightedSum = 0, weightedN = 0;
+  for (const r of rows) {
+    weightedSum += r.avg * r.vars;
+    weightedN += r.vars;
+    console.log(
+      `${r.fam.padEnd(21)} | ${String(r.moves).padStart(2)}m/${String(r.vars).padStart(3)}v | ` +
+      `Avg:${r.avg.toFixed(1).padStart(5)} Min:${r.min.toFixed(1).padStart(5)} (>=85:${String(r.pass85).padStart(3)}/${String(r.vars).padEnd(3)}) | ` +
+      `Head:${r.avgH.toFixed(1).padStart(4)} Body:${r.avgB.toFixed(0).padStart(2)} HJ:${r.avgHJ.toFixed(1).padStart(4)} Orb:${r.avgO.toFixed(1).padStart(4)} ElbS:${r.avgE.toFixed(1).padStart(4)} | worst:${r.worstId}`
+    );
+  }
+  console.log(`Overall Weighted Health: ${(weightedSum / Math.max(1, weightedN)).toFixed(1)} / 100 (${totalVars} variants)`);
+  if (famFilter && famMap[famFilter]) {
+    console.log(`\nDetailed ${famFilter} breakdown (sorted worst first):`);
+    famMap[famFilter].variants.sort((a, b) => a.score - b.score).slice(0, 20).forEach(x => {
+      console.log(`  ${x.score.toFixed(1).padStart(5)} | ${x.id.padEnd(50)} | Head:${x.r.minHeadAny.toFixed(1)} Body:${x.r.minBody.toFixed(0)} ChstL:${x.r.minChestL.toFixed(1)} HJ:${x.r.maxHJ.toFixed(1)} Orb:${x.r.maxOrb.toFixed(1)} ElbS:${x.r.maxElbS.toFixed(1)} FElbL:${x.r.minFElbL.toFixed(1)} LElbF:${x.r.minLElbF.toFixed(1)}`);
+    });
+  }
+  return 0;
+}
+
 function main() {
   const args = process.argv.slice(2);
-  let scope = 'pizza', moveId = null, parityPath = null, N = 100;
+  let scope = 'pizza', moveId = null, parityPath = null, famFilter = null, N = 100;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--scope' && args[i + 1]) scope = args[++i];
     else if (args[i] === '--move' && args[i + 1]) { moveId = args[++i]; scope = 'move'; }
+    else if (args[i] === '--family' && args[i + 1]) { famFilter = args[++i]; scope = 'health'; }
     else if (args[i] === '--parity' && args[i + 1]) { parityPath = args[++i]; scope = 'parity'; }
     else if (args[i] === '--n' && args[i + 1]) N = Number(args[++i]) || 100;
   }
@@ -460,6 +528,8 @@ function main() {
   let fails = 0;
   if (scope === 'parity') {
     fails += runParityCheck(ctx, GD, parityPath);
+  } else if (scope === 'health') {
+    fails += runHealthScope(ctx, GD, args.includes('--n') ? N : 50, famFilter);
   } else if (scope === 'move') {
     const variants = enumerateMoveVariants(ctx, GD, id => id === moveId);
     if (!variants.length) { console.error(`Unknown moveId: ${moveId}`); process.exit(1); }

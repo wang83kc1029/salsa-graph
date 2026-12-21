@@ -111,8 +111,16 @@ function computeHandTargets(handId, L, F, handHigh = 'none', position = null) {
       // Relaxed Open Slot R-R handshake: L's right upper arm hangs naturally down with forearm perpendicular forward onto the slot in front of F
       pt = localToWorld(L, 0.27, 1.07, 0.27);
     } else if (position === 'side_L' && handId === 'LL+RR@F.Rsh') {
-      // Sweetheart Neck Wrap: L.L-F.L at chest height in front; L.R-F.R draped around F's nape to front of F's right shoulder
-      pt = hasLR ? localToWorld(F, 0.20, 1.27, 0.22) : localToWorld(F, 0.28, 1.18, -0.22);
+      // Sweetheart Neck Wrap: L.L-F.L at chest height in front; L.R-F.R draped around F's nape to front of F's right shoulder (clamped to mutual reach!)
+      pt = hasLR ? localToWorld(F, 0.16, 1.27, 0.16) : localToWorld(F, 0.26, 1.18, -0.22);
+      const shL = localToWorld(L, 0, 1.38, hasLR ? 0.195 : -0.195);
+      const shF = localToWorld(F, 0, 1.36, hasLR ? 0.168 : -0.168);
+      for (let it = 0; it < 3; it++) {
+        const dL = V.sub(pt, shL), lenL = V.len(dL);
+        if (lenL > 0.615) pt = V.add(shL, V.mul(dL, 0.615 / lenL));
+        const dF = V.sub(pt, shF), lenF = V.len(dF);
+        if (lenF > 0.615) pt = V.add(shF, V.mul(dF, 0.615 / lenF));
+      }
     } else if (position === 'shadow_rev' && handId === 'RR@L.Rsh') {
       // Reverse Shadow R-R at L's right shoulder (L holding F.R cleanly outside-back of L's right shoulder!)
       pt = localToWorld(L, -0.10, 1.38, 0.21);

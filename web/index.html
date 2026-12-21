@@ -997,8 +997,16 @@ function computeHandTargets(handId, L, F, handHigh = 'none', position = null) {
       // Relaxed Open Slot R-R handshake: L's right upper arm hangs naturally down with forearm perpendicular forward onto the slot in front of F
       pt = localToWorld(L, 0.27, 1.07, 0.27);
     } else if (position === 'side_L' && handId === 'LL+RR@F.Rsh') {
-      // Sweetheart Neck Wrap: L.L-F.L at chest height in front; L.R-F.R draped around F's nape to front of F's right shoulder
-      pt = hasLR ? localToWorld(F, 0.20, 1.27, 0.22) : localToWorld(F, 0.28, 1.18, -0.22);
+      // Sweetheart Neck Wrap: L.L-F.L at chest height in front; L.R-F.R draped around F's nape to front of F's right shoulder (clamped to mutual reach!)
+      pt = hasLR ? localToWorld(F, 0.16, 1.27, 0.16) : localToWorld(F, 0.26, 1.18, -0.22);
+      const shL = localToWorld(L, 0, 1.38, hasLR ? 0.195 : -0.195);
+      const shF = localToWorld(F, 0, 1.36, hasLR ? 0.168 : -0.168);
+      for (let it = 0; it < 3; it++) {
+        const dL = V.sub(pt, shL), lenL = V.len(dL);
+        if (lenL > 0.615) pt = V.add(shL, V.mul(dL, 0.615 / lenL));
+        const dF = V.sub(pt, shF), lenF = V.len(dF);
+        if (lenF > 0.615) pt = V.add(shF, V.mul(dF, 0.615 / lenF));
+      }
     } else if (position === 'shadow_rev' && handId === 'RR@L.Rsh') {
       // Reverse Shadow R-R at L's right shoulder (L holding F.R cleanly outside-back of L's right shoulder!)
       pt = localToWorld(L, -0.10, 1.38, 0.21);
@@ -1479,6 +1487,7 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
   // For L Right Turn (360° & 270° Open Slot): Beat 5 (PA1) lands directly on the Right-foot pivot axis (exact same ballA as Beat 7-8 PA2)!
   const isShadowRevFRT_F = isFRTPivot && startSt.position === 'shadow_rev';
   const isShadowRevFRT_L = role === 'L' && is123 && startSt.position === 'shadow_rev' && endSt.position === 'shadow_rev';
+  const cblLaneZ = cblDir * Math.max(Math.abs(PB0[2]) + 0.13, 0.41);
   const PA1 = isShadowRevFRT_F
     ? localToWorld(b0, 0.04, 0, 0.11)
     : isFRTPivot
@@ -1490,7 +1499,7 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
           : isFCBLPivot
             ? localToWorld(b0, pb0FwdCBL + cblTravel * 0.30, 0, 0.11)
             : isLStandardCBL
-              ? [-cblDir * 0.11, 0, PB0[2]]
+              ? [-cblDir * 0.11, 0, cblLaneZ]
               : isLTurnAwayPivot
                 ? localToWorld(b0, 0.00, 0, -0.11)
                 : isOpenSlotSideBasic
@@ -1518,7 +1527,7 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
           : isFCBLPivot
             ? localToWorld(b0, pb0FwdCBL + cblTravel * 0.66, 0, -0.11)
             : isLStandardCBL
-              ? [cblDir * 0.11, 0, PB0[2] + cblDir * 0.03]
+              ? [cblDir * 0.11, 0, cblLaneZ + cblDir * 0.02]
               : isLInsideTurn
                 ? localToWorld(b2f, -0.06, 0, sideB * 0.11)
                 : isLTurnAwayPivot
@@ -2107,11 +2116,11 @@ function buildNominalBodyEvaluator(move, startSt, endSt, slotFlipped) {
       const isInsideTurnStyle = style.startsWith('inside_turn');
       if (role === 'L') {
         const isLStdCBL = motion.travel === 'cbl_right' && startSt.stance_prep === 'cbl_prep' && turns.L_deg < 0;
-        const openIn = smoothstep(clamp(t / (isLStdCBL ? 0.135 : 0.22), 0, 1));
+        const openIn = smoothstep(clamp(t / (isLStdCBL ? 0.135 : 0.15), 0, 1));
         const closeOut = 1 - smoothstep(clamp((t - 0.58) / 0.30, 0, 1));
         const beat2Breath = Math.sin(Math.PI * clamp((t - 0.20) / 0.42, 0, 1)) ** 2;
         const yieldSign = motion.travel === 'cbl_left_apache' ? -1 : 1;
-        const peakZ = dirSign * yieldSign * (isInsideTurnStyle ? 0.28 : (isLStdCBL ? 0.30 : 0.32));
+        const peakZ = dirSign * yieldSign * (isInsideTurnStyle ? 0.41 : (isLStdCBL ? 0.39 : 0.42));
         const zEntry = off0[2] + (peakZ - off0[2]) * openIn;
         const zOut = peakZ * closeOut + off1[2] * (1 - closeOut);
         const offSlotZ = (t < 0.56 ? zEntry : zOut) + dirSign * yieldSign * ((isLStdCBL ? 0.015 : 0.03) * beat2Breath);
@@ -3519,7 +3528,7 @@ function evaluateFollowerTurnHands(ctx) {
       // Tuck L's idle right arm cleanly beside L's ribs with F-avoiding spin pole so L.elbR stays >=19cm clear of F!
       hands['L.R'] = evalLSpinFreeHand(L, hands['L.R'], tEnd.hands['L.R'], u, 1, 0.34, 0.96);
       const wPull = smoother(clamp((u - 0.54) / 0.18, 0, 1));
-      const wRel = smoother(clamp((u - 0.80) / 0.20, 0, 1));
+      const relT = clamp((u - 0.80) / 0.20, 0, 1);
       const pullSpline = evalSplineKeys(u, [
         [0.52, fHaloPt],
         [0.70, lTop],
@@ -3538,11 +3547,11 @@ function evaluateFollowerTurnHands(ctx) {
         // Arch L.L smoothly over L's crown -> down L's left ear while F.R lands gently onto L.Rsh on L's right!
         const lCrownArch = localToWorld(L, 0.08, lHeadTop + 0.175, -0.06);
         const lLeftEar = localToWorld(L, 0.14, lHeadTop - 0.08, -0.30);
-        hands['L.L'] = evalSplineKeys(wRel, [[0, lrHeldPos], [0.34, lCrownArch], [0.68, lLeftEar], [1, tEnd.hands['L.L']]], 0.42);
+        hands['L.L'] = evalSplineKeys(relT, [[0, lrHeldPos], [0.34, lCrownArch], [0.68, lLeftEar], [1, tEnd.hands['L.L']]], 0.42);
         const fLandMid = localToWorld(L, -0.10, lHeadTop - 0.02, 0.24);
-        hands['F.R'] = evalSplineKeys(wRel, [[0, lrHeldPos], [0.46, fLandMid], [1, lRSh]], 0.42);
+        hands['F.R'] = evalSplineKeys(relT, [[0, lrHeldPos], [0.46, fLandMid], [1, lRSh]], 0.42);
         activeHolds = [];
-        contacts = wRel > 0.50 ? [{ hand: 'F.R', target: 'L.R_shoulder_back', pos: hands['F.R'] }] : [];
+        contacts = relT > 0.50 ? [{ hand: 'F.R', target: 'L.R_shoulder_back', pos: hands['F.R'] }] : [];
       }
       // Overhead scapular-plane pole for L.L + F-deflecting spin-free pole for L.R
       const wLLPole = smoother(clamp((u - 0.50) / 0.14, 0, 1)) * (1 - smoother(clamp((u - 0.94) / 0.06, 0, 1)));
@@ -3767,354 +3776,422 @@ function evaluateFollowerTurnHands(ctx) {
 function evaluateSlotAndWrapHands(ctx) {
   const { style, startSt, endSt, u, m, s, handBlend, dirSign, baseYawL, baseYawF, L, F, feetL, feetF, tStart, tEnd, fHead, hands } = ctx;
   let { activeHolds, contacts, armPoleOverrides } = ctx;
+  const dipLNow = computeDancerDip(L, feetL);
+  const dipFNow = computeDancerDip(F, feetF);
+  const lHeadTopNow = 1.630 + dipLNow * 0.75 + 0.112;
+  const fHeadTopNow = 1.598 + dipFNow * 0.75 + 0.108;
+
+  // Shared biomechanically safe Hair Comb trajectory builder (clears skull >=16cm, respects clavicle reach <=0.96 -> 0.0cm orb!):
+  // Returns { heldPt, combHand, partnerHand, isHeld } for a comb over `targetRole` ('F' or 'L') on `combSide` (-1 left / +1 right).
+  const evalHairCombPair = (targetRole, combSide, lSide, fSide, startHeld, endComb, endPartner, relT = 0.44, prog = m) => {
+    const B = targetRole === 'F' ? F : L;
+    const headTop = targetRole === 'F' ? fHeadTopNow : lHeadTopNow;
+    const liftEntry = clampHandPairClavicle(L, F, dipLNow, dipFNow, localToWorld(B, 0.24, headTop - 0.06, combSide * 0.22), lSide, fSide, 0.620);
+    const crownPt   = clampHandPairClavicle(L, F, dipLNow, dipFNow, localToWorld(B, 0.08, headTop + 0.135, combSide * 0.175), lSide, fSide, 0.622, headTop + 0.115);
+    const earSide   = localToWorld(B, -0.06, headTop + 0.04, combSide * 0.26);
+    const napeSide  = localToWorld(B, -0.14, 1.44, combSide * 0.26);
+    const sideDrop  = localToWorld(B,  0.04, 1.28, combSide * 0.27);
+    const combPt = evalSplineKeys(prog, [
+      [0.00, startHeld],
+      [0.20, liftEntry],
+      [relT, crownPt],
+      [relT + 0.16, earSide],
+      [relT + 0.32, napeSide],
+      [relT + 0.44, sideDrop],
+      [1.00, endComb],
+    ], 0.42);
+    if (prog < relT) {
+      const held = clampHandPairClavicle(L, F, dipLNow, dipFNow, combPt, lSide, fSide, 0.622);
+      return { combHand: held, partnerHand: held, isHeld: true, crownW: smoother(clamp((prog - 0.12) / 0.22, 0, 1)) };
+    }
+    const p = smoother(clamp((prog - relT) / (1 - relT), 0, 1));
+    const rel0 = clampHandPairClavicle(L, F, dipLNow, dipFNow, crownPt, lSide, fSide, 0.622);
+    const crossSide = V.dot(V.sub(endPartner, B.pos), B.right) * combSide < -0.02;
+    const distLF = Math.hypot(L.pos[0] - F.pos[0], L.pos[2] - F.pos[2]);
+    const fwdOut = targetRole === 'F' ? Math.min(0.28, Math.max(0.14, distLF * 0.42)) : 0.32;
+    const tgtSign = Math.sign(V.dot(V.sub(endPartner, B.pos), B.right)) || combSide;
+    const otherB = targetRole === 'F' ? L : F;
+    const rawPOut = crossSide
+      ? localToWorld(B, fwdOut, 1.44, tgtSign * 0.24)
+      : [
+          V.lerp(rel0, endPartner, 0.48)[0] + B.fwd[0] * 0.14 + B.right[0] * (combSide * 0.08),
+          Math.max(V.lerp(rel0, endPartner, 0.48)[1], 1.40),
+          V.lerp(rel0, endPartner, 0.48)[2] + B.fwd[2] * 0.14 + B.right[2] * (combSide * 0.08),
+        ];
+    const pOut = pushOutTorsoXZ(otherB, pushOutTorsoXZ(B, rawPOut, 0.26), 0.26);
+    const partnerPt = evalSplineKeys(p, [[0, rel0], [0.46, pOut], [1, endPartner]], 0.42);
+    return { combHand: combPt, partnerHand: partnerPt, isHeld: false, crownW: 1 - smoother(clamp((prog - relT) / 0.34, 0, 1)) };
+  };
+
+  // Shared C2 biomechanically safe traveling overhead halo (used by Outside Turn, Inside Turn, Apache):
+  // Lifts smoothly from lateral ear-side up to crown (fHeadTopNow + 0.168m), tracks F's live forehead/temple,
+  // peels off laterally away from both heads, and clamps via clavicle reach with continuous minY (ZERO jump cliff!).
+  const guardBothHeads = (pt, minR = 0.210) => {
+    let p = [pt[0], pt[1], pt[2]];
+    const heads = [
+      [F.pos[0], 1.598 + dipFNow * 0.75, F.pos[2]],
+      [L.pos[0], 1.630 + dipLNow * 0.75, L.pos[2]],
+    ];
+    for (const h of heads) {
+      const d = V.sub(p, h), len = V.len(d);
+      if (len < minR && len > 1e-4) {
+        const push = V.mul(d, minR / len);
+        p = [h[0] + push[0], Math.max(p[1], h[1] + push[1]), h[2] + push[2]];
+      }
+    }
+    return p;
+  };
+  const evalTravelingHalo = (lSide, fSide, startPt, endPt, prog, turnSign, opts = {}) => {
+    const tRise = opts.tRise ?? 0.30;
+    const tDrop = opts.tDrop ?? 0.72;
+    const yTop  = Math.max(fHeadTopNow + (opts.headClear ?? 0.148), 1.852);
+    const sideSign = opts.sideSign ?? (fSide >= 0 ? 1 : -1);
+    const fCrownLive = () => {
+      const fHalo = localToWorld(F, 0.145, yTop, sideSign * 0.115);
+      const lBias = [L.pos[0], yTop + 0.02, L.pos[2]];
+      return V.lerp(fHalo, lBias, 0.16);
+    };
+    const crownNow = fCrownLive();
+    const earUp = localToWorld(F, 0.24, yTop - 0.20, sideSign * 0.18);
+    const earDn = localToWorld(F, 0.25, yTop - 0.24, sideSign * 0.18);
+    let rawPt;
+    if (prog < tRise) {
+      const p = smoother(clamp(prog / tRise, 0, 1));
+      rawPt = evalSplineKeys(p, [[0, startPt], [0.50, earUp], [1, crownNow]], 0.42);
+    } else if (prog < tDrop) {
+      rawPt = crownNow;
+    } else {
+      const p = smoother(clamp((prog - tDrop) / (1 - tDrop), 0, 1));
+      rawPt = evalSplineKeys(p, [[0, crownNow], [0.46, earDn], [1, endPt]], 0.42);
+    }
+    const haloW = smoothstep(clamp((prog - tRise * 0.35) / (tRise * 0.55), 0, 1)) * (1 - smoothstep(clamp((prog - tDrop) / ((1 - tDrop) * 0.80), 0, 1)));
+    const safePt = guardBothHeads(rawPt, 0.215);
+    const minY = Math.min(safePt[1], fHeadTopNow + 0.125) * haloW;
+    const pos = clampHandPairClavicle(L, F, dipLNow, dipFNow, safePt, lSide, fSide, 0.628, minY);
+    return { pos, haloW };
+  };
+
+  const applyFollowerBusStrap = (fSide, w) => {
+    if (w <= 0.02) return;
+    const key = fSide < 0 ? 'F.L' : 'F.R';
+    armPoleOverrides = {
+      ...(armPoleOverrides || {}),
+      [key]: { dir: V.add(V.mul(F.fwd, 0.96), V.add([0, -0.34, 0], V.mul(F.right, fSide * 0.18))), weight: w * 0.82 },
+    };
+  };
 
   if (style === 'outside_turn_LR') {
-    const halo = Math.sin(Math.PI * smoother(clamp((m - 0.06) / 0.84, 0, 1)));
-    const lrPos = V.lerp(V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s), fHead, halo * 0.90);
-    hands['L.L'] = lrPos; hands['F.R'] = lrPos;
-    const cp = smoother(clamp((m - 0.65) / 0.35, 0, 1));
+    const h = evalTravelingHalo(-1, 1, tStart.hands['L.L'], tEnd.hands['L.L'], u, 1, { tRise: 0.30, tDrop: 0.72 });
+    hands['L.L'] = h.pos; hands['F.R'] = h.pos;
+    const cp = smoother(clamp((u - 0.58) / 0.40, 0, 1));
     hands['L.R'] = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], cp);
     hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], cp);
-    activeHolds = m > 0.82 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'F.head_above', grip: 'L_under_F' }];
+    activeHolds = [{ pair: ['L.L', 'F.R'], pos: h.pos, place: h.haloW > 0.3 ? 'F.head_above' : 'between_mid', grip: 'L_under_F' }, ...(u > 0.80 ? tEnd.activeHolds : [])];
     contacts = [];
+    applyFollowerBusStrap(1, h.haloW);
   } else if (style === 'outside_turn_high_RR') {
-    const halo = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.86, 0, 1)));
-    const rrPos = V.lerp(V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s), fHead, halo * 0.92);
+    const rrTarget = endSt.hands === 'RR' ? tEnd.hands['L.R'] : V.lerp(tEnd.hands['L.R'], tEnd.hands['F.R'], 0.5);
+    const h = evalTravelingHalo(1, 1, tStart.hands['L.R'], rrTarget, u, 1, { tRise: 0.30, tDrop: 0.72 });
     if (endSt.hands === 'RR') {
-      hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+      hands['L.R'] = h.pos; hands['F.R'] = h.pos;
     } else {
-      hands['L.R'] = m < 0.76 ? rrPos : V.lerp(rrPos, tEnd.hands['L.R'], smoother((m - 0.76) / 0.24));
-      hands['F.R'] = m < 0.76 ? rrPos : V.lerp(rrPos, tEnd.hands['F.R'], smoother((m - 0.76) / 0.24));
+      const rp = smoother(clamp((u - 0.72) / 0.28, 0, 1));
+      hands['L.R'] = V.lerp(h.pos, tEnd.hands['L.R'], rp);
+      hands['F.R'] = V.lerp(h.pos, tEnd.hands['F.R'], rp);
     }
-    const cp = smoother(clamp((m - 0.66) / 0.34, 0, 1));
+    const cp = smoother(clamp((u - 0.60) / 0.38, 0, 1));
     hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], cp);
     hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], cp);
-    activeHolds = m > 0.84 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' }];
+    activeHolds = u > 0.78 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.R'], pos: h.pos, place: h.haloW > 0.3 ? 'F.head_above' : 'between_mid', grip: 'handshake' }];
     contacts = [];
+    applyFollowerBusStrap(1, h.haloW);
   } else if (style === 'outside_turn_high_RL' || style === 'apache_outside_turn_RL') {
-    const halo = Math.sin(Math.PI * smoother(clamp((m - 0.04) / 0.86, 0, 1)));
-    const rlPos = V.lerp(V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s), fHead, halo * 0.90);
-    hands['L.R'] = rlPos; hands['F.L'] = rlPos;
+    const h = evalTravelingHalo(1, -1, tStart.hands['L.R'], tEnd.hands['L.R'], u, 1, { tRise: 0.30, tDrop: 0.72 });
+    hands['L.R'] = h.pos; hands['F.L'] = h.pos;
     const freeLL = anchorWorld('free_low', L, F, 'L', -1), freeFR = anchorWorld('free_low', L, F, 'F', 1);
-    if (m < 0.28) {
-      const lrPos = tStart.hands['L.L'];
+    if (u < 0.26) {
+      const lrPos = clampHandPairClavicle(L, F, dipLNow, dipFNow, tStart.hands['L.L'], -1, 1, 0.625);
       hands['L.L'] = lrPos; hands['F.R'] = lrPos;
-      activeHolds = [{ pair: ['L.R', 'F.L'], pos: rlPos, place: 'F.head_above', grip: 'L_under_F' }, { pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' }];
-    } else if (m < 0.68) {
-      const rp = smoother((m - 0.28) / 0.40);
+      activeHolds = [{ pair: ['L.R', 'F.L'], pos: h.pos, place: 'F.head_above', grip: 'L_under_F' }, { pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' }];
+    } else if (u < 0.66) {
+      const rp = smoother((u - 0.26) / 0.40);
       hands['L.L'] = V.lerp(tStart.hands['L.L'], freeLL, rp); hands['F.R'] = V.lerp(tStart.hands['F.R'], freeFR, rp);
-      activeHolds = [{ pair: ['L.R', 'F.L'], pos: rlPos, place: 'F.head_above', grip: 'L_under_F' }];
+      activeHolds = [{ pair: ['L.R', 'F.L'], pos: h.pos, place: 'F.head_above', grip: 'L_under_F' }];
     } else {
-      const cp = smoother((m - 0.68) / 0.32);
+      const cp = smoother((u - 0.66) / 0.34);
       hands['L.L'] = V.lerp(freeLL, tEnd.hands['L.L'], cp); hands['F.R'] = V.lerp(freeFR, tEnd.hands['F.R'], cp);
-      activeHolds = m > 0.82 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.L'], pos: rlPos, place: 'between_mid', grip: 'L_under_F' }];
+      activeHolds = [{ pair: ['L.R', 'F.L'], pos: h.pos, place: 'between_mid', grip: 'L_under_F' }, ...(u > 0.80 ? tEnd.activeHolds : [])];
     }
     contacts = [];
+    applyFollowerBusStrap(-1, h.haloW);
   } else if (style === 'f_hair_comb_closed') {
     const lrPos = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
     hands['L.L'] = lrPos;
     hands['F.R'] = startSt.hands === 'RL' ? V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], s) : lrPos;
-    const flPath = [[0, tStart.hands['F.L']], [0.34, localToWorld(F, 0.03, 1.85, -0.05)], [0.54, localToWorld(F, -0.19, 1.67, -0.08)], [0.72, localToWorld(F, -0.22, 1.43, -0.17)], [0.84, localToWorld(F, -0.06, 1.34, -0.26)], [1, tEnd.hands['F.L']]];
-    hands['F.L'] = evalArc(flPath, m);
-    if (m < 0.44) {
-      hands['L.R'] = hands['F.L'];
-      activeHolds = [{ pair: ['L.R', 'F.L'], pos: hands['L.R'], place: 'F.head_above', grip: 'L_under_F' }];
-      if (startSt.hands !== 'RL') activeHolds.unshift({ pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' });
-      contacts = [];
-    } else {
-      const p = smoother((m - 0.44) / 0.56);
-      hands['L.R'] = V.lerp(evalArc(flPath, 0.44), tEnd.hands['L.R'], p);
-      activeHolds = (startSt.hands !== 'RL' || p > 0.68) ? tEnd.activeHolds : [];
-      contacts = p > 0.62 ? tEnd.contacts : [];
-    }
+    const hc = evalHairCombPair('F', -1, 1, -1, tStart.hands['F.L'], tEnd.hands['F.L'], tEnd.hands['L.R'], 0.44, m);
+    hands['F.L'] = hc.combHand;
+    hands['L.R'] = hc.partnerHand;
+    activeHolds = hc.isHeld
+      ? [...(startSt.hands !== 'RL' ? [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' }] : []), { pair: ['L.R', 'F.L'], pos: hands['L.R'], place: 'F.head_above', grip: 'L_under_F' }]
+      : [...(startSt.hands !== 'RL' ? [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' }] : []), ...tEnd.activeHolds];
+    contacts = !hc.isHeld && m > 0.74 ? tEnd.contacts : [];
   } else if (style === 'f_hair_comb_RL_open') {
     const lrPos = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
     hands['L.L'] = lrPos;
     hands['F.R'] = startSt.hands === 'RL' ? V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], s) : lrPos;
-    const flPath = [[0, tStart.hands['F.L']], [0.34, localToWorld(F, 0.03, 1.85, -0.05)], [0.54, localToWorld(F, -0.19, 1.67, -0.08)], [0.72, localToWorld(F, -0.22, 1.43, -0.17)], [0.84, localToWorld(F, -0.06, 1.28, -0.26)], [1, tEnd.hands['F.L']]];
-    hands['F.L'] = evalArc(flPath, m);
-    if (m < 0.44) {
-      hands['L.R'] = hands['F.L'];
-      activeHolds = [{ pair: ['L.R', 'F.L'], pos: hands['L.R'], place: 'F.head_above', grip: 'L_under_F' }];
-      if (startSt.hands !== 'RL') activeHolds.unshift({ pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' });
-    } else {
-      const p = smoother((m - 0.44) / 0.56);
-      hands['L.R'] = V.lerp(evalArc(flPath, 0.44), tEnd.hands['L.R'], p);
-      activeHolds = p > 0.72 ? tEnd.activeHolds : (startSt.hands !== 'RL' ? [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' }] : []);
-    }
+    const hc = evalHairCombPair('F', -1, 1, -1, tStart.hands['F.L'], tEnd.hands['F.L'], tEnd.hands['L.R'], 0.44, m);
+    hands['F.L'] = hc.combHand;
+    hands['L.R'] = hc.partnerHand;
+    activeHolds = hc.isHeld
+      ? [...(startSt.hands !== 'RL' ? [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' }] : []), { pair: ['L.R', 'F.L'], pos: hands['L.R'], place: 'F.head_above', grip: 'L_under_F' }]
+      : [...(startSt.hands !== 'RL' ? [{ pair: ['L.L', 'F.R'], pos: lrPos, place: 'between_mid', grip: 'L_under_F' }] : []), ...tEnd.activeHolds];
     contacts = [];
   } else if (style === 'f_hair_comb_RR_open') {
-    const frPath = [[0, tStart.hands['F.R']], [0.34, localToWorld(F, 0.03, 1.85, 0.06)], [0.54, localToWorld(F, -0.19, 1.67, 0.09)], [0.74, localToWorld(F, -0.22, 1.43, 0.18)], [0.86, localToWorld(F, -0.06, 1.28, 0.26)], [1, tEnd.hands['F.R']]];
-    hands['F.R'] = evalArc(frPath, m);
+    const hc = evalHairCombPair('F', 1, 1, 1, tStart.hands['F.R'], tEnd.hands['F.R'], tEnd.hands['L.R'], 0.44, m);
+    hands['F.R'] = hc.combHand;
+    hands['L.R'] = hc.partnerHand;
     const cp = smoother(clamp((m - 0.46) / 0.54, 0, 1));
     hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], cp);
     hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], cp);
-    if (m < 0.44) {
-      hands['L.R'] = hands['F.R'];
-      activeHolds = [{ pair: ['L.R', 'F.R'], pos: hands['L.R'], place: 'F.head_above', grip: 'handshake' }];
-    } else {
-      const p = smoother((m - 0.44) / 0.56);
-      hands['L.R'] = V.lerp(evalArc(frPath, 0.44), tEnd.hands['L.R'], p);
-      activeHolds = p > 0.72 ? tEnd.activeHolds : [];
-    }
+    activeHolds = hc.isHeld
+      ? [{ pair: ['L.R', 'F.R'], pos: hands['L.R'], place: 'F.head_above', grip: 'handshake' }]
+      : tEnd.activeHolds;
     contacts = [];
   } else if (style === 'f_hair_comb_hammerlock') {
-    const llPos = localToWorld(F, -0.14, 1.04, 0.15);
+    const llPos = clampHandPairClavicle(L, F, dipLNow, dipFNow, localToWorld(F, -0.14, 1.04, 0.15), -1, -1, 0.625);
     hands['L.L'] = llPos; hands['F.L'] = llPos;
-    const frPath = [[0, tStart.hands['F.R']], [0.34, localToWorld(F, 0.03, 1.85, 0.06)], [0.54, localToWorld(F, -0.19, 1.67, 0.09)], [0.74, localToWorld(F, -0.22, 1.43, 0.18)], [0.86, localToWorld(F, -0.07, 1.26, 0.27)], [1, tEnd.hands['F.R']]];
-    hands['F.R'] = evalArc(frPath, m);
-    if (m < 0.44) {
-      hands['L.R'] = hands['F.R'];
-      activeHolds = [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'F.R_waist_back', grip: 'L_under_F' }, { pair: ['L.R', 'F.R'], pos: hands['L.R'], place: 'F.head_above', grip: 'handshake' }];
-      contacts = [];
-    } else {
-      const p = smoother((m - 0.44) / 0.56);
-      hands['L.R'] = V.lerp(evalArc(frPath, 0.44), tEnd.hands['L.R'], p);
-      activeHolds = [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'F.R_waist_back', grip: 'L_under_F' }];
-      contacts = p > 0.62 ? [{ hand: 'L.R', target: 'F.L_shoulder_front', pos: hands['L.R'] }] : [];
-    }
+    const hc = evalHairCombPair('F', 1, 1, 1, tStart.hands['F.R'], tEnd.hands['F.R'], tEnd.hands['L.R'], 0.44, m);
+    hands['F.R'] = hc.combHand;
+    hands['L.R'] = hc.partnerHand;
+    activeHolds = [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'F.R_waist_back', grip: 'L_under_F' }];
+    if (hc.isHeld) activeHolds.push({ pair: ['L.R', 'F.R'], pos: hands['L.R'], place: 'F.head_above', grip: 'handshake' });
+    contacts = !hc.isHeld && m > 0.72 ? [{ hand: 'L.R', target: 'F.L_shoulder_front', pos: hands['L.R'] }] : [];
   } else if (style === 'inside_turn_closed') {
-    // Beat 1 (u=0..0.28): L.L-F.R stays at shoulder height guiding F straight into slot while L.R stays on F.back;
-    // Beat 2-3 (u=0.28..0.72): L.R releases, L.L-F.R lifts above F's head biased slightly toward L and draws a crisp CCW halo driving -540° Inside Turn;
-    // Beat 3.5-4 (u=0.72..1.00): lowers smoothly into Open LR / LR+RL / RL!
-    const haloCenter = [F.pos[0] * 0.76 + L.pos[0] * 0.24, 1.72, F.pos[2] * 0.76 + L.pos[2] * 0.24];
-    const drivePt = V.lerp(tStart.hands['L.L'], [haloCenter[0], 1.40, haloCenter[2]], 0.55);
-    let lrPos;
-    if (u < 0.28) {
-      lrPos = V.lerp(tStart.hands['L.L'], drivePt, smoother(u / 0.28));
-    } else if (u < 0.72) {
-      const ht = clamp((u - 0.28) / 0.44, 0, 1);
-      const liftW = smoothstep(clamp(ht / 0.24, 0, 1));
-      const ang = -Math.PI * 2.1 * smoothstep(ht);
-      const rad = 0.060 * Math.sin(Math.PI * ht);
-      const haloPt = [haloCenter[0] + Math.cos(ang) * rad, haloCenter[1], haloCenter[2] + Math.sin(ang) * rad];
-      lrPos = V.lerp(drivePt, haloPt, liftW);
-    } else {
-      lrPos = V.lerp(haloCenter, tEnd.hands['L.L'], smoother(clamp((u - 0.72) / 0.24, 0, 1)));
-    }
+    const endTarget = endSt.hands === 'RL' ? V.lerp(tEnd.hands['L.L'], tEnd.hands['F.R'], 0.5) : tEnd.hands['L.L'];
+    const h = evalTravelingHalo(-1, 1, tStart.hands['L.L'], endTarget, u, -1, { tRise: 0.34, tDrop: 0.76 });
     if (endSt.hands === 'RL') {
-      const relP = smoother(clamp((u - 0.72) / 0.24, 0, 1));
-      hands['L.L'] = u < 0.72 ? lrPos : V.lerp(haloCenter, tEnd.hands['L.L'], relP);
-      hands['F.R'] = u < 0.72 ? lrPos : V.lerp(haloCenter, tEnd.hands['F.R'], relP);
+      const relP = smoother(clamp((u - 0.74) / 0.26, 0, 1));
+      hands['L.L'] = V.lerp(h.pos, tEnd.hands['L.L'], relP);
+      hands['F.R'] = V.lerp(h.pos, tEnd.hands['F.R'], relP);
     } else {
-      hands['L.L'] = lrPos; hands['F.R'] = lrPos;
+      hands['L.L'] = h.pos; hands['F.R'] = h.pos;
     }
-    if (u < 0.36) {
-      hands['L.R'] = localToWorld(F, -0.13, 1.30, -0.11); hands['F.L'] = localToWorld(L, -0.11, 1.37, 0.19);
+    const fBack = localToWorld(F, -0.10, 1.30, -0.14);
+    const lRSh  = localToWorld(L,  0.07, 1.35,  0.23);
+    if (u < 0.22) {
+      const p0 = smoother(clamp(u / 0.14, 0, 1));
+      hands['L.R'] = V.lerp(tStart.hands['L.R'], fBack, p0);
+      hands['F.L'] = V.lerp(tStart.hands['F.L'], lRSh, p0);
       contacts = [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
     } else {
-      const rp = smoother(clamp((u - 0.36) / 0.42, 0, 1));
-      hands['L.R'] = V.lerp(localToWorld(F, -0.13, 1.30, -0.11), tEnd.hands['L.R'], rp);
-      hands['F.L'] = V.lerp(localToWorld(L, -0.11, 1.37, 0.19), tEnd.hands['F.L'], rp);
+      const rp = smoother(clamp((u - 0.22) / 0.48, 0, 1));
+      hands['L.R'] = V.lerp(fBack, tEnd.hands['L.R'], rp);
+      hands['F.L'] = V.lerp(lRSh, tEnd.hands['F.L'], rp);
       contacts = [];
     }
-    activeHolds = u > 0.80 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.R'], pos: lrPos, place: u < 0.32 ? 'between_mid' : 'F.head_above', grip: 'L_under_F' }];
+    activeHolds = [{ pair: ['L.L', 'F.R'], pos: h.pos, place: h.haloW > 0.3 ? 'F.head_above' : 'between_mid', grip: 'L_under_F' }, ...(u > 0.80 ? tEnd.activeHolds : [])];
+    applyFollowerBusStrap(1, h.haloW);
   } else if (style === 'inside_turn_shoulder_lead') {
-    const fRSh = localToWorld(F, 0.10, 1.38, 0.19), fBack = localToWorld(F, -0.13, 1.30, -0.11), lRSh = localToWorld(L, -0.11, 1.37, 0.19);
+    const fRSh = localToWorld(F, 0.12, 1.36, 0.21), fBack = localToWorld(F, -0.10, 1.30, -0.14), lRSh = localToWorld(L, 0.08, 1.35, 0.24);
     const fLL = anchorWorld('free_mid', L, F, 'L', -1), fLR = anchorWorld('free_mid', L, F, 'L', 1), fFL = anchorWorld('free_mid', L, F, 'F', -1), fFR = anchorWorld('free_mid', L, F, 'F', 1);
-    if (m < 0.36) {
-      const tp = smoother(clamp(m / 0.24, 0, 1));
-      hands['L.L'] = V.lerp(tStart.hands['L.L'], fRSh, tp); hands['L.R'] = fBack; hands['F.L'] = lRSh; hands['F.R'] = V.lerp(tStart.hands['F.R'], fFR, tp);
+    if (m < 0.24) {
+      const tp = smoother(clamp(m / 0.18, 0, 1));
+      hands['L.L'] = clampHandSingleClavicle(L, F, dipLNow, dipFNow, V.lerp(tStart.hands['L.L'], fRSh, tp), 'L', -1, 0.625);
+      hands['L.R'] = clampHandSingleClavicle(L, F, dipLNow, dipFNow, V.lerp(tStart.hands['L.R'], fBack, tp), 'L', 1, 0.625);
+      hands['F.L'] = clampHandSingleClavicle(L, F, dipLNow, dipFNow, V.lerp(tStart.hands['F.L'], lRSh, tp), 'F', -1, 0.625);
+      hands['F.R'] = V.lerp(tStart.hands['F.R'], fFR, tp);
       activeHolds = []; contacts = [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }, ...(m > 0.10 ? [{ hand: 'L.L', target: 'F.R_shoulder_front', pos: hands['L.L'] }] : [])];
-    } else if (m < 0.74) {
-      const rp = smoother((m - 0.36) / 0.38);
-      hands['L.L'] = V.lerp(fRSh, fLL, rp); hands['L.R'] = V.lerp(fBack, fLR, rp); hands['F.L'] = V.lerp(lRSh, fFL, rp); hands['F.R'] = fFR;
+    } else if (m < 0.66) {
+      const rp = smoother((m - 0.24) / 0.42);
+      hands['L.L'] = V.lerp(clampHandSingleClavicle(L, F, dipLNow, dipFNow, fRSh, 'L', -1, 0.625), fLL, rp);
+      hands['L.R'] = V.lerp(clampHandSingleClavicle(L, F, dipLNow, dipFNow, fBack, 'L', 1, 0.625), fLR, rp);
+      hands['F.L'] = V.lerp(clampHandSingleClavicle(L, F, dipLNow, dipFNow, lRSh, 'F', -1, 0.625), fFL, rp);
+      hands['F.R'] = fFR;
       activeHolds = []; contacts = [];
     } else {
-      const cp = smoother((m - 0.74) / 0.26);
-      hands['L.L'] = V.lerp(fLL, tEnd.hands['L.L'], cp); hands['L.R'] = V.lerp(fLR, tEnd.hands['L.R'], cp); hands['F.L'] = V.lerp(fFL, tEnd.hands['F.L'], cp); hands['F.R'] = V.lerp(fFR, tEnd.hands['F.R'], cp);
+      const cp = smoother((m - 0.66) / 0.34);
+      hands['L.L'] = V.lerp(fLL, tEnd.hands['L.L'], cp); hands['L.R'] = V.lerp(fLR, tEnd.hands['L.R'], cp);
+      hands['F.L'] = V.lerp(fFL, tEnd.hands['F.L'], cp); hands['F.R'] = V.lerp(fFR, tEnd.hands['F.R'], cp);
       activeHolds = cp > 0.65 ? tEnd.activeHolds : []; contacts = [];
     }
   } else if (style === 'inside_turn_hammerlock') {
-    const up = smoother(clamp((m - 0.22) / 0.76, 0, 1));
-    const llPos = V.lerp(localToWorld(F, -0.14, 1.04, 0.15), tEnd.hands['L.L'], up);
+    const up = smoother(clamp((m - 0.14) / 0.80, 0, 1));
+    const midOut = pushOutTorsoXZ(F, V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], 0.50), 0.28);
+    const llRaw = evalSplineKeys(up, [[0, tStart.hands['L.L']], [0.46, [midOut[0], 1.06, midOut[2]]], [1, tEnd.hands['L.L']]], 0.42);
+    const llPos = clampHandPairClavicle(L, F, dipLNow, dipFNow, llRaw, -1, -1, 0.625);
     hands['L.L'] = llPos; hands['F.L'] = llPos;
-    if (m < 0.52) {
-      hands['L.R'] = localToWorld(F, 0.11, 1.37, -0.19);
+    const shTouch = clampHandSingleClavicle(L, F, dipLNow, dipFNow, localToWorld(F, 0.14, 1.35, -0.20), 'L', 1, 0.620);
+    if (m < 0.28) {
+      hands['L.R'] = V.lerp(tStart.hands['L.R'], shTouch, smoother(clamp(m / 0.16, 0, 1)));
       contacts = [{ hand: 'L.R', target: 'F.L_shoulder_front', pos: hands['L.R'] }];
     } else {
-      hands['L.R'] = V.lerp(localToWorld(F, 0.11, 1.37, -0.19), tEnd.hands['L.R'], smoother((m - 0.52) / 0.48));
+      hands['L.R'] = V.lerp(shTouch, tEnd.hands['L.R'], smoother(clamp((m - 0.28) / 0.56, 0, 1)));
       contacts = [];
     }
     hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], s);
     activeHolds = [{ pair: ['L.L', 'F.L'], pos: llPos, place: up < 0.5 ? 'F.R_waist_back' : 'between_low', grip: 'L_under_F' }];
   } else if (style === 'inside_turn_waist_RR') {
-    const waistMid = V.mul(V.add(localToWorld(L, 0.25, 0.96, 0.08), localToWorld(F, 0.25, 0.96, 0.08)), 0.5);
-    const rrPos = V.lerp(V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s), waistMid, Math.sin(Math.PI * smoother(clamp((m - 0.06) / 0.84, 0, 1))) * 0.75);
-    if (endSt.hands === 'RR') { hands['L.R'] = rrPos; hands['F.R'] = rrPos; }
-    else { hands['L.R'] = m < 0.74 ? rrPos : V.lerp(rrPos, tEnd.hands['L.R'], smoother((m - 0.74) / 0.26)); hands['F.R'] = m < 0.74 ? rrPos : V.lerp(rrPos, tEnd.hands['F.R'], smoother((m - 0.74) / 0.26)); }
-    const cp = smoother(clamp((m - 0.62) / 0.36, 0, 1));
-    hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], cp); hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], cp);
-    activeHolds = m > 0.82 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_low', grip: 'handshake' }];
-    contacts = [];
-  } else if (style === 'inside_turn_high_RR') {
-    // Beat 1 (u=0..0.28): waist/chest straight lead forward into slot;
-    // Beat 2-3 (u=0.28..0.72): lift R-R overhead (biased toward L so arm never over-stretches!) drawing crisp CCW halo;
-    // Beat 3.5-4 (u=0.72..1.00): lower smoothly to Open RR / LR+RL / LR!
-    const waistLead = V.mul(V.add(localToWorld(L, 0.25, 1.04, 0.08), localToWorld(F, 0.25, 1.04, 0.08)), 0.5);
-    const haloCenter = [F.pos[0] * 0.70 + L.pos[0] * 0.30, 1.71, F.pos[2] * 0.70 + L.pos[2] * 0.30];
-    let rrPos;
-    if (u < 0.28) {
-      rrPos = V.lerp(tStart.hands['L.R'], waistLead, smoother(u / 0.28));
-    } else if (u < 0.72) {
-      const ht = clamp((u - 0.28) / 0.44, 0, 1);
-      const liftW = smoothstep(clamp(ht / 0.28, 0, 1));
-      const ang = -Math.PI * 2.1 * smoothstep(ht);
-      const rad = 0.055 * Math.sin(Math.PI * ht);
-      const haloPt = [haloCenter[0] + Math.cos(ang) * rad, haloCenter[1], haloCenter[2] + Math.sin(ang) * rad];
-      rrPos = V.lerp(waistLead, haloPt, liftW);
-    } else {
-      rrPos = V.lerp(haloCenter, tEnd.hands['L.R'], smoother(clamp((u - 0.72) / 0.24, 0, 1)));
-    }
+    const waistMid = pushOutTorsoXZ(F, V.mul(V.add(localToWorld(L, 0.28, 0.98, 0.10), localToWorld(F, 0.28, 0.98, 0.10)), 0.5), 0.26);
+    const rrRaw = V.lerp(V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s), waistMid, Math.sin(Math.PI * smoother(clamp((m - 0.06) / 0.84, 0, 1))) * 0.72);
+    const rrPos = clampHandPairClavicle(L, F, dipLNow, dipFNow, rrRaw, 1, 1, 0.625);
     if (endSt.hands === 'RR') { hands['L.R'] = rrPos; hands['F.R'] = rrPos; }
     else {
-      const relP = smoother(clamp((u - 0.72) / 0.24, 0, 1));
-      hands['L.R'] = u < 0.72 ? rrPos : V.lerp(haloCenter, tEnd.hands['L.R'], relP);
-      hands['F.R'] = u < 0.72 ? rrPos : V.lerp(haloCenter, tEnd.hands['F.R'], relP);
+      const rp = smoother(clamp((m - 0.72) / 0.28, 0, 1));
+      hands['L.R'] = V.lerp(rrPos, tEnd.hands['L.R'], rp);
+      hands['F.R'] = V.lerp(rrPos, tEnd.hands['F.R'], rp);
     }
-    const cp = smoother(clamp((u - 0.64) / 0.30, 0, 1));
+    const cp = smoother(clamp((m - 0.60) / 0.38, 0, 1));
     hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], cp); hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], cp);
-    activeHolds = u > 0.82 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.R'], pos: rrPos, place: u < 0.32 ? 'between_low' : 'F.head_above', grip: 'handshake' }];
+    activeHolds = m > 0.80 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_low', grip: 'handshake' }];
     contacts = [];
+  } else if (style === 'inside_turn_high_RR') {
+    const endTarget = endSt.hands === 'RR' ? tEnd.hands['L.R'] : V.lerp(tEnd.hands['L.R'], tEnd.hands['F.R'], 0.5);
+    const h = evalTravelingHalo(1, 1, tStart.hands['L.R'], endTarget, u, -1, { tRise: 0.34, tDrop: 0.76 });
+    if (endSt.hands === 'RR') { hands['L.R'] = h.pos; hands['F.R'] = h.pos; }
+    else {
+      const relP = smoother(clamp((u - 0.74) / 0.26, 0, 1));
+      hands['L.R'] = V.lerp(h.pos, tEnd.hands['L.R'], relP);
+      hands['F.R'] = V.lerp(h.pos, tEnd.hands['F.R'], relP);
+    }
+    const cp = smoother(clamp((u - 0.62) / 0.34, 0, 1));
+    hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], cp); hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], cp);
+    activeHolds = [{ pair: ['L.R', 'F.R'], pos: h.pos, place: h.haloW > 0.3 ? 'F.head_above' : 'between_low', grip: 'handshake' }, ...(u > 0.80 ? tEnd.activeHolds : [])];
+    contacts = [];
+    applyFollowerBusStrap(1, h.haloW);
   } else if (style === 'l_hair_comb_closed') {
-    const llPath = [[0, tStart.hands['L.L']], [0.34, localToWorld(L, 0.03, 1.85, -0.05)], [0.54, localToWorld(L, -0.19, 1.67, -0.09)], [0.74, localToWorld(L, -0.22, 1.43, -0.18)], [0.86, localToWorld(L, -0.05, 1.25, -0.26)], [1, tEnd.hands['L.L']]];
-    hands['L.L'] = evalArc(llPath, m);
+    const hc = evalHairCombPair('L', -1, -1, -1, tStart.hands['L.L'], tEnd.hands['L.L'], tEnd.hands['F.L'], 0.44, m);
+    hands['L.L'] = hc.combHand; hands['F.L'] = hc.partnerHand;
     hands['L.R'] = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], smoother(clamp((m - 0.22) / 0.50, 0, 1)));
     hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], smoother(clamp((m - 0.15) / 0.80, 0, 1)));
-    if (m < 0.44) {
-      hands['F.L'] = hands['L.L'];
-      activeHolds = [{ pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'L.head_above', grip: 'L_under_F' }];
-      contacts = m > 0.36 ? [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }] : [];
-    } else {
-      const p = smoother((m - 0.44) / 0.56);
-      hands['F.L'] = V.lerp(evalArc(llPath, 0.44), tEnd.hands['F.L'], p);
-      activeHolds = p > 0.78 ? tEnd.activeHolds : [];
-      contacts = p > 0.65 ? tEnd.contacts : [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
-    }
+    activeHolds = hc.isHeld ? [{ pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'L.head_above', grip: 'L_under_F' }] : tEnd.activeHolds;
+    contacts = m > 0.42 ? tEnd.contacts : [];
+    const pLL = computeLeaderOverheadPizzaPole(L, F, dipLNow, -1, hands['L.L'], hc.crownW);
+    if (pLL) armPoleOverrides = { ...(armPoleOverrides || {}), 'L.L': pLL };
   } else if (style === 'l_hair_comb_crossed_closed') {
-    const llPath = [[0, tStart.hands['L.L']], [0.34, localToWorld(L, 0.03, 1.85, -0.05)], [0.54, localToWorld(L, -0.19, 1.67, -0.09)], [0.74, localToWorld(L, -0.22, 1.43, -0.18)], [0.86, localToWorld(L, -0.05, 1.25, -0.26)], [1, tEnd.hands['L.L']]];
-    hands['L.L'] = evalArc(llPath, m);
+    const hc = evalHairCombPair('L', -1, -1, -1, tStart.hands['L.L'], tEnd.hands['L.L'], tEnd.hands['F.L'], 0.44, m);
+    hands['L.L'] = hc.combHand; hands['F.L'] = hc.partnerHand;
     if (m < 0.18) {
-      const rrPos = tStart.hands['L.R'];
-      hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+      hands['L.R'] = tStart.hands['L.R']; hands['F.R'] = tStart.hands['L.R'];
     } else {
       hands['L.R'] = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], smoother(clamp((m - 0.18) / 0.44, 0, 1)));
       hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], smoother(clamp((m - 0.18) / 0.64, 0, 1)));
     }
-    if (m < 0.44) {
-      hands['F.L'] = hands['L.L'];
-      activeHolds = [{ pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'L.head_above', grip: 'L_under_F' }];
-      if (m < 0.18) activeHolds.push({ pair: ['L.R', 'F.R'], pos: hands['L.R'], place: 'between_low', grip: 'handshake' });
-      contacts = m > 0.38 ? [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }] : [];
-    } else {
-      const p = smoother((m - 0.44) / 0.56);
-      hands['F.L'] = V.lerp(evalArc(llPath, 0.44), tEnd.hands['F.L'], p);
-      activeHolds = p > 0.78 ? tEnd.activeHolds : [];
-      contacts = p > 0.65 ? tEnd.contacts : [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
-    }
+    activeHolds = hc.isHeld
+      ? [{ pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'L.head_above', grip: 'L_under_F' }, ...(m < 0.18 ? [{ pair: ['L.R', 'F.R'], pos: hands['L.R'], place: 'between_low', grip: 'handshake' }] : [])]
+      : tEnd.activeHolds;
+    contacts = m > 0.42 ? tEnd.contacts : [];
+    const pLL = computeLeaderOverheadPizzaPole(L, F, dipLNow, -1, hands['L.L'], hc.crownW);
+    if (pLL) armPoleOverrides = { ...(armPoleOverrides || {}), 'L.L': pLL };
   } else if (style === 'l_hair_comb_keep_RR') {
-    const rrPos = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s);
+    const rrPos = clampHandPairClavicle(L, F, dipLNow, dipFNow, V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s), 1, 1, 0.625);
     hands['L.R'] = rrPos; hands['F.R'] = rrPos;
-    const llPath = [[0, tStart.hands['L.L']], [0.34, localToWorld(L, 0.03, 1.85, -0.05)], [0.54, localToWorld(L, -0.19, 1.67, -0.09)], [0.74, localToWorld(L, -0.22, 1.43, -0.18)], [0.86, localToWorld(L, -0.05, 1.25, -0.26)], [1, tEnd.hands['L.L']]];
-    hands['L.L'] = evalArc(llPath, m);
-    if (m < 0.44) {
-      hands['F.L'] = hands['L.L'];
-      activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_low', grip: 'handshake' }, { pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'L.head_above', grip: 'L_under_F' }];
-    } else {
-      hands['F.L'] = V.lerp(evalArc(llPath, 0.44), tEnd.hands['F.L'], smoother((m - 0.44) / 0.56));
-      activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_low', grip: 'handshake' }];
-    }
+    const hc = evalHairCombPair('L', -1, -1, -1, tStart.hands['L.L'], tEnd.hands['L.L'], tEnd.hands['F.L'], 0.44, m);
+    hands['L.L'] = hc.combHand; hands['F.L'] = hc.partnerHand;
+    activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_low', grip: 'handshake' }];
+    if (hc.isHeld) activeHolds.push({ pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'L.head_above', grip: 'L_under_F' });
     contacts = [];
+    const pLL = computeLeaderOverheadPizzaPole(L, F, dipLNow, -1, hands['L.L'], hc.crownW);
+    if (pLL) armPoleOverrides = { ...(armPoleOverrides || {}), 'L.L': pLL };
   } else if (style === 'l_hair_comb_crossed_switch') {
-    const rrPos = V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s);
+    const rrPos = clampHandPairClavicle(L, F, dipLNow, dipFNow, V.lerp(tStart.hands['L.R'], tEnd.hands['L.R'], s), 1, 1, 0.625);
     hands['L.R'] = rrPos; hands['F.R'] = rrPos;
-    const llPath = [[0, tStart.hands['L.L']], [0.32, localToWorld(L, 0.03, 1.85, -0.05)], [0.48, localToWorld(L, -0.19, 1.67, -0.09)], [0.64, localToWorld(L, -0.22, 1.43, -0.18)], [0.80, localToWorld(L, 0.04, 1.02, -0.24)], [1, tEnd.hands['L.L']]];
-    hands['L.L'] = evalArc(llPath, m);
-    if (m < 0.44) {
-      hands['F.L'] = hands['L.L'];
-      activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_low', grip: 'handshake' }, { pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'L.head_above', grip: 'L_under_F' }];
-    } else if (m < 0.82) {
-      hands['F.L'] = V.lerp(evalArc(llPath, 0.44), tEnd.hands['F.L'], smoother((m - 0.44) / 0.38));
-      activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_mid', grip: 'handshake' }];
-    } else {
-      hands['F.L'] = hands['L.L'];
-      activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_mid', grip: 'handshake' }, { pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'between_low', grip: 'L_under_F' }];
-    }
+    const hc = evalHairCombPair('L', -1, -1, -1, tStart.hands['L.L'], tEnd.hands['L.L'], tEnd.hands['F.L'], 0.42, m);
+    hands['L.L'] = hc.combHand;
+    hands['F.L'] = hc.partnerHand;
+    activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_mid', grip: 'handshake' }];
+    if (hc.isHeld) activeHolds.push({ pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'L.head_above', grip: 'L_under_F' });
+    else activeHolds.push({ pair: ['L.L', 'F.L'], pos: V.lerp(hands['L.L'], hands['F.L'], 0.5), place: 'between_low', grip: 'L_under_F' });
     contacts = [];
+    const pLL = computeLeaderOverheadPizzaPole(L, F, dipLNow, -1, hands['L.L'], hc.crownW);
+    if (pLL) armPoleOverrides = { ...(armPoleOverrides || {}), 'L.L': pLL };
   } else if (style === 'l_hair_comb_slide_to_RR') {
-    const lOcc = localToWorld(L, -0.18, 1.67, 0.03), catchPt = localToWorld(L, 0.24, 1.18, 0.18);
+    const catchPt = clampHandPairClavicle(L, F, dipLNow, dipFNow, localToWorld(L, 0.24, 1.18, 0.18), 1, 1, 0.620);
     hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], s);
-    hands['L.L'] = evalArc([[0, tStart.hands['L.L']], [0.32, localToWorld(L, 0.02, 1.85, 0.02)], [0.48, lOcc], [0.68, localToWorld(L, -0.21, 1.43, -0.17)], [0.82, localToWorld(L, -0.06, 1.22, -0.25)], [1, tEnd.hands['L.L']]], m);
-    if (m < 0.46) {
-      hands['F.R'] = hands['L.L']; hands['L.R'] = V.lerp(tStart.hands['L.R'], catchPt, smoother(m / 0.46) * 0.55);
-      activeHolds = [{ pair: ['L.L', 'F.R'], pos: hands['F.R'], place: m < 0.34 ? 'L.head_above' : 'L.neck_back', grip: 'L_under_F' }]; contacts = [];
+    const hc = evalHairCombPair('L', -1, -1, 1, tStart.hands['L.L'], tEnd.hands['L.L'], catchPt, 0.44, m);
+    hands['L.L'] = hc.combHand;
+    if (m < 0.44) {
+      hands['F.R'] = hc.partnerHand;
+      hands['L.R'] = V.lerp(tStart.hands['L.R'], catchPt, smoother(m / 0.44) * 0.55);
+      activeHolds = [{ pair: ['L.L', 'F.R'], pos: hands['F.R'], place: 'L.head_above', grip: 'L_under_F' }];
+      contacts = [];
     } else if (m < 0.80) {
-      hands['F.R'] = evalArc([[0.46, lOcc], [0.57, localToWorld(L, -0.14, 1.48, 0.17)], [0.69, localToWorld(L, 0.11, 1.38, 0.21)], [0.80, catchPt]], m);
-      hands['L.R'] = V.lerp(V.lerp(tStart.hands['L.R'], catchPt, 0.55), catchPt, smoother((m - 0.46) / 0.34));
-      activeHolds = []; contacts = (m > 0.54 && m < 0.76) ? [{ hand: 'F.R', target: 'L.R_shoulder_front', pos: hands['F.R'] }] : [];
+      const sp = smoother((m - 0.44) / 0.36);
+      const slideSh = localToWorld(L, 0.08, 1.42, 0.24);
+      hands['F.R'] = evalSplineKeys(sp, [[0, hc.partnerHand], [0.48, slideSh], [1, catchPt]], 0.42);
+      hands['L.R'] = V.lerp(V.lerp(tStart.hands['L.R'], catchPt, 0.55), catchPt, sp);
+      activeHolds = [];
+      contacts = (m > 0.54 && m < 0.74) ? [{ hand: 'F.R', target: 'L.R_shoulder_front', pos: hands['F.R'] }] : [];
     } else {
-      const rrPos = V.lerp(catchPt, tEnd.hands['L.R'], smoother((m - 0.80) / 0.20));
-      hands['L.R'] = rrPos; hands['F.R'] = rrPos; activeHolds = tEnd.activeHolds; contacts = [];
+      const rrPos = clampHandPairClavicle(L, F, dipLNow, dipFNow, V.lerp(catchPt, tEnd.hands['L.R'], smoother((m - 0.80) / 0.20)), 1, 1, 0.625);
+      hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+      activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_mid', grip: 'handshake' }];
+      contacts = [];
     }
+    const pLL = computeLeaderOverheadPizzaPole(L, F, dipLNow, -1, hands['L.L'], hc.crownW);
+    if (pLL) armPoleOverrides = { ...(armPoleOverrides || {}), 'L.L': pLL };
   } else if (style === 'l_hair_comb_slide_to_LL') {
-    const lOcc = localToWorld(L, -0.18, 1.67, -0.03), catchPt = localToWorld(L, 0.24, 1.18, -0.18);
+    const catchPt = clampHandPairClavicle(L, F, dipLNow, dipFNow, localToWorld(L, 0.24, 1.18, -0.18), -1, -1, 0.620);
     hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], s);
-    hands['L.R'] = evalArc([[0, tStart.hands['L.R']], [0.32, localToWorld(L, 0.02, 1.85, -0.02)], [0.48, lOcc], [0.68, localToWorld(L, -0.21, 1.43, 0.17)], [0.82, localToWorld(L, -0.06, 1.22, 0.25)], [1, tEnd.hands['L.R']]], m);
-    if (m < 0.46) {
-      hands['F.L'] = hands['L.R']; hands['L.L'] = V.lerp(tStart.hands['L.L'], catchPt, smoother(m / 0.46) * 0.55);
-      activeHolds = [{ pair: ['L.R', 'F.L'], pos: hands['F.L'], place: m < 0.34 ? 'L.head_above' : 'L.neck_back', grip: 'L_under_F' }]; contacts = [];
+    const hc = evalHairCombPair('L', 1, 1, -1, tStart.hands['L.R'], tEnd.hands['L.R'], catchPt, 0.44, m);
+    hands['L.R'] = hc.combHand;
+    if (m < 0.44) {
+      hands['F.L'] = hc.partnerHand;
+      hands['L.L'] = V.lerp(tStart.hands['L.L'], catchPt, smoother(m / 0.44) * 0.55);
+      activeHolds = [{ pair: ['L.R', 'F.L'], pos: hands['F.L'], place: 'L.head_above', grip: 'L_under_F' }];
+      contacts = [];
     } else if (m < 0.80) {
-      hands['F.L'] = evalArc([[0.46, lOcc], [0.57, localToWorld(L, -0.14, 1.48, -0.17)], [0.69, localToWorld(L, 0.11, 1.38, -0.21)], [0.80, catchPt]], m);
-      hands['L.L'] = V.lerp(V.lerp(tStart.hands['L.L'], catchPt, 0.55), catchPt, smoother((m - 0.46) / 0.34));
-      activeHolds = []; contacts = (m > 0.54 && m < 0.76) ? [{ hand: 'F.L', target: 'L.L_shoulder_front', pos: hands['F.L'] }] : [];
+      const sp = smoother((m - 0.44) / 0.36);
+      const slideSh = localToWorld(L, 0.08, 1.42, -0.24);
+      hands['F.L'] = evalSplineKeys(sp, [[0, hc.partnerHand], [0.48, slideSh], [1, catchPt]], 0.42);
+      hands['L.L'] = V.lerp(V.lerp(tStart.hands['L.L'], catchPt, 0.55), catchPt, sp);
+      activeHolds = [];
+      contacts = (m > 0.54 && m < 0.74) ? [{ hand: 'F.L', target: 'L.L_shoulder_front', pos: hands['F.L'] }] : [];
     } else {
-      const llPos = V.lerp(catchPt, tEnd.hands['L.L'], smoother((m - 0.80) / 0.20));
-      hands['L.L'] = llPos; hands['F.L'] = llPos; activeHolds = tEnd.activeHolds; contacts = [];
+      const llPos = clampHandPairClavicle(L, F, dipLNow, dipFNow, V.lerp(catchPt, tEnd.hands['L.L'], smoother((m - 0.80) / 0.20)), -1, -1, 0.625);
+      hands['L.L'] = llPos; hands['F.L'] = llPos;
+      activeHolds = [{ pair: ['L.L', 'F.L'], pos: llPos, place: 'between_mid', grip: 'L_under_F' }];
+      contacts = [];
     }
+    const pLR = computeLeaderOverheadPizzaPole(L, F, dipLNow, 1, hands['L.R'], hc.crownW);
+    if (pLR) armPoleOverrides = { ...(armPoleOverrides || {}), 'L.R': pLR };
   } else if (style === 'l_shoulder_slide_R_turn_back') {
-    // Beat 5 start (m 0..0.16): L immediately reaches L.R backward behind right hip to catch F.R sliding off L.Rsh
-    // Beats 5-6-7 (m 0.16..1.0): L.R-F.R stays 100% locked continuously while L walks forward (5-6) and pivots +180° CW (7), catching LL underneath on 7 -> RR/LL
     const shPt = localToWorld(L, -0.11, 1.37, 0.19);
-    const backCatch = V.mul(V.add(localToWorld(L, -0.22, 1.04, 0.22), localToWorld(F, 0.28, 1.04, 0.18)), 0.5);
+    const backCatch = clampHandPairClavicle(L, F, dipLNow, dipFNow, V.mul(V.add(localToWorld(L, -0.22, 1.04, 0.22), localToWorld(F, 0.28, 1.04, 0.18)), 0.5), 1, 1, 0.625);
     if (m < 0.16) {
       const p = smoother(m / 0.16);
       hands['F.R'] = V.lerp(shPt, backCatch, p);
       hands['L.R'] = V.lerp(tStart.hands['L.R'], backCatch, p);
       hands['L.L'] = tStart.hands['L.L'];
       hands['F.L'] = tStart.hands['F.L'];
-      activeHolds = p > 0.75 ? [{ pair: ['L.R', 'F.R'], pos: backCatch, place: 'between_mid', grip: 'handshake' }] : [];
+      activeHolds = [{ pair: ['L.R', 'F.R'], pos: V.lerp(hands['L.R'], hands['F.R'], 0.5), place: 'between_mid', grip: 'handshake' }];
       contacts = p <= 0.75 ? [{ hand: 'F.R', target: 'L.R_shoulder_back', pos: hands['F.R'] }] : [];
     } else if (m < 0.56) {
-      hands['L.R'] = backCatch;
-      hands['F.R'] = backCatch;
-      hands['L.L'] = tStart.hands['L.L'];
-      hands['F.L'] = tStart.hands['F.L'];
+      hands['L.R'] = backCatch; hands['F.R'] = backCatch;
+      hands['L.L'] = tStart.hands['L.L']; hands['F.L'] = tStart.hands['F.L'];
       activeHolds = [{ pair: ['L.R', 'F.R'], pos: backCatch, place: 'between_mid', grip: 'handshake' }];
       contacts = [];
     } else {
       const p = smoother((m - 0.56) / 0.44);
-      const rrPos = V.lerp(backCatch, tEnd.hands['L.R'], p);
+      const rrPos = clampHandPairClavicle(L, F, dipLNow, dipFNow, V.lerp(backCatch, tEnd.hands['L.R'], p), 1, 1, 0.625);
       hands['L.R'] = rrPos; hands['F.R'] = rrPos;
       const cp = smoother(clamp((m - 0.74) / 0.26, 0, 1));
       hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], cp);
       hands['F.L'] = V.lerp(tStart.hands['F.L'], tEnd.hands['F.L'], cp);
-      activeHolds = cp > 0.65 ? tEnd.activeHolds : [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_mid', grip: 'handshake' }];
+      activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_mid', grip: 'handshake' }, ...tEnd.activeHolds];
       contacts = [];
     }
   } else if (style === 'sombrero') {
-    const fNape = localToWorld(F, -0.21, 1.43, 0.16), lNape = localToWorld(L, -0.21, 1.43, -0.16);
-    if (m < 0.74) {
-      const rrPos = evalArc([[0, tStart.hands['L.R']], [0.34, localToWorld(F, 0.02, 1.86, 0.04)], [0.54, localToWorld(F, -0.19, 1.66, 0.08)], [0.74, fNape]], m);
-      const llPos = evalArc([[0, tStart.hands['L.L']], [0.34, localToWorld(L, 0.02, 1.86, -0.04)], [0.54, localToWorld(L, -0.19, 1.66, -0.08)], [0.74, lNape]], m);
-      hands['L.R'] = rrPos; hands['F.R'] = rrPos; hands['L.L'] = llPos; hands['F.L'] = llPos;
-      activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: m < 0.42 ? 'F.head_above' : 'F.neck_back', grip: 'handshake' }, { pair: ['L.L', 'F.L'], pos: llPos, place: m < 0.42 ? 'L.head_above' : 'L.neck_back', grip: 'L_under_F' }];
-      contacts = [];
-    } else {
-      const p = smoother((m - 0.74) / 0.26);
-      hands['L.R'] = V.lerp(fNape, tEnd.hands['L.R'], p); hands['F.L'] = V.lerp(lNape, tEnd.hands['F.L'], p);
-      hands['L.L'] = V.lerp(lNape, tEnd.hands['L.L'], p); hands['F.R'] = V.lerp(fNape, tEnd.hands['F.R'], p);
-      activeHolds = p > 0.72 ? tEnd.activeHolds : []; contacts = p > 0.55 ? tEnd.contacts : [];
-    }
+    // Dual Sombrero Hair Comb: R-R clears over F's right crown while L-L clears over L's left crown (clamped <=0.622 -> 0cm orb & >=16cm skull!)
+    const hcF = evalHairCombPair('F',  1,  1,  1, tStart.hands['L.R'], tEnd.hands['F.R'], tEnd.hands['L.R'], 0.46, m);
+    const hcL = evalHairCombPair('L', -1, -1, -1, tStart.hands['L.L'], tEnd.hands['L.L'], tEnd.hands['F.L'], 0.46, m);
+    hands['F.R'] = hcF.combHand; hands['L.R'] = hcF.partnerHand;
+    hands['L.L'] = hcL.combHand; hands['F.L'] = hcL.partnerHand;
+    activeHolds = hcF.isHeld
+      ? [{ pair: ['L.R', 'F.R'], pos: hands['L.R'], place: 'F.head_above', grip: 'handshake' }, { pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'L.head_above', grip: 'L_under_F' }]
+      : tEnd.activeHolds;
+    contacts = !hcF.isHeld && m > 0.72 ? tEnd.contacts : [];
+    const pLL = computeLeaderOverheadPizzaPole(L, F, dipLNow, -1, hands['L.L'], hcL.crownW);
+    if (pLL) armPoleOverrides = { ...(armPoleOverrides || {}), 'L.L': pLL };
   } else if (style === 'hand_switch') {
     if (endSt.hands === 'RR/LL') {
       const p1 = smoother(clamp(m / 0.45, 0, 1)), p2 = smoother(clamp((m - 0.35) / 0.50, 0, 1));
@@ -4126,11 +4203,10 @@ function evaluateSlotAndWrapHands(ctx) {
       contacts = [];
     }
   } else if (style === 'cbl_to_closed' || style === 'rev_cbl_to_closed') {
-    // Closed-to-Closed CBL / Reverse CBL: keep right hand on F upper back & L.L-F.R throughout!
-    const lrPt = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
+    const lrPt = clampHandPairClavicle(L, F, dipLNow, dipFNow, V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s), -1, 1, 0.625);
     hands['L.L'] = lrPt; hands['F.R'] = lrPt;
-    hands['L.R'] = localToWorld(F, -0.13, 1.30, -0.11);
-    hands['F.L'] = localToWorld(L, -0.11, 1.37, 0.19);
+    hands['L.R'] = clampHandSingleClavicle(L, F, dipLNow, dipFNow, localToWorld(F, -0.09, 1.30, -0.14), 'L', 1, 0.625);
+    hands['F.L'] = clampHandSingleClavicle(L, F, dipLNow, dipFNow, localToWorld(L,  0.08, 1.35,  0.23), 'F', -1, 0.625);
     contacts = [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
     activeHolds = [{ pair: ['L.L', 'F.R'], pos: lrPt, place: 'between_mid', grip: 'L_under_F' }];
   } else if (style === 'cbl_to_open' || style === 'rev_cbl_to_open') {
@@ -4141,22 +4217,23 @@ function evaluateSlotAndWrapHands(ctx) {
         hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], dp);
         hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], dp);
       } else {
-        const lrPt = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s);
+        const lrPt = clampHandPairClavicle(L, F, dipLNow, dipFNow, V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], s), -1, 1, 0.625);
         hands['L.L'] = lrPt; hands['F.R'] = lrPt;
       }
-      if (m < 0.55) {
-        hands['L.R'] = localToWorld(F, -0.13, 1.30, -0.11); hands['F.L'] = localToWorld(L, -0.11, 1.37, 0.19);
+      const fBack = clampHandSingleClavicle(L, F, dipLNow, dipFNow, localToWorld(F, -0.09, 1.30, -0.14), 'L', 1, 0.625);
+      const lRSh  = clampHandSingleClavicle(L, F, dipLNow, dipFNow, localToWorld(L,  0.08, 1.35,  0.23), 'F', -1, 0.625);
+      if (m < 0.44) {
+        hands['L.R'] = fBack; hands['F.L'] = lRSh;
         contacts = [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
         activeHolds = hadLR ? [{ pair: ['L.L', 'F.R'], pos: hands['L.L'], place: 'between_mid', grip: 'L_under_F' }] : [];
       } else {
-        const rp = smoother(clamp((m - 0.55) / 0.42, 0, 1));
-        hands['L.R'] = V.lerp(localToWorld(F, -0.13, 1.30, -0.11), tEnd.hands['L.R'], rp);
-        hands['F.L'] = V.lerp(localToWorld(L, -0.11, 1.37, 0.19), tEnd.hands['F.L'], rp);
+        const rp = smoother(clamp((m - 0.44) / 0.50, 0, 1));
+        hands['L.R'] = V.lerp(fBack, tEnd.hands['L.R'], rp);
+        hands['F.L'] = V.lerp(lRSh, tEnd.hands['F.L'], rp);
         contacts = [];
         activeHolds = m > 0.80 ? tEnd.activeHolds : (hadLR ? [{ pair: ['L.L', 'F.R'], pos: hands['L.L'], place: 'between_mid', grip: 'L_under_F' }] : []);
       }
     } else {
-      // Generalized Open-to-Open CBL / Reverse CBL: preserve any starting hand hold and smoothly transition to chosen end hand!
       const switchBlend = smoother(clamp((m - 0.45) / 0.52, 0, 1));
       for (const k of ['L.L', 'L.R', 'F.L', 'F.R']) {
         hands[k] = V.lerp(tStart.hands[k], tEnd.hands[k], startSt.hands === endSt.hands ? s : switchBlend);
@@ -4165,86 +4242,32 @@ function evaluateSlotAndWrapHands(ctx) {
       contacts = [];
     }
   } else if (style === 'inside_turn_crossed_LL_RR_to_RR_LL') {
-    // Two-hand Crossed Inside Turn (LL/RR -> RR/LL, natural height on Beat 5):
-    // 1) L.L-F.L sweeps a compact CCW halo over F's crown FIRST (m=0.18..0.64), then lowers cleanly to bottom waist;
-    // 2) L.R-F.R stays low underneath while L.L clears, then sweeps its CCW halo SECOND (m=0.52..0.90) and settles on TOP (RR/LL, not raised high)!
-    // 3) Follower's overhead arm uses a strict "bus-strap" elbow pole (upper arm horizontal & tucked INWARD toward F's chest, forearm near-vertical).
-    const haloCenter = [F.pos[0] * 0.74 + L.pos[0] * 0.26, 1.66, F.pos[2] * 0.74 + L.pos[2] * 0.26];
-    const evalHaloCCW = (phase, yOff = 0) => {
-      const ang = (baseYawF + Math.PI * 0.15) - Math.PI * 1.95 * smoothstep(phase);
-      const rad = 0.135 * Math.sin(Math.PI * clamp(phase, 0, 1)) + 0.045;
-      return [haloCenter[0] + Math.cos(ang) * rad, haloCenter[1] + yOff, haloCenter[2] + Math.sin(ang) * rad];
-    };
-    const llEntry = [haloCenter[0] + F.fwd[0] * 0.14 - F.right[0] * 0.10, 1.56, haloCenter[2] + F.fwd[2] * 0.14 - F.right[2] * 0.10];
-    const rrWaitLow = V.mul(V.add(localToWorld(L, 0.25, 0.96, 0.14), localToWorld(F, 0.22, 0.96, 0.12)), 0.5);
-    const rrEntry = [haloCenter[0] + F.fwd[0] * 0.14 + F.right[0] * 0.10, 1.57, haloCenter[2] + F.fwd[2] * 0.14 + F.right[2] * 0.10];
-
-    let llPos;
-    if (m < 0.20) {
-      llPos = V.lerp(tStart.hands['L.L'], llEntry, smoother(m / 0.20));
-    } else if (m < 0.62) {
-      const p = (m - 0.20) / 0.42;
-      const hPt = evalHaloCCW(p, 0.00);
-      llPos = p < 0.18 ? V.lerp(llEntry, hPt, smoothstep(p / 0.18)) : hPt;
-    } else if (m < 0.84) {
-      const p = smoother((m - 0.62) / 0.22);
-      const hEnd = evalHaloCCW(1, 0.00);
-      const dropSide = [hEnd[0] - L.right[0] * 0.12, 1.24, hEnd[2] - L.right[2] * 0.12];
-      llPos = p < 0.5 ? V.lerp(hEnd, dropSide, smoothstep(p * 2)) : V.lerp(dropSide, tEnd.hands['L.L'], smoothstep((p - 0.5) * 2));
-    } else {
-      llPos = tEnd.hands['L.L'];
-    }
-
-    let rrPos;
-    if (m < 0.48) {
-      rrPos = V.lerp(tStart.hands['L.R'], rrWaitLow, smoother(m / 0.48));
-    } else if (m < 0.58) {
-      rrPos = V.lerp(rrWaitLow, rrEntry, smoother((m - 0.48) / 0.10));
-    } else if (m < 0.88) {
-      const p = (m - 0.58) / 0.30;
-      const hPt = evalHaloCCW(p, 0.015);
-      rrPos = p < 0.18 ? V.lerp(rrEntry, hPt, smoothstep(p / 0.18)) : hPt;
-    } else {
-      const p = smoother((m - 0.88) / 0.12);
-      rrPos = V.lerp(evalHaloCCW(1, 0.015), tEnd.hands['L.R'], p);
-    }
-
-    hands['L.L'] = llPos; hands['F.L'] = llPos;
-    hands['L.R'] = rrPos; hands['F.R'] = rrPos;
+    const hLL = evalTravelingHalo(-1, -1, tStart.hands['L.L'], tEnd.hands['L.L'], m, -1, { tRise: 0.22, tDrop: 0.58 });
+    const hRR = evalTravelingHalo( 1,  1, tStart.hands['L.R'], tEnd.hands['L.R'], m, -1, { tRise: 0.50, tDrop: 0.86, headClear: 0.165 });
+    hands['L.L'] = hLL.pos; hands['F.L'] = hLL.pos;
+    hands['L.R'] = hRR.pos; hands['F.R'] = hRR.pos;
     activeHolds = [
-      { pair: ['L.L', 'F.L'], pos: llPos, place: (m > 0.18 && m < 0.64) ? 'F.head_above' : 'between_low', grip: 'L_under_F' },
-      { pair: ['L.R', 'F.R'], pos: rrPos, place: (m > 0.56 && m < 0.90) ? 'F.head_above' : 'between_mid', grip: 'handshake' },
+      { pair: ['L.L', 'F.L'], pos: hLL.pos, place: hLL.haloW > 0.3 ? 'F.head_above' : 'between_low', grip: 'L_under_F' },
+      { pair: ['L.R', 'F.R'], pos: hRR.pos, place: hRR.haloW > 0.3 ? 'F.head_above' : 'between_mid', grip: 'handshake' },
     ];
     contacts = [];
-
-    // Strict Follower bus-strap elbow poles: upper arm horizontal & tucked INWARD toward F's chest (never flared outward like '<'!)
-    const wFL = smoothstep(clamp((m - 0.12) / 0.12, 0, 1)) * (1 - smoothstep(clamp((m - 0.64) / 0.16, 0, 1)));
-    const wFR = smoothstep(clamp((m - 0.48) / 0.10, 0, 1)) * (1 - smoothstep(clamp((m - 0.88) / 0.12, 0, 1)));
-    if (wFL > 0.02 || wFR > 0.02) {
-      armPoleOverrides = { ...(armPoleOverrides || {}) };
-      if (wFL > 0.02) {
-        armPoleOverrides['F.L'] = { dir: V.add(V.mul(F.fwd, 1.0), V.add([0, -0.16, 0], V.mul(F.right,  0.38))), weight: wFL };
-        armPoleOverrides['L.L'] = { dir: V.add(V.mul(L.fwd, -0.12), V.add([0, 0.20, 0], V.mul(L.right, -1.05))), weight: wFL * 0.75 };
-      }
-      if (wFR > 0.02) {
-        armPoleOverrides['F.R'] = { dir: V.add(V.mul(F.fwd, 1.0), V.add([0, -0.16, 0], V.mul(F.right, -0.38))), weight: wFR };
-        armPoleOverrides['L.R'] = { dir: V.add(V.mul(L.fwd, -0.12), V.add([0, 0.20, 0], V.mul(L.right,  1.05))), weight: wFR * 0.75 };
-      }
-    }
+    applyFollowerBusStrap(-1, hLL.haloW);
+    applyFollowerBusStrap( 1, hRR.haloW);
   } else if (style === 'cbl_side_R_to_open') {
-    // Side-by-Side Right CBL Pass -> Open LR: L.R guides F across on F.back (0..0.54), then releases & L.L catches F.R (0.54..1.00)
-    if (m < 0.54) {
-      hands['L.R'] = localToWorld(F, -0.13, 1.30, -0.11);
-      hands['F.L'] = localToWorld(L, -0.11, 1.37, 0.19);
-      const pPrep = smoother(m / 0.54) * 0.45;
+    const fBack = clampHandSingleClavicle(L, F, dipLNow, dipFNow, localToWorld(F, -0.09, 1.30, -0.14), 'L', 1, 0.625);
+    const lRSh  = clampHandSingleClavicle(L, F, dipLNow, dipFNow, localToWorld(L,  0.08, 1.35,  0.23), 'F', -1, 0.625);
+    if (m < 0.44) {
+      hands['L.R'] = fBack;
+      hands['F.L'] = lRSh;
+      const pPrep = smoother(m / 0.44) * 0.45;
       hands['L.L'] = V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], pPrep);
       hands['F.R'] = V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], pPrep);
       contacts = [{ hand: 'L.R', target: 'F.L_upper_back', pos: hands['L.R'] }];
       activeHolds = [];
     } else {
-      const p = smoother((m - 0.54) / 0.46);
-      hands['L.R'] = V.lerp(localToWorld(F, -0.13, 1.30, -0.11), tEnd.hands['L.R'], p);
-      hands['F.L'] = V.lerp(localToWorld(L, -0.11, 1.37, 0.19), tEnd.hands['F.L'], p);
+      const p = smoother((m - 0.44) / 0.56);
+      hands['L.R'] = V.lerp(fBack, tEnd.hands['L.R'], p);
+      hands['F.L'] = V.lerp(lRSh, tEnd.hands['F.L'], p);
       const lrPos = V.lerp(V.lerp(tStart.hands['L.L'], tEnd.hands['L.L'], 0.45), tEnd.hands['L.L'], p);
       hands['L.L'] = lrPos;
       hands['F.R'] = V.lerp(V.lerp(tStart.hands['F.R'], tEnd.hands['F.R'], 0.45), tEnd.hands['F.R'], p);
@@ -4252,108 +4275,66 @@ function evaluateSlotAndWrapHands(ctx) {
       activeHolds = p > 0.60 ? tEnd.activeHolds : [];
     }
   } else if (style === 'hc_f_double_to_closed') {
-    // Flower-Crown Double Hair Comb (LL/RR -> Closed Position cbl_prep, L.R on F's upper back):
-    // Beat 5 (u=0..0.38): L lifts both hands symmetrically over F's head like placing a flower crown;
-    // Beat 6 (u=0.38..0.66): hands open past F's crown & release smoothly behind F's head;
-    // Beat 7 (u=0.66..1.00): L.R sweeps onto F's upper back & F.L onto L's right shoulder into Closed cbl_prep!
-    const crownL = localToWorld(F,  0.06, 1.74, -0.13);
-    const crownR = localToWorld(F,  0.06, 1.74,  0.13);
-    const backL  = localToWorld(F, -0.13, 1.62, -0.18);
-    const backR  = localToWorld(F, -0.13, 1.62,  0.18);
-    const napeL  = localToWorld(F, -0.15, 1.40, -0.22);
-    const napeR  = localToWorld(F, -0.15, 1.40,  0.22);
-    const flPath = [[0, tStart.hands['F.L']], [0.34, crownL], [0.54, backL], [0.74, napeL], [1, tEnd.hands['F.L']]];
-    const frPath = [[0, tStart.hands['F.R']], [0.34, crownR], [0.54, backR], [0.74, napeR], [1, tEnd.hands['F.R']]];
-    hands['F.L'] = evalArc(flPath, u);
-    hands['F.R'] = evalArc(frPath, u);
-    if (u < 0.44) {
-      hands['L.L'] = hands['F.L'];
-      hands['L.R'] = hands['F.R'];
-      activeHolds = [
-        { pair: ['L.L', 'F.L'], pos: hands['L.L'], place: u > 0.22 ? 'F.head_above' : 'between_mid', grip: 'L_under_F' },
-        { pair: ['L.R', 'F.R'], pos: hands['L.R'], place: u > 0.22 ? 'F.head_above' : 'between_low', grip: 'handshake' },
-      ];
-      contacts = [];
-    } else {
-      const p = smoother((u - 0.44) / 0.56);
-      const relL = evalArc(flPath, 0.44);
-      const relR = evalArc(frPath, 0.44);
-      const sweepR = localToWorld(F, 0.04, 1.38, -0.22); // L.R sweeps cleanly outside F's left shoulder onto F's back!
-      hands['L.L'] = V.lerp(relL, tEnd.hands['L.L'], p);
-      hands['L.R'] = p < 0.45 ? V.lerp(relR, sweepR, smoothstep(p / 0.45)) : V.lerp(sweepR, tEnd.hands['L.R'], smoothstep((p - 0.45) / 0.55));
-      activeHolds = p > 0.80 ? tEnd.activeHolds : [];
-      contacts = p > 0.65 ? tEnd.contacts : [];
-    }
+    const hcL = evalHairCombPair('F', -1, -1, -1, tStart.hands['F.L'], tEnd.hands['F.L'], tEnd.hands['L.L'], 0.44, u);
+    const hcR = evalHairCombPair('F',  1,  1,  1, tStart.hands['F.R'], tEnd.hands['F.R'], tEnd.hands['L.R'], 0.44, u);
+    hands['F.L'] = hcL.combHand; hands['L.L'] = hcL.partnerHand;
+    hands['F.R'] = hcR.combHand; hands['L.R'] = hcR.partnerHand;
+    activeHolds = hcL.isHeld
+      ? [{ pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'F.head_above', grip: 'L_under_F' }, { pair: ['L.R', 'F.R'], pos: hands['L.R'], place: 'F.head_above', grip: 'handshake' }]
+      : tEnd.activeHolds;
+    contacts = !hcL.isHeld && u > 0.72 ? tEnd.contacts : [];
   } else if (style === 'outside_turn_RR_catch_LL_touch_go') {
-    // Bar 2 (123): R-R leads 1.5-turn CW Outside Turn; L.L catches F.L overhead as F starts turning;
-    // During F's first full turn, BOTH hands trace overhead with a crisp Touch-and-Go release/re-catch on L-L (u=0.44..0.60) so arms never tangle -> LL/RR!
-    const dipLNow = computeDancerDip(L, feetL), dipFNow = computeDancerDip(F, feetF);
-    const clampOT = (rawPt, lSide, fSide, maxR = 0.630) => {
-      const shL = localToWorld(L, 0, 1.37 + dipLNow * 0.85, lSide * 0.19);
-      const shF = localToWorld(F, 0, 1.37 + dipFNow * 0.85, fSide * 0.19);
-      let p = [rawPt[0], rawPt[1], rawPt[2]];
-      for (let it = 0; it < 4; it++) {
-        const dL = V.sub(p, shL), lenL = V.len(dL);
-        if (lenL > maxR) p = V.add(shL, V.mul(dL, maxR / lenL));
-        const dF = V.sub(p, shF), lenF = V.len(dF);
-        if (lenF > maxR) p = V.add(shF, V.mul(dF, maxR / lenF));
-      }
-      return p;
-    };
-    const haloC = [F.pos[0] * 0.56 + L.pos[0] * 0.44, 1.78, F.pos[2] * 0.56 + L.pos[2] * 0.44];
-    const evalOTHaloCW = (phase, yTop, angOff = 0, rad = 0.13) => {
-      const ang = (baseYawF + angOff) + Math.PI * 2.2 * smoothstep(phase);
-      return [haloC[0] + Math.cos(ang) * rad, yTop, haloC[2] + Math.sin(ang) * rad];
+    const yRR = Math.max(fHeadTopNow + 0.145, 1.85);
+    const yLL = yRR + 0.035;
+    const crownRR = V.lerp(localToWorld(F, 0.145, yRR,  0.115), [L.pos[0], yRR + 0.02, L.pos[2]], 0.16);
+    const crownLL = V.lerp(localToWorld(F, 0.145, yLL, -0.115), [L.pos[0], yLL + 0.02, L.pos[2]], 0.16);
+    const clampOT = (rawPt, lSide, fSide) => {
+      const safe = guardBothHeads(rawPt, 0.215);
+      return clampHandPairClavicle(L, F, dipLNow, dipFNow, safe, lSide, fSide, 0.628, Math.min(safe[1], fHeadTopNow + 0.125));
     };
 
-    // R-R stays connected 100% overhead -> lowers cleanly to BOTTOM of LL/RR!
+    const earUpR = localToWorld(F, 0.24, yRR - 0.18, 0.18);
+    const earDnR = localToWorld(F, 0.25, yRR - 0.22, 0.18);
     let rrRaw;
-    if (u < 0.18) {
-      rrRaw = V.lerp(tStart.hands['L.R'], evalOTHaloCW(0, 1.79, -0.55, 0.13), smoothstep(u / 0.18));
-    } else if (u < 0.76) {
-      rrRaw = evalOTHaloCW((u - 0.18) / 0.58, 1.79, -0.55, 0.13);
+    if (u < 0.28) {
+      rrRaw = evalSplineKeys(smoother(u / 0.28), [[0, tStart.hands['L.R']], [0.50, earUpR], [1, crownRR]], 0.42);
+    } else if (u < 0.72) {
+      rrRaw = crownRR;
     } else {
-      const p = smoothstep((u - 0.76) / 0.24);
-      const sideLow = localToWorld(L, 0.28, 1.30, 0.22);
-      rrRaw = p < 0.5 ? V.lerp(evalOTHaloCW(1, 1.79, -0.55, 0.13), sideLow, smoothstep(p * 2)) : V.lerp(sideLow, tEnd.hands['L.R'], smoothstep((p - 0.5) * 2));
+      rrRaw = evalSplineKeys(smoother((u - 0.72) / 0.28), [[0, crownRR], [0.46, earDnR], [1, tEnd.hands['L.R']]], 0.42);
     }
     const rrPos = clampOT(rrRaw, 1, 1);
     hands['L.R'] = rrPos; hands['F.R'] = rrPos;
 
-    // L-L catches overhead right as F begins turning -> brief Touch-and-Go release (u=0.44..0.60) -> re-catches on TOP -> lowers to TOP of LL/RR!
-    const llHalo = (uu) => clampOT(evalOTHaloCW(clamp((uu - 0.18) / 0.58, 0, 1), 1.85, 0.55, 0.15), -1, -1);
-    if (u < 0.26) {
-      const p = smoother(u / 0.26);
-      const catchPt = llHalo(0.26);
-      hands['L.L'] = V.lerp(tStart.hands['L.L'], catchPt, p);
-      hands['F.L'] = V.lerp(tStart.hands['F.L'], catchPt, p);
-      activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: u > 0.12 ? 'F.head_above' : 'between_high', grip: 'handshake' }];
-      if (u > 0.22) activeHolds.push({ pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'F.head_above', grip: 'L_under_F' });
+    const llCrown = clampOT(crownLL, -1, -1);
+    const earDnL = localToWorld(F, 0.25, yLL - 0.24, -0.18);
+    if (u < 0.30) {
+      const p = smoother(u / 0.30);
+      hands['L.L'] = guardBothHeads(V.lerp(tStart.hands['L.L'], llCrown, p), 0.205);
+      hands['F.L'] = guardBothHeads(V.lerp(tStart.hands['F.L'], llCrown, p), 0.205);
+      activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: u > 0.14 ? 'F.head_above' : 'between_high', grip: 'handshake' }];
+      if (u > 0.26) activeHolds.push({ pair: ['L.L', 'F.L'], pos: hands['L.L'], place: 'F.head_above', grip: 'L_under_F' });
     } else if (u < 0.44) {
-      const llPos = llHalo(u);
-      hands['L.L'] = llPos; hands['F.L'] = llPos;
+      hands['L.L'] = llCrown; hands['F.L'] = llCrown;
       activeHolds = [
         { pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' },
-        { pair: ['L.L', 'F.L'], pos: llPos, place: 'F.head_above', grip: 'L_under_F' },
+        { pair: ['L.L', 'F.L'], pos: llCrown, place: 'F.head_above', grip: 'L_under_F' },
       ];
     } else if (u < 0.60) {
-      // Touch-and-Go split-second release so L-L & R-R never twist/tangle during F's CW turn!
       const tp = (u - 0.44) / 0.16;
       const sep = Math.sin(Math.PI * tp);
-      const basePt = llHalo(u);
-      hands['L.L'] = clampOT([basePt[0] - L.right[0] * 0.18 * sep, basePt[1] - 0.06 * sep, basePt[2] - L.right[2] * 0.18 * sep], -1, -1);
-      hands['F.L'] = clampOT([basePt[0] + F.fwd[0] * 0.16 * sep, basePt[1] - 0.04 * sep, basePt[2] + F.fwd[2] * 0.16 * sep], -1, -1);
+      hands['L.L'] = clampOT([llCrown[0] - L.right[0] * 0.14 * sep, llCrown[1] - 0.03 * sep, llCrown[2] - L.right[2] * 0.14 * sep], -1, -1);
+      hands['F.L'] = clampOT([llCrown[0] + F.fwd[0] * 0.12 * sep, llCrown[1] - 0.02 * sep, llCrown[2] + F.fwd[2] * 0.12 * sep], -1, -1);
       activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' }];
-    } else if (u < 0.80) {
-      const llPos = llHalo(u);
-      hands['L.L'] = llPos; hands['F.L'] = llPos;
+    } else if (u < 0.74) {
+      hands['L.L'] = llCrown; hands['F.L'] = llCrown;
       activeHolds = [
         { pair: ['L.R', 'F.R'], pos: rrPos, place: 'F.head_above', grip: 'handshake' },
-        { pair: ['L.L', 'F.L'], pos: llPos, place: 'F.head_above', grip: 'L_under_F' },
+        { pair: ['L.L', 'F.L'], pos: llCrown, place: 'F.head_above', grip: 'L_under_F' },
       ];
     } else {
-      const p = smoother((u - 0.80) / 0.20);
-      const llPos = clampOT(V.lerp(llHalo(0.80), tEnd.hands['L.L'], p), -1, -1);
+      const p = smoother((u - 0.74) / 0.26);
+      const llPos = clampOT(evalSplineKeys(p, [[0, crownLL], [0.46, earDnL], [1, tEnd.hands['L.L']]], 0.42), -1, -1);
       hands['L.L'] = llPos; hands['F.L'] = llPos;
       activeHolds = p > 0.60 ? tEnd.activeHolds : [
         { pair: ['L.R', 'F.R'], pos: rrPos, place: 'between_low', grip: 'handshake' },
@@ -4361,15 +4342,9 @@ function evaluateSlotAndWrapHands(ctx) {
       ];
     }
     contacts = [];
-    // Follower bus-strap elbows while overhead
-    const wOT = smoothstep(clamp((u - 0.12) / 0.08, 0, 1)) * (1 - smoothstep(clamp((u - 0.74) / 0.14, 0, 1)));
-    if (wOT > 0.02) {
-      armPoleOverrides = {
-        ...(armPoleOverrides || {}),
-        'F.R': { dir: V.add(V.mul(F.fwd, 1.0), V.add([0, -0.16, 0], V.mul(F.right, -0.36))), weight: wOT },
-        'F.L': { dir: V.add(V.mul(F.fwd, 1.0), V.add([0, -0.16, 0], V.mul(F.right,  0.36))), weight: wOT * 0.85 },
-      };
-    }
+    const wOT = smoothstep(clamp((u - 0.14) / 0.12, 0, 1)) * (1 - smoothstep(clamp((u - 0.72) / 0.18, 0, 1)));
+    applyFollowerBusStrap( 1, wOT);
+    applyFollowerBusStrap(-1, wOT * 0.85);
   } else if (style === 'basic_crossed_hand_flick_567') {
     // Bar 2 (567) Stylized LL/RR Basic:
     // Beat 5 (u=0.04..0.56): L.R flicks F.R down toward L's lower-left -> F.R sweeps graceful vertical semicircle out right -> over F's head -> forward down to reconnect!
@@ -4507,11 +4482,11 @@ function evaluateSlotAndWrapHands(ctx) {
       // Open Slot Basic 123: from L's relaxed forearm-forward RR hold, Beat 1-2 sweeps a circular arc
       // up in front of F's face onto F's crown while F steps forward (CBL intent) and L.L checks F.L at waist height;
       // Beat 3 L.L naturally releases and R-R lowers smoothly back down!
-      const arcFrontUp   = localToWorld(F, 0.34, 1.48, 0.04);
-      const arcUpperArc  = localToWorld(F, 0.22, 1.76, 0.03);
-      const fArchPeak    = localToWorld(F, 0.03, 1.84, 0.02);
-      const arcFrontDown = localToWorld(F, 0.26, 1.46, 0.04);
-      const rrPos = evalSplineKeys(u, [
+      const arcFrontUp   = localToWorld(F, 0.34, 1.50, 0.08);
+      const arcUpperArc  = localToWorld(F, 0.24, Math.max(fHeadTopNow + 0.13, 1.83), 0.08);
+      const fArchPeak    = localToWorld(F, 0.12, Math.max(fHeadTopNow + 0.17, 1.875), 0.08);
+      const arcFrontDown = localToWorld(F, 0.28, 1.48, 0.08);
+      const rrRaw = evalSplineKeys(u, [
         [0.000, rrBase],
         [0.140, arcFrontUp],
         [0.280, arcUpperArc],
@@ -4520,6 +4495,7 @@ function evaluateSlotAndWrapHands(ctx) {
         [0.860, rrBase],
         [1.000, rrBase],
       ], 0.42);
+      const rrPos = clampHandPairClavicle(L, F, dipLNow, dipFNow, guardBothHeads(rrRaw, 0.215), 1, 1, 0.628);
       hands['L.R'] = rrPos;
       hands['F.R'] = rrPos;
 
@@ -4811,8 +4787,8 @@ function evaluateFullBarOpenSlotToSideLWrap(u, startSt, endSt, slotFlipped, tr, 
     [0.0700, V.lerp(bLStart.pos, L_L0, 0.10)],
     [0.1950, V.lerp(bLStart.pos, L_R2, 0.52)],
     [0.3200, V.lerp(L_L3, L_R2, 0.55)],
-    [0.4450, [lMid44[0] - bLStart.fwd[0] * 0.06 + bLStart.right[0] * 0.08, 0, lMid44[2] - bLStart.fwd[2] * 0.06 + bLStart.right[2] * 0.08]],
-    [0.5625, [lMid56[0] - bLStart.fwd[0] * 0.06 + bLStart.right[0] * 0.08, 0, lMid56[2] - bLStart.fwd[2] * 0.06 + bLStart.right[2] * 0.08]],
+    [0.4450, [lMid44[0] - bLStart.fwd[0] * 0.09 + bLStart.right[0] * 0.135, 0, lMid44[2] - bLStart.fwd[2] * 0.09 + bLStart.right[2] * 0.135]],
+    [0.5625, [lMid56[0] - bLStart.fwd[0] * 0.09 + bLStart.right[0] * 0.135, 0, lMid56[2] - bLStart.fwd[2] * 0.09 + bLStart.right[2] * 0.135]],
     [0.6900, V.lerp(L_R5, L_L6, 0.46)],
     [0.8200, V.lerp(V.lerp(L_R5, L_L6, 0.46), lCEnd, 0.86)],
     [1.0000, lCEnd],
@@ -4958,14 +4934,13 @@ function evaluateFullBarOpenSlotToSideLWrap(u, startSt, endSt, slotFlipped, tr, 
   const rrStart = tStart.hands['L.R'];
   const rrEnd = tEnd.hands['L.R'];
   const fHeadTop = 1.598 + dipFNow * 0.75 + 0.108;
-  const rrFrontUp = localToWorld(bFStart, 0.22, 1.50, -0.22);
-  const rrSpinStart = [F.pos[0] + bFStart.fwd[0] * 0.08 - bFStart.right[0] * 0.14, fHeadTop + 0.145, F.pos[2] + bFStart.fwd[2] * 0.08 - bFStart.right[2] * 0.14];
+  const rrFrontUp = localToWorld(bFStart, 0.24, 1.52, -0.24);
+  const rrSpinStart = [F.pos[0] + bFStart.fwd[0] * 0.08 - bFStart.right[0] * 0.14, fHeadTop + 0.168, F.pos[2] + bFStart.fwd[2] * 0.08 - bFStart.right[2] * 0.14];
   const haloPoint = (ht) => {
-    // Smooth 360° CCW overhead crown halo clearing Follower's head before draping smoothly to F right shoulder
     const ang = -Math.PI * 1.88 * smoother(clamp(ht, 0, 1));
-    const rad = 0.215;
-    const drapeW = smoother(clamp((ht - 0.70) / 0.30, 0, 1));
-    const y = (fHeadTop + 0.145) - 0.20 * drapeW;
+    const rad = 0.225;
+    const drapeW = smoother(clamp((ht - 0.76) / 0.24, 0, 1));
+    const y = (fHeadTop + 0.170) - 0.10 * drapeW;
     return [
       F.pos[0] + bFStart.fwd[0] * (rad * Math.cos(ang)) + bFStart.right[0] * (rad * Math.sin(ang)),
       y,
@@ -4975,7 +4950,7 @@ function evaluateFullBarOpenSlotToSideLWrap(u, startSt, endSt, slotFlipped, tr, 
   const rrPreArc = evalSplineKeys(u, [
     [0.000, rrStart],
     [0.085, rrFrontUp],
-    [0.165, [F.pos[0] + bFStart.fwd[0] * 0.16 - bFStart.right[0] * 0.18, fHeadTop + 0.11, F.pos[2] + bFStart.fwd[2] * 0.16 - bFStart.right[2] * 0.18]],
+    [0.165, [F.pos[0] + bFStart.fwd[0] * 0.18 - bFStart.right[0] * 0.20, fHeadTop + 0.145, F.pos[2] + bFStart.fwd[2] * 0.18 - bFStart.right[2] * 0.20]],
     [0.240, rrSpinStart],
   ], 0.44);
   const wInHalo = smoother(clamp((u - 0.150) / 0.110, 0, 1));
@@ -4984,13 +4959,12 @@ function evaluateFullBarOpenSlotToSideLWrap(u, startSt, endSt, slotFlipped, tr, 
   const drapeArch = Math.sin(Math.PI * clamp((u - 0.560) / 0.280, 0, 1)) ** 2;
   let rrRaw = V.lerp(V.lerp(rrPreArc, haloPt, wInHalo), rrEnd, wOutHalo);
   rrRaw = [
-    rrRaw[0] - bFEnd.fwd[0] * (0.07 * drapeArch) + L.right[0] * (0.08 * drapeArch),
-    rrRaw[1] + 0.09 * drapeArch,
-    rrRaw[2] - bFEnd.fwd[2] * (0.07 * drapeArch) + L.right[2] * (0.08 * drapeArch),
+    rrRaw[0] - bFEnd.fwd[0] * (0.07 * drapeArch) + L.right[0] * (0.09 * drapeArch),
+    rrRaw[1] + 0.11 * drapeArch,
+    rrRaw[2] - bFEnd.fwd[2] * (0.07 * drapeArch) + L.right[2] * (0.09 * drapeArch),
   ];
-  // Strictly C2 min-height floor (zero step cliff!)
   const haloKeep = wInHalo * (1 - wOutHalo);
-  const minRRY = rrRaw[1] + Math.max(0, (fHeadTop + 0.115) - rrRaw[1]) * (haloKeep * haloKeep);
+  const minRRY = rrRaw[1] + Math.max(0, (fHeadTop + 0.148) - rrRaw[1]) * (haloKeep * haloKeep);
   const rrPos = clampRR(rrRaw, minRRY);
 
   // L.L & F.L: Beat 2 waist side-check -> release right after Beat 2 -> Beat 7 chest catch!
@@ -5076,7 +5050,7 @@ function evaluateSideLOutsideTurnLL(u, startSt, endSt, slotFlipped, tr, carry = 
   const wsF0 = carry?.F?.weightSide ?? fFStartStatic.weightSide;
 
   // ---- LEADER (L): 3-step smooth diagonal walk-in onto center Open slot (1:L, 2:R -> fLEnd.R, 3:L -> fLEnd.L, 4:settle) ----
-  const lStep1L = localToWorld(bLEnd, -0.40, 0, -0.26);
+  const lStep1L = localToWorld(bLEnd, -0.40, 0, -0.39);
   const lStep2R = fLEnd.R;
   const lStep3L = fLEnd.L;
 
@@ -5105,8 +5079,8 @@ function evaluateSideLOutsideTurnLL(u, startSt, endSt, slotFlipped, tr, carry = 
 
   const pelvisL = evalSplineKeys(u, [
     [0.000, posL0],
-    [0.145, V.lerp(footL0_R, lStep1L, 0.56)],
-    [0.375, V.lerp(lStep1L, lStep2R, 0.56)],
+    [0.145, V.lerp(footL0_R, lStep1L, 0.62)],
+    [0.375, V.lerp(lStep1L, lStep2R, 0.44)],
     [0.625, V.lerp(lStep2R, lStep3L, 0.72)],
     [0.875, posLEnd],
     [1.000, posLEnd],
@@ -5200,24 +5174,33 @@ function evaluateSideLOutsideTurnLL(u, startSt, endSt, slotFlipped, tr, carry = 
   // ---- HANDS: Beat 1 lift L.L-F.L overhead while keeping R-R nape wrap; Beat 2 release R-R; Beat 2-3.5 CW halo; Beat 3.5-4 catch Open Both (LR+RL) ----
   const tStart = computeHandTargets(startSt.hands, L, F, startSt.hand_high || 'none', startSt.position);
   const tEnd = computeHandTargets(endSt.hands, L, F, endSt.hand_high || 'none', endSt.position);
-
-  const fHaloCenter = [F.pos[0] * 0.78 + L.pos[0] * 0.22, 1.72, F.pos[2] * 0.78 + L.pos[2] * 0.22];
-  const rrHoldPos = tStart.hands['L.R'];
+  const dipLNow = computeDancerDip(L, feetL), dipFNow = computeDancerDip(F, feetF);
+  const fHeadTopNow = 1.598 + dipFNow * 0.75 + 0.108;
+  const yHalo = Math.max(fHeadTopNow + 0.148, 1.855);
+  const evalLLHalo = () => V.lerp(localToWorld(F, 0.145, yHalo, -0.115), [L.pos[0], yHalo + 0.02, L.pos[2]], 0.16);
+  const earUp = localToWorld(F, 0.24, yHalo - 0.20, -0.18);
+  const earDn = localToWorld(F, 0.25, yHalo - 0.24, -0.18);
+  const rrHoldPos = clampHandPairClavicle(L, F, dipLNow, dipFNow, tStart.hands['L.R'], 1, 1, 0.625);
   const freeLR = anchorWorld('free_mid', L, F, 'L', 1);
   const freeFR = localToWorld(F, 0.16, 1.14, 0.22);
-  const passPt = V.mul(V.add(localToWorld(L, 0.28, 1.20, 0.04), localToWorld(F, 0.28, 1.20, -0.04)), 0.5);
+  const passPt = clampHandPairClavicle(L, F, dipLNow, dipFNow, V.mul(V.add(localToWorld(L, 0.28, 1.20, 0.04), localToWorld(F, 0.28, 1.20, -0.04)), 0.5), -1, -1, 0.625);
 
   // Keep L's right elbow smoothly behind F's nape through Beat 1, fading cleanly as R-R releases right on Beat 2 (u=0.34)!
   const napeW = 1 - smoothstep(clamp((u - 0.20) / 0.16, 0, 1));
-  const armPoleOverrides = napeW > 0.02
-    ? { 'L.R': { dir: V.add(V.mul(F.fwd, -1.0), [0, 0.24, 0]), weight: napeW } }
-    : null;
+  const haloW = smoothstep(clamp((u - 0.18) / 0.16, 0, 1)) * (1 - smoothstep(clamp((u - 0.72) / 0.18, 0, 1)));
+  let armPoleOverrides = null;
+  if (napeW > 0.02 || haloW > 0.02) {
+    armPoleOverrides = {};
+    if (napeW > 0.02) armPoleOverrides['L.R'] = { dir: V.add(V.mul(F.fwd, -1.0), [0, 0.24, 0]), weight: napeW };
+    if (haloW > 0.02) armPoleOverrides['F.L'] = { dir: V.add(V.mul(F.fwd, 0.96), V.add([0, -0.34, 0], V.mul(F.right, -0.18))), weight: haloW * 0.82 };
+  }
 
   const hands = {};
   let activeHolds = [];
-  if (u < 0.34) {
+  if (u < 0.32) {
     const pLift = smoother(clamp(u / 0.32, 0, 1));
-    const llPos = V.lerp(tStart.hands['L.L'], fHaloCenter, pLift);
+    const rawLL = evalSplineKeys(pLift, [[0, tStart.hands['L.L']], [0.52, earUp], [1, evalLLHalo()]], 0.42);
+    const llPos = clampHandPairClavicle(L, F, dipLNow, dipFNow, rawLL, -1, -1, 0.628, Math.min(rawLL[1], fHeadTopNow + 0.125) * pLift);
     hands['L.L'] = llPos; hands['F.L'] = llPos;
     hands['L.R'] = rrHoldPos; hands['F.R'] = rrHoldPos;
     activeHolds = [
@@ -5225,29 +5208,36 @@ function evaluateSideLOutsideTurnLL(u, startSt, endSt, slotFlipped, tr, carry = 
       { pair: ['L.R', 'F.R'], pos: rrHoldPos, place: 'F.R_shoulder_front', grip: 'handshake' },
     ];
   } else if (u < 0.72) {
-    const pRel = smoother(clamp((u - 0.34) / 0.18, 0, 1));
-    const spinAng = Math.PI * 2.0 * clamp((u - 0.34) / 0.38, 0, 1);
-    const llHalo = [fHaloCenter[0] + Math.cos(spinAng) * 0.055, fHaloCenter[1], fHaloCenter[2] + Math.sin(spinAng) * 0.055];
+    const pRel = smoother(clamp((u - 0.32) / 0.20, 0, 1));
+    const rawLL = evalLLHalo();
+    const llHalo = clampHandPairClavicle(L, F, dipLNow, dipFNow, rawLL, -1, -1, 0.628, Math.min(rawLL[1], fHeadTopNow + 0.125));
     hands['L.L'] = llHalo; hands['F.L'] = llHalo;
     hands['L.R'] = V.lerp(rrHoldPos, freeLR, pRel);
     hands['F.R'] = V.lerp(rrHoldPos, freeFR, pRel);
     activeHolds = [{ pair: ['L.L', 'F.L'], pos: llHalo, place: 'F.head_above', grip: 'L_under_F' }];
   } else {
-    const p = smoother(clamp((u - 0.72) / 0.24, 0, 1));
+    const p = smoother(clamp((u - 0.72) / 0.28, 0, 1));
+    const hEnd = evalLLHalo();
     if (endSt.hands === 'LL') {
-      const llPos = V.lerp(fHaloCenter, tEnd.hands['L.L'], p);
+      const llPos = clampHandPairClavicle(L, F, dipLNow, dipFNow, evalSplineKeys(p, [[0, hEnd], [0.40, earDn], [1, tEnd.hands['L.L']]], 0.42), -1, -1, 0.628);
       hands['L.L'] = llPos; hands['F.L'] = llPos;
       hands['L.R'] = V.lerp(freeLR, tEnd.hands['L.R'], p);
       hands['F.R'] = V.lerp(freeFR, tEnd.hands['F.R'], p);
       activeHolds = [{ pair: ['L.L', 'F.L'], pos: llPos, place: p > 0.5 ? 'between_mid' : 'F.head_above', grip: 'L_under_F' }];
     } else {
-      hands['F.L'] = p < 0.48 ? V.lerp(fHaloCenter, passPt, smoothstep(p / 0.48)) : V.lerp(passPt, tEnd.hands['F.L'], smoothstep((p - 0.48) / 0.52));
-      hands['L.R'] = p < 0.48 ? V.lerp(freeLR, passPt, smoothstep(p / 0.48)) : V.lerp(passPt, tEnd.hands['L.R'], smoothstep((p - 0.48) / 0.52));
-      hands['L.L'] = p < 0.48 ? V.lerp(fHaloCenter, passPt, smoothstep(p / 0.48)) : V.lerp(passPt, tEnd.hands['L.L'], smoothstep((p - 0.48) / 0.52));
+      const llDrop = evalSplineKeys(p, [[0, hEnd], [0.35, earDn], [1, tEnd.hands['L.L']]], 0.42);
+      const flDrop = evalSplineKeys(p, [[0, hEnd], [0.35, earDn], [0.68, passPt], [1, tEnd.hands['F.L']]], 0.42);
+      hands['F.L'] = flDrop;
+      hands['L.R'] = evalSplineKeys(p, [[0, freeLR], [0.68, passPt], [1, tEnd.hands['L.R']]], 0.42);
+      hands['L.L'] = llDrop;
       hands['F.R'] = V.lerp(freeFR, tEnd.hands['F.R'], p);
-      activeHolds = p > 0.70 ? tEnd.activeHolds : [{ pair: ['L.L', 'F.L'], pos: hands['F.L'], place: 'between_mid', grip: 'L_under_F' }];
+      activeHolds = p > 0.74 ? tEnd.activeHolds : [];
     }
   }
+  activeHolds = (activeHolds || []).filter(h => {
+    const pA = h.pair && hands[h.pair[0]], pB = h.pair && hands[h.pair[1]];
+    return pA && pB && V.len(V.sub(pA, pB)) <= 0.032;
+  }).map(h => ({ ...h, pos: V.lerp(hands[h.pair[0]], hands[h.pair[1]], 0.5) }));
 
   return { L, F, hands, activeHolds, contacts: [], feetL, feetF, beats: '123', tr, armPoleOverrides };
 }
@@ -5286,36 +5276,30 @@ function evaluateFullBarInsideTurn(u, move, startSt, endSt, slotFlipped, tr, car
   const posFEnd = computeSettlePelvis(fFEnd.L, fFEnd.R, bFEnd);
 
   // ---- UNIFIED 8-BEAT FOLLOWER MOTION (ONE continuous smooth -540° traveling spin!) ----
-  // Foot checkpoints along the continuous spin (1:R -> 2:L -> 3:R -> 5:L -> 6:R -> 7:L+R):
-  // Beats 1-2 walk straight into the slot; Beat 2 stores a subtle +14° CW wind-up on straight left foot;
-  // Beats 2.5-7.5 glide through ONE unbroken bell-velocity -540° CCW spin (zero pause at -360°!),
-  // with feet flowing rhythmically through each checkpoint without robotic holds.
-  const f3R = [-dirSign * 0.28, 0, -dirSign * 0.07]; // Beat 3 right-foot pivot anchor (slightly front-right of L)
+  const f3R = [-dirSign * 0.44, 0, -dirSign * 0.06];
   const pb0Fwd = V.dot(V.sub(footF0_L, bFStart.pos), bFStart.fwd);
   const p3Fwd = V.dot(V.sub(f3R, bFStart.pos), bFStart.fwd);
   const trav123 = p3Fwd - pb0Fwd;
-  const f1R = localToWorld(bFStart, pb0Fwd + trav123 * 0.32, 0,  0.09); // Beat 1: straight forward R
-  const f2L = localToWorld(bFStart, pb0Fwd + trav123 * 0.68, 0, -0.07); // Beat 2: straight forward L (0° foot yaw!)
-  const f5L = [fFEnd.L[0], 0,  dirSign * 0.05];                         // Beat 5: L forward checkpoint
-  const f6R = [fFEnd.R[0], 0, -dirSign * 0.03];                         // Beat 6: R forward checkpoint in front of L
+  const f1R = localToWorld(bFStart, pb0Fwd + trav123 * 0.32, 0,  0.09);
+  const f2L = localToWorld(bFStart, pb0Fwd + trav123 * 0.68, 0, -0.07);
+  const f5L = [fFEnd.L[0], 0,  dirSign * 0.05];
+  const f6R = [fFEnd.R[0], 0, -dirSign * 0.03];
 
-  // ONE continuous unbroken -540° CCW yaw curve across u ∈ [0, 1] (zero plateau at -360°!)
   const fYawDeg = evalSplineKeys(u, [
     [0.000,    0],
-    [0.070,    0],                             // Beat 1: straight forward
-    [0.175,   14],                             // Beat 2: subtle CW lower-body wind-up (L foot stays straight 0°)
-    [0.240,  -30],                             // Beat 2.5: smooth launch into CCW as R steps front-right
-    [0.320, -132],                             // Beat 3: core of spin begins on ball of R
-    [0.440, -278],                             // Beat 4: peak smooth CCW flow
-    [0.560, -398],                             // Beat 5: glides right through -360° with unbroken momentum!
-    [0.690, -486 + extraEndYawDeg * 0.35],     // Beat 6: smooth deceleration through R checkpoint
-    [0.820, -534 + extraEndYawDeg * 0.88],     // Beat 7: gentle settle facing L
-    [0.920, -540 + extraEndYawDeg],            // Beat 7.8: complete -540°!
+    [0.070,    0],
+    [0.175,   14],
+    [0.240,  -30],
+    [0.320, -132],
+    [0.440, -278],
+    [0.560, -398],
+    [0.690, -486 + extraEndYawDeg * 0.35],
+    [0.820, -534 + extraEndYawDeg * 0.88],
+    [0.920, -540 + extraEndYawDeg],
     [1.000, -540 + extraEndYawDeg],
   ], 0.45);
   const fYaw = bFStart.yaw + fYawDeg * DEG;
 
-  // Right foot fluid checkpoint path (1:R -> 3:R pivot -> 6:R -> 7:fFEnd.R)
   let posFR = footF0_R, liftFR = 0, yawFR = yawF0_R;
   if (u < 0.095) {
     const p = smoothstep(clamp(u / 0.095, 0, 1));
@@ -5326,18 +5310,15 @@ function evaluateFullBarInsideTurn(u, move, startSt, endSt, slotFlipped, tr, car
     const p = smoothstep(clamp((u - 0.195) / 0.110, 0, 1));
     posFR = V.lerp(f1R, f3R, p); liftFR = arcLift(p, 0.050); yawFR = angleLerp(bFStart.yaw, fYaw, p);
   } else if (u < 0.545) {
-    // Ball-of-foot pivot on f3R smoothly tracking continuous CCW spin past -360°!
     posFR = f3R;
     liftFR = 0.014 * Math.sin(Math.PI * clamp((u - 0.305) / 0.240, 0, 1));
     yawFR = fYaw;
   } else if (u < 0.700) {
-    // Releases off f3R and glides smoothly into Beat 6 checkpoint f6R while continuing to turn!
     const p = smoothstep(clamp((u - 0.545) / 0.155, 0, 1));
     posFR = V.lerp(f3R, f6R, p);
     liftFR = arcLift(p, 0.044);
     yawFR = fYaw;
   } else if (u < 0.885) {
-    // Smooth ball-of-foot pivot & glide from f6R into trailing fFEnd.R!
     const p = smoothstep(clamp((u - 0.700) / 0.185, 0, 1));
     posFR = V.lerp(f6R, fFEnd.R, p);
     liftFR = 0.012 * Math.sin(p * Math.PI);
@@ -5346,18 +5327,15 @@ function evaluateFullBarInsideTurn(u, move, startSt, endSt, slotFlipped, tr, car
     posFR = fFEnd.R; yawFR = bFEnd.yaw;
   }
 
-  // Left foot fluid checkpoint path (2:L straight -> smooth tucked orbit into 5:L -> 7:fFEnd.L)
   let posFL = footF0_L, liftFL = 0, yawFL = yawF0_L;
   if (u < 0.095) {
     posFL = footF0_L; yawFL = yawF0_L;
   } else if (u < 0.205) {
-    // Beat 2: Left foot steps STRAIGHT forward (0° foot yaw, NO twisted foot!)
     const p = smoothstep(clamp((u - 0.095) / 0.110, 0, 1));
     posFL = V.lerp(footF0_L, f2L, p); liftFL = arcLift(p, 0.048); yawFL = angleLerp(yawF0_L, bFStart.yaw, p);
   } else if (u < 0.305) {
     posFL = f2L; yawFL = bFStart.yaw;
   } else if (u < 0.560) {
-    // Continuous sweeping orbit tucked close to spinning axis f3R directly into Beat 5 checkpoint f5L!
     const p = smoothstep(clamp((u - 0.305) / 0.255, 0, 1));
     const wIn = smoothstep(clamp(p / 0.38, 0, 1));
     const wOut = smoothstep(clamp((p - 0.58) / 0.42, 0, 1));
@@ -5366,12 +5344,10 @@ function evaluateFullBarInsideTurn(u, move, startSt, endSt, slotFlipped, tr, car
     liftFL = 0.034 * Math.sin(p * Math.PI);
     yawFL = angleLerp(bFStart.yaw, fYaw, smoothstep(clamp(p / 0.45, 0, 1)));
   } else if (u < 0.700) {
-    // Rolls smoothly across f5L while continuing to rotate with fYaw!
     posFL = f5L;
     liftFL = 0.010 * Math.sin(Math.PI * clamp((u - 0.560) / 0.140, 0, 1));
     yawFL = fYaw;
   } else if (u < 0.885) {
-    // Smooth pivot & weight settle into fFEnd.L!
     const p = smoothstep(clamp((u - 0.700) / 0.185, 0, 1));
     posFL = V.lerp(f5L, fFEnd.L, p);
     liftFL = 0.010 * Math.sin(p * Math.PI);
@@ -5380,7 +5356,6 @@ function evaluateFullBarInsideTurn(u, move, startSt, endSt, slotFlipped, tr, car
     posFL = fFEnd.L; yawFL = bFEnd.yaw;
   }
 
-  // ONE continuous smooth pelvis trajectory across u ∈ [0, 1] (zero flat hold at Beat 4!)
   const pelvisF = evalSplineKeys(u, [
     [0.000, posF0],
     [0.095, V.lerp(footF0_L, f1R, 0.54)],
@@ -5420,118 +5395,105 @@ function evaluateFullBarInsideTurn(u, move, startSt, endSt, slotFlipped, tr, car
     const u2 = clamp((u - 0.5) * 2, 0, 1);
     const carryLMid = evaluatePinnedFootwork((t) => evalNom123('L', t), 'L', startSt, midSt, 1.0, fw123, lOpts123).endSnap;
     sc = evaluateStandardMove3D(l567Move, midSt, endSt, !slotFlipped, u2, { L: carryLMid, F: null }, tr, { F, feetF });
+    if (u < 0.66 && style !== 'inside_turn_crossed_LL_RR_to_RR_LL') {
+      const sc1End = evaluateStandardMove3D(move, startSt, midSt, slotFlipped, 1.0, carry, tr, { L: sc.L, feetL: sc.feetL, F, feetF });
+      const bf = smoother(clamp((u - 0.50) / 0.16, 0, 1));
+      for (const k of ['L.L', 'L.R', 'F.L', 'F.R']) {
+        if (sc1End.hands[k] && sc.hands[k]) sc.hands[k] = V.lerp(sc1End.hands[k], sc.hands[k], bf);
+      }
+      if (sc1End.activeHolds?.length || sc.activeHolds?.length) {
+        sc.activeHolds = bf < 0.5 ? sc1End.activeHolds : sc.activeHolds;
+      }
+    }
   }
 
   // ---- Unified 8-Beat Non-Colliding Hand Choreography for Crossed Inside Turn (LL/RR -> RR/LL) ----
-  // 1) L.L-F.L goes OVER F's head FIRST (u=0.10..0.36) while L.R-F.R stays LOW & outside F's torso;
-  // 2) ONLY AFTER L.L-F.L lowers cleanly to bottom (u>=0.36), L.R-F.R rises OVER F's head SECOND (u=0.36..0.66),
-  //    staying cleanly over F's crown until F nearly finishes her -540° spin, then lowering onto TOP (RR/LL or L's left shoulder)!
-  if (style === 'inside_turn_crossed_LL_RR_to_RR_LL' && u < 0.72) {
+  if (style === 'inside_turn_crossed_LL_RR_to_RR_LL' && u < 0.80) {
     const Lcur = sc.L;
     const tS = computeHandTargets(startSt.hands, Lcur, F, startSt.hand_high || 'none', startSt.position);
     const dipL = computeDancerDip(Lcur, sc.feetL), dipF = computeDancerDip(F, sc.feetF);
-    const clampPairReach = (rawPt, lSide, fSide, maxR = 0.615) => {
-      const shL = localToWorld(Lcur, 0, 1.37 + dipL * 0.85, lSide * 0.19);
-      const shF = localToWorld(F, 0, 1.37 + dipF * 0.85, fSide * 0.19);
-      let p = [rawPt[0], rawPt[1], rawPt[2]];
-      for (let it = 0; it < 4; it++) {
-        const dL = V.sub(p, shL), lenL = V.len(dL);
-        if (lenL > maxR) p = V.add(shL, V.mul(dL, maxR / lenL));
-        const dF = V.sub(p, shF), lenF = V.len(dF);
-        if (lenF > maxR) p = V.add(shF, V.mul(dF, maxR / lenF));
-      }
-      return p;
-    };
-    // Halo centered cleanly between F's crown and L (56% F / 44% L) at y=1.75m so BOTH L and F easily reach with zero detachment!
-    const fHeadC = [F.pos[0] * 0.56 + Lcur.pos[0] * 0.44, 1.75, F.pos[2] * 0.56 + Lcur.pos[2] * 0.44];
+    const fHeadTopCur = 1.598 + dipF * 0.75 + 0.108;
+    const yCrown1 = Math.max(fHeadTopCur + 0.155, 1.86);
+    const yCrown2 = yCrown1 + 0.025;
+    const crownLL = V.lerp(localToWorld(F, 0.145, yCrown1, -0.115), [Lcur.pos[0], yCrown1 + 0.02, Lcur.pos[2]], 0.16);
+    const crownRR = V.lerp(localToWorld(F, 0.145, yCrown2,  0.115), [Lcur.pos[0], yCrown2 + 0.02, Lcur.pos[2]], 0.16);
     const safeLowFront = (y, sideSign) => {
-      // Strictly in front of Leader's chest AND on the open corridor toward Follower (never clips L or F torso!)
       const pLFront = localToWorld(Lcur, 0.30, y, sideSign * 0.17);
       const toF = V.norm([F.pos[0] - Lcur.pos[0], 0, F.pos[2] - Lcur.pos[2]]);
       const pMid = [Lcur.pos[0] + toF[0] * 0.30 + Lcur.fwd[0] * 0.10, y, Lcur.pos[2] + toF[2] * 0.30 + Lcur.fwd[2] * 0.10];
       return V.lerp(pLFront, pMid, 0.45);
     };
-    const evalCrownCCW = (phase, yTop, startAngOff = 0) => {
-      const ang = (baseYawF + startAngOff) - Math.PI * 1.90 * smoothstep(phase);
-      const rad = 0.115; // Compact overhead halo comfortably inside mutual arm reach!
-      return [fHeadC[0] + Math.cos(ang) * rad, yTop, fHeadC[2] + Math.sin(ang) * rad];
+    const guardHeadsIT = (pt) => {
+      let p = [pt[0], pt[1], pt[2]];
+      for (const h of [[F.pos[0], 1.598 + dipF * 0.75, F.pos[2]], [Lcur.pos[0], 1.630 + dipL * 0.75, Lcur.pos[2]]]) {
+        const d = V.sub(p, h), len = V.len(d);
+        if (len < 0.215 && len > 1e-4) {
+          const push = V.mul(d, 0.215 / len);
+          p = [h[0] + push[0], Math.max(p[1], h[1] + push[1]), h[2] + push[2]];
+        }
+      }
+      return p;
     };
 
-    // --- L.L-F.L (FIRST over F's head: u=0.08..0.38, then strictly LOW underneath until u=0.72!) ---
     const llStartSafe = safeLowFront(1.24, -1);
-    const llLowSafe = safeLowFront(0.95, -1);
+    const llLowSafe = safeLowFront(0.96, -1);
     let llRaw;
-    if (u < 0.08) {
-      llRaw = V.lerp(tS.hands['L.L'], llStartSafe, smoother(u / 0.08));
-    } else if (u < 0.16) {
-      const p = smoothstep((u - 0.08) / 0.08);
-      llRaw = V.lerp(llStartSafe, evalCrownCCW(0, 1.75, 0.25), p);
-    } else if (u < 0.29) {
-      llRaw = evalCrownCCW((u - 0.16) / 0.13, 1.75, 0.25);
-    } else if (u < 0.39) {
-      const p = smoothstep((u - 0.29) / 0.10);
-      const hEnd = evalCrownCCW(1, 1.75, 0.25);
+    if (u < 0.18) {
+      llRaw = evalSplineKeys(smoother(u / 0.18), [[0, tS.hands['L.L']], [0.45, llStartSafe], [1, crownLL]], 0.42);
+    } else if (u < 0.32) {
+      llRaw = crownLL;
+    } else if (u < 0.46) {
       const sideOut = safeLowFront(1.36, -1.20);
-      llRaw = p < 0.5 ? V.lerp(hEnd, sideOut, smoothstep(p * 2)) : V.lerp(sideOut, llLowSafe, smoothstep((p - 0.5) * 2));
-    } else if (u < 0.54) {
+      llRaw = evalSplineKeys(smoother((u - 0.32) / 0.14), [[0, crownLL], [0.48, sideOut], [1, llLowSafe]], 0.42);
+    } else if (u < 0.58) {
       llRaw = llLowSafe;
     } else {
-      const p = smoothstep(clamp((u - 0.54) / 0.14, 0, 1));
-      llRaw = V.lerp(llLowSafe, sc.hands['L.L'], p);
+      llRaw = V.lerp(llLowSafe, sc.hands['L.L'], smoother(clamp((u - 0.58) / 0.18, 0, 1)));
     }
-    const llPos = clampPairReach(llRaw, -1, -1, 0.615);
+    const llSafe = guardHeadsIT(llRaw);
+    const llClamped = clampHandPairClavicle(Lcur, F, dipL, dipF, llSafe, -1, -1, 0.628, Math.min(llSafe[1], fHeadTopCur + 0.130));
+    const llEndW = smoother(clamp((u - 0.70) / 0.10, 0, 1));
+    const llPos = V.lerp(llClamped, sc.hands['L.L'], llEndW);
 
-    // --- L.R-F.R (STRICTLY LOW until u=0.40 AFTER L.L settled, then SECOND over F's head across u=0.40..0.68!) ---
-    const rrLowSafe = safeLowFront(0.94, 1);
+    const rrLowSafe = safeLowFront(0.96, 1);
     let rrRaw;
-    if (u < 0.40) {
-      const p = smoothstep(clamp(u / 0.10, 0, 1));
-      rrRaw = V.lerp(tS.hands['L.R'], rrLowSafe, p);
-    } else if (u < 0.48) {
-      const p = smoothstep((u - 0.40) / 0.08);
-      const h0 = evalCrownCCW(0, 1.76, -0.25);
-      const sideUp = safeLowFront(1.40, 1.20);
-      rrRaw = p < 0.5 ? V.lerp(rrLowSafe, sideUp, smoothstep(p * 2)) : V.lerp(sideUp, h0, smoothstep((p - 0.5) * 2));
-    } else if (u < 0.60) {
-      rrRaw = evalCrownCCW((u - 0.48) / 0.12, 1.76, -0.25);
+    if (u < 0.34) {
+      rrRaw = V.lerp(tS.hands['L.R'], rrLowSafe, smoother(clamp(u / 0.14, 0, 1)));
+    } else if (u < 0.50) {
+      const sideUp = safeLowFront(1.42, 1.25);
+      rrRaw = evalSplineKeys(smoother((u - 0.34) / 0.16), [[0, rrLowSafe], [0.48, sideUp], [1, crownRR]], 0.42);
+    } else if (u < 0.64) {
+      rrRaw = crownRR;
     } else {
-      // u=0.60..0.72: F is nearly done spinning -> lower L.R-F.R smoothly onto RR/LL top (or directly onto L's left shoulder for Pizza RT!)
-      const p = smoothstep(clamp((u - 0.60) / 0.10, 0, 1));
-      rrRaw = V.lerp(evalCrownCCW(1, 1.76, -0.25), sc.hands['L.R'], p);
+      const sideDn = safeLowFront(1.38, 1.15);
+      rrRaw = evalSplineKeys(smoother(clamp((u - 0.64) / 0.16, 0, 1)), [[0, crownRR], [0.45, sideDn], [1, sc.hands['L.R']]], 0.42);
     }
-    const rrPos = clampPairReach(rrRaw, 1, 1, 0.615);
+    const rrSafe = guardHeadsIT(rrRaw);
+    const rrClamped = clampHandPairClavicle(Lcur, F, dipL, dipF, rrSafe, 1, 1, 0.628, Math.min(rrSafe[1], fHeadTopCur + 0.135));
+    const rrEndW = smoother(clamp((u - 0.70) / 0.10, 0, 1));
+    const rrPos = V.lerp(rrClamped, sc.hands['L.R'], rrEndW);
 
-    sc.hands['L.L'] = llPos; sc.hands['F.L'] = llPos;
-    sc.hands['L.R'] = rrPos; sc.hands['F.R'] = rrPos;
-    if (u < 0.66) {
+    sc.hands['L.L'] = llPos; sc.hands['F.L'] = V.lerp(llClamped, sc.hands['F.L'], llEndW);
+    sc.hands['L.R'] = rrPos; sc.hands['F.R'] = V.lerp(rrClamped, sc.hands['F.R'], rrEndW);
+    if (u < 0.70) {
       sc.activeHolds = [
-        { pair: ['L.L', 'F.L'], pos: llPos, place: (u > 0.12 && u < 0.34) ? 'F.head_above' : 'between_low', grip: 'L_under_F' },
-        { pair: ['L.R', 'F.R'], pos: rrPos, place: (u > 0.44 && u < 0.64) ? 'F.head_above' : 'between_mid', grip: 'handshake' },
+        { pair: ['L.L', 'F.L'], pos: llPos, place: (u > 0.14 && u < 0.36) ? 'F.head_above' : 'between_low', grip: 'L_under_F' },
+        { pair: ['L.R', 'F.R'], pos: rrPos, place: (u > 0.46 && u < 0.68) ? 'F.head_above' : 'between_mid', grip: 'handshake' },
       ];
-    } else {
-      sc.activeHolds = (sc.activeHolds || []).map(h => {
-        if (h.pair?.[0] === 'L.L' && h.pair?.[1] === 'F.L') return { ...h, pos: llPos };
-        if (h.pair?.[0] === 'L.R' && h.pair?.[1] === 'F.R') return { ...h, pos: rrPos };
-        return h;
-      });
     }
 
-    // Strict Follower bus-strap elbow poles + Leader outward clearance poles
-    const wFL = smoothstep(clamp((u - 0.08) / 0.06, 0, 1)) * (1 - smoothstep(clamp((u - 0.33) / 0.07, 0, 1)));
-    const wFR = smoothstep(clamp((u - 0.40) / 0.06, 0, 1)) * (1 - smoothstep(clamp((u - 0.63) / 0.07, 0, 1)));
-    const wLLClear = smoothstep(clamp(u / 0.04, 0, 1)) * (1 - smoothstep(clamp((u - 0.12) / 0.05, 0, 1)));
-    const wLRLow = smoothstep(clamp((u - 0.06) / 0.06, 0, 1)) * (1 - smoothstep(clamp((u - 0.36) / 0.06, 0, 1)));
-    if (wFL > 0.02 || wFR > 0.02 || wLLClear > 0.02 || wLRLow > 0.02) {
+    const wFL = smoothstep(clamp((u - 0.10) / 0.08, 0, 1)) * (1 - smoothstep(clamp((u - 0.34) / 0.10, 0, 1)));
+    const wFR = smoothstep(clamp((u - 0.42) / 0.08, 0, 1)) * (1 - smoothstep(clamp((u - 0.66) / 0.10, 0, 1)));
+    const wLRLow = smoothstep(clamp((u - 0.06) / 0.08, 0, 1)) * (1 - smoothstep(clamp((u - 0.32) / 0.08, 0, 1)));
+    if (wFL > 0.02 || wFR > 0.02 || wLRLow > 0.02) {
       sc.armPoleOverrides = { ...(sc.armPoleOverrides || {}) };
       if (wFL > 0.02) {
-        sc.armPoleOverrides['F.L'] = { dir: V.add(V.mul(F.fwd, 1.0), V.add([0, -0.16, 0], V.mul(F.right,  0.38))), weight: wFL };
-        sc.armPoleOverrides['L.L'] = { dir: V.add(V.mul(Lcur.fwd, 0.25), V.add([0, 0.20, 0], V.mul(Lcur.right, -1.05))), weight: wFL * 0.85 };
-      } else if (wLLClear > 0.02) {
-        sc.armPoleOverrides['L.L'] = { dir: V.add(V.mul(Lcur.fwd, 0.85), V.add([0, -0.40, 0], V.mul(Lcur.right, -0.75))), weight: wLLClear };
+        sc.armPoleOverrides['F.L'] = { dir: V.add(V.mul(F.fwd, 0.96), V.add([0, -0.34, 0], V.mul(F.right, -0.18))), weight: wFL * 0.82 };
+        sc.armPoleOverrides['L.L'] = { dir: V.add(V.mul(Lcur.fwd, 0.25), V.add([0, 0.20, 0], V.mul(Lcur.right, -1.05))), weight: wFL * 0.80 };
       }
       if (wFR > 0.02) {
-        sc.armPoleOverrides['F.R'] = { dir: V.add(V.mul(F.fwd, 1.0), V.add([0, -0.16, 0], V.mul(F.right, -0.38))), weight: wFR };
-        sc.armPoleOverrides['L.R'] = { dir: V.add(V.mul(Lcur.fwd, 0.25), V.add([0, 0.20, 0], V.mul(Lcur.right,  1.05))), weight: wFR * 0.85 };
+        sc.armPoleOverrides['F.R'] = { dir: V.add(V.mul(F.fwd, 0.96), V.add([0, -0.34, 0], V.mul(F.right,  0.18))), weight: wFR * 0.82 };
+        sc.armPoleOverrides['L.R'] = { dir: V.add(V.mul(Lcur.fwd, 0.25), V.add([0, 0.20, 0], V.mul(Lcur.right,  1.05))), weight: wFR * 0.80 };
       } else if (wLRLow > 0.02) {
         sc.armPoleOverrides['L.R'] = { dir: V.add(V.mul(Lcur.fwd, 0.90), V.add([0, -0.60, 0], V.mul(Lcur.right, 0.85))), weight: wLRLow };
         sc.armPoleOverrides['F.R'] = { dir: V.add(V.mul(F.fwd, 0.55), V.add([0, -0.70, 0], V.mul(F.right, 0.85))), weight: wLRLow };
@@ -5539,33 +5501,10 @@ function evaluateFullBarInsideTurn(u, move, startSt, endSt, slotFlipped, tr, car
     }
   }
 
-  // ---- Smooth Overhead Lead-Hand Continuation across u ∈ [0.34, 0.78] ----
-  // While F smoothly finishes the continuous -540° spin through Beats 4-6, keep the active overhead
-  // lead hand gently tracing above F's head instead of dropping through F's torso at u=0.5!
-  const overheadPair =
-    style === 'inside_turn_closed' ? ['L.L', 'F.R']
-    : style === 'inside_turn_high_RR' ? ['L.R', 'F.R']
-    : null;
-  if (overheadPair && u > 0.30 && u < 0.80) {
-    const [lhKey, fhKey] = overheadPair;
-    const isHeldNow = (sc.activeHolds || []).some(h => h.pair && h.pair[0] === lhKey && h.pair[1] === fhKey);
-    if (isHeldNow && sc.hands[lhKey] && sc.hands[fhKey]) {
-      const wIn = smoothstep(clamp((u - 0.30) / 0.14, 0, 1));
-      const wOut = 1 - smoothstep(clamp((u - 0.58) / 0.22, 0, 1));
-      const haloW = wIn * wOut;
-      if (haloW > 1e-4) {
-        const Lcur = sc.L;
-        const haloC = [F.pos[0] * 0.72 + Lcur.pos[0] * 0.28, 1.78, F.pos[2] * 0.72 + Lcur.pos[2] * 0.28];
-        const ang = (fYawDeg * DEG) - Math.PI * 0.35;
-        const rad = 0.055 * haloW;
-        const targetPt = [haloC[0] + Math.cos(ang) * rad, Math.max(sc.hands[lhKey][1], haloC[1]), haloC[2] + Math.sin(ang) * rad];
-        const blended = V.lerp(sc.hands[lhKey], targetPt, haloW * 0.85);
-        sc.hands[lhKey] = blended;
-        sc.hands[fhKey] = blended;
-        sc.activeHolds = sc.activeHolds.map(h => (h.pair && h.pair[0] === lhKey && h.pair[1] === fhKey) ? { ...h, pos: blended } : h);
-      }
-    }
-  }
+  sc.activeHolds = (sc.activeHolds || []).filter(h => {
+    const pA = h.pair && sc.hands[h.pair[0]], pB = h.pair && sc.hands[h.pair[1]];
+    return pA && pB && V.len(V.sub(pA, pB)) <= 0.032;
+  }).map(h => ({ ...h, pos: V.lerp(sc.hands[h.pair[0]], sc.hands[h.pair[1]], 0.5) }));
 
   return { ...sc, beats: '123567' };
 }
@@ -5684,8 +5623,20 @@ function evaluateStandardMove3D(move, startSt, endSt, slotFlipped, u, carry, tr,
   if (!evaluateLeaderTurnHands(moveCtx) && !evaluateFollowerTurnHands(moveCtx)) {
     evaluateSlotAndWrapHands(moveCtx);
   }
-  activeHolds = moveCtx.activeHolds;
-  contacts = moveCtx.contacts;
+  // Global Hold-Orb Integrity Invariant (eliminates static floating orbs across all 58 moves):
+  // An orb only illuminates when both live hands physically converge (<= 3.2 cm) and always tracks their live midpoint!
+  activeHolds = (moveCtx.activeHolds || [])
+    .map(h => {
+      const a = h.pair?.[0], b = h.pair?.[1];
+      if (!a || !b || !hands[a] || !hands[b]) return null;
+      const gap = V.len(V.sub(hands[a], hands[b]));
+      if (gap > 0.032) return null;
+      return { ...h, pos: V.lerp(hands[a], hands[b], 0.5) };
+    })
+    .filter(Boolean);
+  contacts = (moveCtx.contacts || []).map(c => (
+    c.hand && hands[c.hand] ? { ...c, pos: hands[c.hand] } : c
+  ));
   armPoleOverrides = moveCtx.armPoleOverrides;
 
   // Authentic Salsa On2 Head Spotting & upper-body lead dissociation (Yoshida 2022; Guo 2026)

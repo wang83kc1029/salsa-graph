@@ -168,6 +168,7 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
   // For L Right Turn (360° & 270° Open Slot): Beat 5 (PA1) lands directly on the Right-foot pivot axis (exact same ballA as Beat 7-8 PA2)!
   const isShadowRevFRT_F = isFRTPivot && startSt.position === 'shadow_rev';
   const isShadowRevFRT_L = role === 'L' && is123 && startSt.position === 'shadow_rev' && endSt.position === 'shadow_rev';
+  const cblLaneZ = cblDir * Math.max(Math.abs(PB0[2]) + 0.13, 0.41);
   const PA1 = isShadowRevFRT_F
     ? localToWorld(b0, 0.04, 0, 0.11)
     : isFRTPivot
@@ -179,7 +180,7 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
           : isFCBLPivot
             ? localToWorld(b0, pb0FwdCBL + cblTravel * 0.30, 0, 0.11)
             : isLStandardCBL
-              ? [-cblDir * 0.11, 0, PB0[2]]
+              ? [-cblDir * 0.11, 0, cblLaneZ]
               : isLTurnAwayPivot
                 ? localToWorld(b0, 0.00, 0, -0.11)
                 : isOpenSlotSideBasic
@@ -207,7 +208,7 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
           : isFCBLPivot
             ? localToWorld(b0, pb0FwdCBL + cblTravel * 0.66, 0, -0.11)
             : isLStandardCBL
-              ? [cblDir * 0.11, 0, PB0[2] + cblDir * 0.03]
+              ? [cblDir * 0.11, 0, cblLaneZ + cblDir * 0.02]
               : isLInsideTurn
                 ? localToWorld(b2f, -0.06, 0, sideB * 0.11)
                 : isLTurnAwayPivot
@@ -796,11 +797,11 @@ function buildNominalBodyEvaluator(move, startSt, endSt, slotFlipped) {
       const isInsideTurnStyle = style.startsWith('inside_turn');
       if (role === 'L') {
         const isLStdCBL = motion.travel === 'cbl_right' && startSt.stance_prep === 'cbl_prep' && turns.L_deg < 0;
-        const openIn = smoothstep(clamp(t / (isLStdCBL ? 0.135 : 0.22), 0, 1));
+        const openIn = smoothstep(clamp(t / (isLStdCBL ? 0.135 : 0.15), 0, 1));
         const closeOut = 1 - smoothstep(clamp((t - 0.58) / 0.30, 0, 1));
         const beat2Breath = Math.sin(Math.PI * clamp((t - 0.20) / 0.42, 0, 1)) ** 2;
         const yieldSign = motion.travel === 'cbl_left_apache' ? -1 : 1;
-        const peakZ = dirSign * yieldSign * (isInsideTurnStyle ? 0.28 : (isLStdCBL ? 0.30 : 0.32));
+        const peakZ = dirSign * yieldSign * (isInsideTurnStyle ? 0.41 : (isLStdCBL ? 0.39 : 0.42));
         const zEntry = off0[2] + (peakZ - off0[2]) * openIn;
         const zOut = peakZ * closeOut + off1[2] * (1 - closeOut);
         const offSlotZ = (t < 0.56 ? zEntry : zOut) + dirSign * yieldSign * ((isLStdCBL ? 0.015 : 0.03) * beat2Breath);
