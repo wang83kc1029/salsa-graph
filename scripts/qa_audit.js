@@ -158,7 +158,7 @@ function makeMoveEvaluator(ctx, GD, v) {
   const tr = { moveId: v.moveId, startSt: v.startSt, endSt: v.endSt, leader567: null };
   return (u) => {
     const st = m.motion?.style || 'basic';
-    if (st === 'open_slot_f_lt_to_side_L_wrap') return ctx.evaluateFullBarOpenSlotToSideLWrap(u, v.startSt, v.endSt, false, tr, null);
+    if (st === 'open_slot_to_side_L_wrap_8beat') return ctx.evaluateFullBarOpenSlotToSideLWrap(u, v.startSt, v.endSt, false, tr, null);
     if (st === 'outside_turn_side_L_LL') return ctx.evaluateSideLOutsideTurnLL(u, v.startSt, v.endSt, false, tr, null);
     if (m.mid_state && m.motion?.full_bar) return ctx.evaluateFullBarInsideTurn(u, m, v.startSt, v.endSt, false, tr, null);
     return ctx.evaluateStandardMove3D(m, v.startSt, v.endSt, false, u, null, tr, null);
@@ -186,7 +186,7 @@ function auditVariant(ctx, GD, v, N = 100) {
     const p3 = ctx.computePhase3Dynamics(ev, u, scRaw, cacheKey);
     const sc = p3.sc;
     const gL = ctx.buildDancerGeometry(sc.L, 'L', sc.hands, sc.feetL, PAL_DUMMY, {
-      armPoleOverrides: sc.armPoleOverrides, headYawOffset: sc.lHeadYawOff || 0, chestYawOffset: sc.lChestYawOff || 0, spinProg: sc.spinProgL || 0, dyn: p3.dynL,
+      armPoleOverrides: sc.armPoleOverrides, headYawOffset: sc.lHeadYawOff || 0, chestYawOffset: sc.lChestYawOff || 0, partnerPos: sc.F.pos, spinProg: sc.spinProgL || 0, dyn: p3.dynL,
     });
     const gF = ctx.buildDancerGeometry(sc.F, 'F', sc.hands, sc.feetF, PAL_DUMMY, {
       armPoleOverrides: sc.armPoleOverrides, headYawOffset: sc.fHeadYawOff || 0, chestYawOffset: sc.fChestYawOff || 0, partnerPos: sc.L.pos, spinProg: sc.spinProgF || 0, dyn: p3.dynF,
@@ -319,16 +319,23 @@ function runCombosScope(ctx, GD) {
   let fails = 0;
   for (const [cid, combo] of Object.entries(GD.combos)) {
     let maxSeamL = 0, maxSeamF = 0, maxSeamFt = 0;
-    let prevEnd = null, flipped = false;
+    let maxVelJumpRaw = 0, maxVelJumpInert = 0, maxInertOrb = 0, maxInertLegR = 0;
+    let prevEnd = null, prevEv = null, prevDur = 2.4, flipped = false;
+    const bpmAudit = 100;
+    const du = 0.008;
+    const vel3 = (a, b, dt) => [(b[0] - a[0]) / dt, (b[1] - a[1]) / dt, (b[2] - a[2]) / dt];
+    const vDiff = (va, vb) => Math.hypot(va[0] - vb[0], va[1] - vb[1], va[2] - vb[2]);
     for (let si = 0; si < combo.steps.length; si++) {
       ctx.__state.mode3d = 'combo';
       ctx.__state.activeComboId = cid;
       ctx.__state.comboStepIdx = si;
       ctx.__state.slotFlipped = flipped;
-      const ev = u => ctx.evaluateScene3D(u);
+      const curBuild = ctx.buildComboStepEvaluator(cid, si);
+      const curDur = ((curBuild?.beats || 4) * 60) / bpmAudit;
+      const ev = curBuild ? curBuild.evalFn : (u => ctx.evaluateScene3D(u));
       const s0 = ctx.computePhase3Dynamics(ev, 0, ev(0), `${cid}#${si}`).sc;
       const s1 = ctx.computePhase3Dynamics(ev, 1, ev(1), `${cid}#${si}`).sc;
-      if (prevEnd) {
+      if (prevEnd && prevEv) {
         maxSeamL = Math.max(maxSeamL, distXZ(prevEnd.L.pos, s0.L.pos) * 100);
         maxSeamF = Math.max(maxSeamF, distXZ(prevEnd.F.pos, s0.F.pos) * 100);
         maxSeamFt = Math.max(
@@ -336,14 +343,41 @@ function runCombosScope(ctx, GD) {
           distXZ(prevEnd.feetL.L, s0.feetL.L) * 100, distXZ(prevEnd.feetL.R, s0.feetL.R) * 100,
           distXZ(prevEnd.feetF.L, s0.feetF.L) * 100, distXZ(prevEnd.feetF.R, s0.feetF.R) * 100
         );
+        // Phase 4A Velocity Continuity: compare raw seam velocity jump vs. inertialized seam velocity jump (m/s)
+        const seam = ctx.computeComboSeamOffset(prevEv, ev, prevDur, curDur, `${cid}|${si}|${bpmAudit}`);
+        const pPrev0 = prevEv(1 - du), pPrev1 = prevEv(1.0);
+        const pNext0 = ev(0.0), pNext1 = ev(du);
+        const iNext0 = ctx.applySceneInertialization(pNext0, seam, 0.0, curDur);
+        const iNext1 = ctx.applySceneInertialization(pNext1, seam, du, curDur);
+        const dtP = du * prevDur, dtN = du * curDur;
+        for (const k of ['L.L', 'L.R', 'F.L', 'F.R']) {
+          const vP = vel3(pPrev0.hands[k], pPrev1.hands[k], dtP);
+          const vNRaw = vel3(pNext0.hands[k], pNext1.hands[k], dtN);
+          const vNInert = vel3(iNext0.hands[k], iNext1.hands[k], dtN);
+          maxVelJumpRaw = Math.max(maxVelJumpRaw, vDiff(vP, vNRaw));
+          maxVelJumpInert = Math.max(maxVelJumpInert, vDiff(vP, vNInert));
+        }
+        // Verify inertialized activeHolds Orb gap (<2cm) & LegR (<=0.996) over decay window
+        for (const uu of [0.0, 0.04, 0.10, 0.20]) {
+          const scI = ctx.applySceneInertialization(ev(uu), seam, uu, curDur);
+          for (const h of (scI.activeHolds || [])) {
+            const pa = scI.hands[h.pair[0]], pb = scI.hands[h.pair[1]];
+            if (pa && pb) maxInertOrb = Math.max(maxInertOrb, Math.hypot(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]) * 100);
+          }
+          const gL = ctx.buildDancerGeometry(scI.L, 'L', scI.hands, scI.feetL, PAL_DUMMY, { partnerPos: scI.F.pos });
+          const gF = ctx.buildDancerGeometry(scI.F, 'F', scI.hands, scI.feetF, PAL_DUMMY, { partnerPos: scI.L.pos });
+          maxInertLegR = Math.max(maxInertLegR, gL.metrics.maxLegReach, gF.metrics.maxLegReach);
+        }
       }
       prevEnd = s1;
+      prevEv = ev;
+      prevDur = curDur;
       const mv = GD.moves[combo.steps[si].move];
       if (mv?.motion?.travel === 'cbl_right' || mv?.motion?.travel === 'cbl_left_apache') flipped = !flipped;
     }
-    const bad = maxSeamL > 0.01 || maxSeamF > 0.01 || maxSeamFt > 0.01;
+    const bad = maxSeamL > 0.01 || maxSeamF > 0.01 || maxSeamFt > 0.01 || maxInertOrb > 2.0 || maxInertLegR > 0.996;
     if (bad) fails++;
-    console.log(`${cid.padEnd(28)} | SeamL:${maxSeamL.toFixed(3)}cm  SeamF:${maxSeamF.toFixed(3)}cm  SeamFt:${maxSeamFt.toFixed(3)}cm  ${bad ? 'FAIL!' : 'OK'}`);
+    console.log(`${cid.padEnd(20)} | SeamL:${maxSeamL.toFixed(3)}cm F:${maxSeamF.toFixed(3)}cm Ft:${maxSeamFt.toFixed(3)}cm | VelJump:${maxVelJumpRaw.toFixed(2)}->${maxVelJumpInert.toFixed(2)}m/s | Orb:${maxInertOrb.toFixed(1)}cm LegR:${maxInertLegR.toFixed(2)} ${bad ? 'FAIL!' : 'OK'}`);
   }
   console.log(`Combos seam summary: ${Object.keys(GD.combos).length - fails}/${Object.keys(GD.combos).length} PASS`);
   return fails;
@@ -353,7 +387,7 @@ function runParityCheck(ctx, GD, goldenPath) {
   const golden = JSON.parse(fs.readFileSync(goldenPath, 'utf8'));
   const sampleFrame = (sc, dynL, dynF) => {
     const gL = ctx.buildDancerGeometry(sc.L, 'L', sc.hands, sc.feetL, PAL_DUMMY, {
-      armPoleOverrides: sc.armPoleOverrides, headYawOffset: sc.lHeadYawOff || 0, chestYawOffset: sc.lChestYawOff || 0, spinProg: sc.spinProgL || 0, dyn: dynL,
+      armPoleOverrides: sc.armPoleOverrides, headYawOffset: sc.lHeadYawOff || 0, chestYawOffset: sc.lChestYawOff || 0, partnerPos: sc.F.pos, spinProg: sc.spinProgL || 0, dyn: dynL,
     });
     const gF = ctx.buildDancerGeometry(sc.F, 'F', sc.hands, sc.feetF, PAL_DUMMY, {
       armPoleOverrides: sc.armPoleOverrides, headYawOffset: sc.fHeadYawOff || 0, chestYawOffset: sc.fChestYawOff || 0, partnerPos: sc.L.pos, spinProg: sc.spinProgF || 0, dyn: dynF,

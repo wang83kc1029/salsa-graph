@@ -81,3 +81,21 @@ If future work calibrates kinematics or trains motion priors on real human motio
 - **Permitted licenses ONLY**: `CC BY 4.0`, `Apache 2.0`, `MIT`, `BSD`, `CC0`, and **CMU Graphics Lab MoCap** (explicitly permits commercial use with attribution).
 - **Strictly PROHIBITED** (never download, ingest, or train on): `CC BY-NC` / `CC BY-NC-ND` (e.g., LAFAN1, Bandai Namco), `CC BY-SA` share-alike (e.g., Eyes Japan), academic/non-commercial-only datasets (e.g., SFU MoCap, AMASS academic bodies, InterDance, DD100, CoMPAS3D, Motorica), Mixamo exports, and copyrighted AIST/YouTube videos or audio tracks.
 - **Curated Project Drive Corpus**: `10.09 GB` across 12 verified commercial-safe kinematic datasets (including PLOS ONE 2026 Rumba Spiral Turn, CMU MoCap BVH Subjects 060/061 Salsa, AIST++ 3D skeletal annotations without video/audio, Zenodo DeepDance MoCap-only with `.wav` stripped, OpenSim turning/GRF/trunk-lean/upper-limb shoulder kinematics) is archived in the project Google Drive folder `Salsa/Phase4_Commercial_Biomechanics_Datasets` with a complete `MANIFEST_LICENSES.md` audit trail.
+
+---
+
+## 5. Phase 4A / 4B / 4C — 100% MIT Dynamics, Symmetric IK & Offline Polishing
+
+Implemented with strict separation of concerns ("減法優先、職責單一") and 100% MIT-licensed algorithms (zero non-MIT or heavy ML runtime dependencies):
+
+1. **Phase 4A — Critically Damped Spring Inertialization (`web/src/core/inertializer.js`, Holden 2018 MIT)**:
+   - Stateless closed-form spring decay `x(dt) = exp(-y*dt) * (x0 + (v0 + x0*y)*dt)` with `y = 4*ln(2)/halflife` (`hlBody = 0.140s`, `hlYaw/hlHand = 0.135s`), computed analytically from each Combo step seam `(prevEnd, nextStart)`.
+   - Slashes frame-to-frame hand/body velocity discontinuities (`VelJump`) by **61%–86%** across all 12 Combos (`IMG_3255: 1.54 → 0.35 m/s`, `IMG_1021: 0.66 → 0.09 m/s`) while keeping grounded feet untouched (`0.000 cm` seam drift, `LegR <= 0.99`) and active hold orbs midpoint-locked (`0.0 cm`).
+2. **Phase 4B — Symmetric Leader Contractive Capsule IK & Multi-Chain Thoracic Relief (`web/src/core/rig_and_ik.js`)**:
+   - Passes `partnerPos: sc.F.pos` to Leader's `buildDancerGeometry` (symmetric with Follower).
+   - **Swivel-Orthogonal & Spin-Safe Leader Guard**: Yields smoothly to per-move `armPoleOverrides` (`guardW = 1 - ov.weight` -> 15/15 Pizza PASS with zero regression), projects deflections strictly orthogonal to `(w - sh)` (`orthoPush`) with `dotP < 0` hemisphere safety and `toF`-projected outward direction (preventing both 180° gimbal flips and inward elbow pushes toward `L.head`), followed by post-guard 4-step self-head clearance.
+   - **Multi-Chain Thoracic Reach Relief**: Above `92%` arm reach, gently shares demand into thoracic yaw (`±2.4°`) and ribcage lateral yield (`±1.0 cm`) without disturbing `< 92%` turns.
+3. **Phase 4C — Opt-In Offline MIT Min-Jerk + Capsule Optimizer (`scripts/optimize_moves.py`)**:
+   - Pure Python + NumPy Nesterov Accelerated Gradient solver minimizing Flash & Hogan (1985) Minimum-Jerk `Σ||Δ³X||²` + choreographic anchor + L/F head/neck/chest capsule barriers + hold-pair lock + clavicle reach limit, with exact endpoint pinning (`0.0000 cm` drift).
+   - Evaluates optimized trajectories through the real headless JS `buildDancerGeometry` rig in `< 2 s` and reports Before/After metrics (`-28%` to `-34%` RMS jerk) plus exact cm knot suggestions for clean `web/src/moves/*.js` edits.
+

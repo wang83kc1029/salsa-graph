@@ -230,13 +230,15 @@ function evaluateFullBarOpenSlotToSideLWrap(u, startSt, endSt, slotFlipped, tr, 
   }
 
   const lCEnd = computeSettlePelvis(fLEnd.R, fLEnd.L, bLEnd);
+  const lMid44 = V.lerp(L_L3, L_R5, 0.44);
+  const lMid56 = V.lerp(L_L3, L_R5, 0.78);
   const lPelvis = evalSplineKeys(u, [
     [0.0000, bLStart.pos],
     [0.0700, V.lerp(bLStart.pos, L_L0, 0.10)],
     [0.1950, V.lerp(bLStart.pos, L_R2, 0.52)],
     [0.3200, V.lerp(L_L3, L_R2, 0.55)],
-    [0.4450, V.lerp(L_L3, L_R5, 0.44)],
-    [0.5625, V.lerp(L_L3, L_R5, 0.78)],
+    [0.4450, [lMid44[0] - bLStart.fwd[0] * 0.06 + bLStart.right[0] * 0.08, 0, lMid44[2] - bLStart.fwd[2] * 0.06 + bLStart.right[2] * 0.08]],
+    [0.5625, [lMid56[0] - bLStart.fwd[0] * 0.06 + bLStart.right[0] * 0.08, 0, lMid56[2] - bLStart.fwd[2] * 0.06 + bLStart.right[2] * 0.08]],
     [0.6900, V.lerp(L_R5, L_L6, 0.46)],
     [0.8200, V.lerp(V.lerp(L_R5, L_L6, 0.46), lCEnd, 0.86)],
     [1.0000, lCEnd],
@@ -376,37 +378,46 @@ function evaluateFullBarOpenSlotToSideLWrap(u, startSt, endSt, slotFlipped, tr, 
   // ---- HANDS: R-R front circular arc -> 360° CCW overhead halo (synced to F's Beat-6 finish!) -> nape drape to F right shoulder; L-L Beat 2 check -> release -> Beat 7 chest catch ----
   const tStart = computeHandTargets(startSt.hands, L, F, startSt.hand_high || 'none', startSt.position);
   const tEnd = computeHandTargets(endSt.hands, L, F, endSt.hand_high || 'none', endSt.position);
+  const dipLNow = computeDancerDip(L, feetL), dipFNow = computeDancerDip(F, feetF);
+  const clampRR = (pt, minY = -99) => clampHandPairClavicle(L, F, dipLNow, dipFNow, pt, 1, 1, 0.625, minY);
 
   const rrStart = tStart.hands['L.R'];
   const rrEnd = tEnd.hands['L.R'];
-  const rrFrontUp = localToWorld(bFStart, 0.32, 1.56, 0.06);
-  const rrSpinStart = [F.pos[0] + bFStart.fwd[0] * 0.22, 1.76, F.pos[2] + bFStart.fwd[2] * 0.22];
+  const fHeadTop = 1.598 + dipFNow * 0.75 + 0.108;
+  const rrFrontUp = localToWorld(bFStart, 0.22, 1.50, -0.22);
+  const rrSpinStart = [F.pos[0] + bFStart.fwd[0] * 0.08 - bFStart.right[0] * 0.14, fHeadTop + 0.145, F.pos[2] + bFStart.fwd[2] * 0.08 - bFStart.right[2] * 0.14];
   const haloPoint = (ht) => {
     // Smooth 360° CCW overhead crown halo clearing Follower's head before draping smoothly to F right shoulder
-    const ang = -Math.PI * 1.94 * smoothstep(ht);
-    const rad = 0.225;
-    const drapeW = smoothstep(clamp((ht - 0.62) / 0.38, 0, 1));
-    const y = 1.77 - 0.29 * drapeW;
+    const ang = -Math.PI * 1.88 * smoother(clamp(ht, 0, 1));
+    const rad = 0.215;
+    const drapeW = smoother(clamp((ht - 0.70) / 0.30, 0, 1));
+    const y = (fHeadTop + 0.145) - 0.20 * drapeW;
     return [
       F.pos[0] + bFStart.fwd[0] * (rad * Math.cos(ang)) + bFStart.right[0] * (rad * Math.sin(ang)),
       y,
       F.pos[2] + bFStart.fwd[2] * (rad * Math.cos(ang)) + bFStart.right[2] * (rad * Math.sin(ang)),
     ];
   };
-  let rrPos;
-  if (u < 0.210) {
-    rrPos = evalSplineKeys(u, [
-      [0.000, rrStart],
-      [0.075, rrFrontUp],
-      [0.150, [F.pos[0] + bFStart.fwd[0] * 0.26, 1.72, F.pos[2] + bFStart.fwd[2] * 0.26]],
-      [0.210, rrSpinStart],
-    ], 0.44);
-  } else if (u < 0.620) {
-    rrPos = haloPoint((u - 0.210) / 0.410);
-  } else {
-    const p = smoother(clamp((u - 0.620) / 0.180, 0, 1));
-    rrPos = V.lerp(haloPoint(1.0), rrEnd, p);
-  }
+  const rrPreArc = evalSplineKeys(u, [
+    [0.000, rrStart],
+    [0.085, rrFrontUp],
+    [0.165, [F.pos[0] + bFStart.fwd[0] * 0.16 - bFStart.right[0] * 0.18, fHeadTop + 0.11, F.pos[2] + bFStart.fwd[2] * 0.16 - bFStart.right[2] * 0.18]],
+    [0.240, rrSpinStart],
+  ], 0.44);
+  const wInHalo = smoother(clamp((u - 0.150) / 0.110, 0, 1));
+  const wOutHalo = smoother(clamp((u - 0.560) / 0.280, 0, 1));
+  const haloPt = haloPoint(clamp((u - 0.180) / 0.460, 0, 1));
+  const drapeArch = Math.sin(Math.PI * clamp((u - 0.560) / 0.280, 0, 1)) ** 2;
+  let rrRaw = V.lerp(V.lerp(rrPreArc, haloPt, wInHalo), rrEnd, wOutHalo);
+  rrRaw = [
+    rrRaw[0] - bFEnd.fwd[0] * (0.07 * drapeArch) + L.right[0] * (0.08 * drapeArch),
+    rrRaw[1] + 0.09 * drapeArch,
+    rrRaw[2] - bFEnd.fwd[2] * (0.07 * drapeArch) + L.right[2] * (0.08 * drapeArch),
+  ];
+  // Strictly C2 min-height floor (zero step cliff!)
+  const haloKeep = wInHalo * (1 - wOutHalo);
+  const minRRY = rrRaw[1] + Math.max(0, (fHeadTop + 0.115) - rrRaw[1]) * (haloKeep * haloKeep);
+  const rrPos = clampRR(rrRaw, minRRY);
 
   // L.L & F.L: Beat 2 waist side-check -> release right after Beat 2 -> Beat 7 chest catch!
   const checkPt = V.lerp(localToWorld(F, 0.22, 1.04, -0.18), localToWorld(L, 0.22, 1.04, -0.02), 0.38);
@@ -425,14 +436,30 @@ function evaluateFullBarOpenSlotToSideLWrap(u, startSt, endSt, slotFlipped, tr, 
 
   const hands = { 'L.R': rrPos, 'F.R': rrPos, 'L.L': llPos, 'F.L': flPos };
   const activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: u >= 0.72 ? 'F.R_shoulder_front' : (rrPos[1] > 1.55 ? 'F.head_above' : 'between_mid'), grip: 'handshake' }];
-  if (checkW > 0.72) activeHolds.push({ pair: ['L.L', 'F.L'], pos: checkPt, place: 'between_low', grip: 'L_under_F' });
-  else if (catchW > 0.72) activeHolds.push({ pair: ['L.L', 'F.L'], pos: tEnd.hands['L.L'], place: 'between_mid', grip: 'L_under_F' });
+  if (checkW > 0.72 && V.len(V.sub(llPos, flPos)) < 0.035) {
+    activeHolds.push({ pair: ['L.L', 'F.L'], pos: V.lerp(llPos, flPos, 0.5), place: 'between_low', grip: 'L_under_F' });
+  } else if (catchW > 0.72 && V.len(V.sub(llPos, flPos)) < 0.032) {
+    activeHolds.push({ pair: ['L.L', 'F.L'], pos: V.lerp(llPos, flPos, 0.5), place: 'between_mid', grip: 'L_under_F' });
+  }
 
-  // Guide L's right elbow cleanly behind F's nape as R-R drapes down onto F's right shoulder (zero head/neck clipping!)
-  const wrapPoleW = smoothstep(clamp((u - 0.580) / 0.180, 0, 1));
-  const armPoleOverrides = wrapPoleW > 0.02
-    ? { 'L.R': { dir: V.add(V.mul(F.fwd, -1.0), [0, 0.24, 0]), weight: wrapPoleW } }
-    : null;
+  // Smooth C2 elbow pole for L.R (overhead scapular -> outward rear drape) + F.R bus-strap clearance during halo entry!
+  const wHaloPole = smoother(clamp((u - 0.10) / 0.12, 0, 1)) * (1 - smoother(clamp((u - 0.58) / 0.18, 0, 1)));
+  const wrapPoleW = smoother(clamp((u - 0.440) / 0.180, 0, 1));
+  const fBusW = smoother(clamp((u - 0.14) / 0.12, 0, 1)) * (1 - smoother(clamp((u - 0.44) / 0.16, 0, 1)));
+  let armPoleOverrides = null;
+  const pOver = computeLeaderOverheadPizzaPole(L, F, dipLNow, 1, rrPos, wHaloPole);
+  const wrapDir = V.norm(V.add(V.mul(L.right, 0.92), V.add([0, 0.12, 0], V.mul(L.fwd, -0.42))));
+  const totalW = clamp((pOver?.weight || 0) + wrapPoleW * 0.92, 0, 0.95);
+  if (totalW > 0.02) {
+    const blendDir = V.norm(V.add(V.mul(pOver?.dir || wrapDir, pOver?.weight || 0), V.mul(wrapDir, wrapPoleW * 0.92)));
+    armPoleOverrides = { 'L.R': { dir: blendDir, weight: totalW } };
+  }
+  if (fBusW > 0.02) {
+    armPoleOverrides = {
+      ...(armPoleOverrides || {}),
+      'F.R': { dir: V.norm(V.add(V.mul(F.fwd, 0.78), V.add([0, -0.56, 0], V.mul(F.right, 0.28)))), weight: fBusW * 0.85 },
+    };
+  }
 
   return { L, F, hands, activeHolds, contacts: [], feetL, feetF, beats: '123567', tr, armPoleOverrides };
 }

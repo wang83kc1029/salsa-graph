@@ -8,6 +8,7 @@
     "moves/follower_turns.js",
     "moves/slot_and_wraps.js",
     "core/scene_evaluator.js",
+    "core/inertializer.js",
     "core/rig_and_ik.js"
   ],
   "ui": [

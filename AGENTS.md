@@ -11,20 +11,22 @@
       - `hand_helpers.js` — Shared deduplicated reach clamps (`clampHandPairClavicle`, `clampHandSingleClavicle`, `clampHandThreeLRT`, `clampHandPairSimple`, `pushOutTorsoXZ`) and spin/Pizza elbow poles (`computeLeaderOverheadPizzaPole`, `computeLeaderSpinFreePole`, `evalLSpinFreeHand`, `computeFollowerPizzaSupportPole`). **Always reuse these instead of copy-pasting local clamp loops!**
       - `footwork.js` — Footwork presets, `evaluatePinnedFootwork`, `buildNominalBodyEvaluator`.
       - `scene_evaluator.js` — Transition helpers, combo carry, full-bar moves, `evaluateStandardMove3D` dispatcher, `evaluateScene3D`, `computePhase3Dynamics`.
-      - `rig_and_ik.js` — Phase 1–2 articulated rig (`buildDancerGeometry`), contractive 8-step `solveArm`, 3D CoM & ZMP.
+      - `inertializer.js` — Phase 4A MIT Critically Damped Spring Inertialization (`computeComboSeamOffset`, `applySceneInertialization`, `buildComboStepEvaluator`) for scrub-safe `C0/C1` Combo seam momentum carryover (grounded feet untouched -> `0.00 cm` ball drift).
+      - `rig_and_ik.js` — Phase 1–2 articulated rig (`buildDancerGeometry`), Phase 4B multi-chain thoracic reach relief (`ArmR > 0.92`) + symmetric Leader & Follower contractive capsule `solveArm` (orthogonal swivel-safe, yielding to explicit `armPoleOverrides`), 3D CoM & ZMP.
     - **Move Family Hand Evaluators (`web/src/moves/`)**:
       - `leader_turns.js` — All Leader Right/Left Turns (Behind-the-Back, Pizza RR/LR, Double Pizza, Pizza Slide, `IMG_1021`, `IMG_3255`, `IMG_2071`, `l_lt_crossed`, `l_lt_shadow_rev_180_to_open`).
       - `follower_turns.js` — All Follower Right/Left Turns (Halo, Hammerlock, Turn-Away, `f_rt_shadow_rev_R`).
       - `slot_and_wraps.js` — CBL, Inside/Outside Turns, Apache, Hair Combs, Sombrero, Hand Switch, stylized Basic.
     - **Browser UI & Audio (`web/src/ui/`)**:
-      - `renderer_3d.js` — 3D camera, projection, canvas renderer & HUD helpers.
+      - `renderer_3d.js` — 3D camera, projection, canvas renderer (with live Phase 4A Combo inertialization & symmetric `partnerPos: sc.F.pos` for Leader) & HUD helpers.
       - `panels_and_graph.js` — Pose Control Bar, Skill Picker, 2D Graph, Inspector & Combo Navigation.
       - `audio_and_app.js` — Salsa Rhythm Machine (FluidR3 GM MIT), RAF loop, search & `initUI`.
 - **Build & validate**: Always run `python3 scripts/build_web.py` after any edit to `data/*.yaml`, `web/template.html`, or `web/src/**/*.js` to regenerate `web/graph-data.json` and standalone `web/index.html`, and verify `VALIDATION PASSED ✓`.
 - **Never edit `web/index.html` or `web/graph-data.json` by hand** — they are generated outputs of `scripts/build_web.py`.
-- **Fast two-tier QA (`scripts/qa_audit.js`)**:
-  - **Inner iteration loop (`< 1–3 s`)**: Run `node scripts/qa_audit.js --move <moveId>` or `--scope pizza` / `--scope lrt` directly against headless `web/src/` while tuning motion.
-  - **Pre-delivery / pre-commit gate**: Run `python3 scripts/build_web.py` → `node scripts/qa_audit.js --scope all` (15/15 Pizza + 48 Turns + 12/12 `0.000 cm` Combos; optional `--parity <golden.json>` for `0.0000 mm` refactor proofs) → Python Playwright multi-angle visual check (`JS errors: []`).
+- **Fast two-tier QA (`scripts/qa_audit.js`) & Phase 4C Offline Optimizer (`scripts/optimize_moves.py`)**:
+  - **Inner iteration loop (`< 1–3 s`)**: Run `node scripts/qa_audit.js --move <moveId>` or `--scope pizza` / `--scope lrt` / `--scope combos` directly against headless `web/src/` while tuning motion.
+  - **Optional offline Min-Jerk polisher (Phase 4C, 100% MIT NumPy)**: Run `python3 scripts/optimize_moves.py --move <moveId>` to compute Minimum-Jerk + multi-capsule clearance diagnostics and exact cm knot suggestions (with `0.0000 cm` endpoint pin) without adding runtime bundle bloat.
+  - **Pre-delivery / pre-commit gate**: Run `python3 scripts/build_web.py` → `node scripts/qa_audit.js --scope all` (15/15 Pizza + 48 Turns + 12/12 `0.000 cm` Combos with Phase 4A `VelJump` velocity continuity audit; optional `--parity <golden.json>` for `0.0000 mm` refactor proofs) → Python Playwright multi-angle visual check (`JS errors: []`).
 
 ## Mandatory 3D Motion & Biomechanics QA Rule & Engineering Guide
 Whenever inspecting, creating, editing, or debugging **any 3D dance animation, footwork, hand trajectory, arm IK, pose layout, or move transition**, you **MUST** read and enforce every quantitative gate, anti-flicker IK invariant, NY On2 Salsa dance principle, Phase 1–3 biomechanics law, and multi-angle Playwright verification step in:

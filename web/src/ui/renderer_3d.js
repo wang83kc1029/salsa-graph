@@ -209,11 +209,29 @@ function render3D() {
   const tc = getThemeColors();
   ctx.fillStyle = tc.bg; ctx.fillRect(0, 0, w, h);
 
-  const scRaw = evaluateScene3D(state.u3d);
+  // Phase 4A: Critically Damped Spring Inertialization across Combo step boundaries (C0/C1 momentum carryover, scrub-safe, feet untouched)
+  const bpmNow = state.bpm || 100;
+  let comboSeam = null;
+  let comboDurSec = 240 / bpmNow;
+  if (state.mode3d === 'combo' && state.activeComboId && state.comboStepIdx > 0) {
+    const prevEv = buildComboStepEvaluator(state.activeComboId, state.comboStepIdx - 1);
+    const curEv = buildComboStepEvaluator(state.activeComboId, state.comboStepIdx);
+    if (prevEv && curEv) {
+      const durPrev = (prevEv.beats * 60) / bpmNow;
+      comboDurSec = (curEv.beats * 60) / bpmNow;
+      const seamKey = `${state.activeComboId}|${state.comboStepIdx}|${bpmNow}`;
+      comboSeam = computeComboSeamOffset(prevEv.evalFn, curEv.evalFn, durPrev, comboDurSec, seamKey);
+    }
+  }
+  const evalRenderScene = (t) => {
+    const base = evaluateScene3D(t);
+    return comboSeam ? applySceneInertialization(base, comboSeam, t, comboDurSec) : base;
+  };
+  const scRaw = evalRenderScene(state.u3d);
   const trKey = scRaw.tr
-    ? `${state.mode3d}|${state.activeComboId}|${state.comboStepIdx}|${scRaw.tr.moveId}|${scRaw.tr.leader567 || ''}|${scRaw.tr.startSt.position}|${scRaw.tr.startSt.hands}|${scRaw.tr.endSt.position}|${scRaw.tr.endSt.hands}|${state.slotFlipped ? 1 : 0}`
+    ? `${state.mode3d}|${state.activeComboId}|${state.comboStepIdx}|${scRaw.tr.moveId}|${scRaw.tr.leader567 || ''}|${scRaw.tr.startSt.position}|${scRaw.tr.startSt.hands}|${scRaw.tr.endSt.position}|${scRaw.tr.endSt.hands}|${state.slotFlipped ? 1 : 0}|${comboSeam ? bpmNow : 0}`
     : null;
-  const p3 = computePhase3Dynamics((t) => evaluateScene3D(t), state.u3d, scRaw, trKey);
+  const p3 = computePhase3Dynamics(evalRenderScene, state.u3d, scRaw, trKey);
   const sc = p3.sc;
   const isFpv = cam.mode === 'leader_fpv';
 
@@ -224,6 +242,7 @@ function render3D() {
     armPoleOverrides: sc.armPoleOverrides,
     headYawOffset: sc.lHeadYawOff || 0,
     chestYawOffset: sc.lChestYawOff || 0,
+    partnerPos: sc.F.pos,
     spinProg: sc.spinProgL || 0,
     dyn: p3.dynL,
   });

@@ -174,8 +174,11 @@ See [`docs/biomechanics-modeling-guide.md`](../../docs/biomechanics-modeling-gui
    - **Permanently-Free-Hand-Only Lag & Horizontal Spin Tuck**: Cache `heldAnySet` across the move; ONLY apply lag/tuck to hands never held (`!heldAnySet.has(k)`), and tuck horizontally at live hand height `pt[1]` (never yanking low hands upward).
    - **Static Pose & Leader POV Compatibility**: Bypass finite differences when `!sc.tr` (maintaining subtle `+1.8°` Latin poise and Cuban hip weight), keep `firstPerson` / `hideHead` / `selfFpv` alpha fade intact, and anchor `Leader POV` eye to `gL.joints.head`.
    - **Winter / de Leva (1996) 3D CoM & ZMP**: Compute multi-segment weighted 3D CoM and floor ZMP (`com - (com.y / 9.81) * a`), visualized via optional `#btn-zmp-toggle` (OFF by default).
-4. **Commercial-Safe Phase 4 Data Governance**:
-   - If calibrating against real MoCap datasets in the future, ONLY `CC BY 4.0`, `Apache 2.0`, `MIT`, `BSD`, `CC0`, or **CMU MoCap (commercial-permitted)** data may be used. Strictly forbid `CC BY-NC`, `NC-ND`, `CC BY-SA`, academic-only datasets, or copyrighted videos/audio.
+4. **Phase 4A/4B/4C — 100% MIT Dynamics, Symmetric IK & Offline Polishing**:
+   - **Phase 4A (`web/src/core/inertializer.js`, MIT Holden 2018)**: Critically Damped Spring Inertialization (`hlBody = 0.140s`, `hlYaw/hlHand = 0.135s`) runs in Combo mode (`stepIdx > 0`), slashing cross-move seam velocity jumps (`VelJump`) by `61%–86%` while leaving grounded feet untouched (`0.000 cm` drift, `LegR <= 0.99`) and keeping held hands midpoint-locked (`Orb = 0.0 cm`). Single-move previews remain 100% unaffected.
+   - **Phase 4B (`web/src/core/rig_and_ik.js`)**: Pass `partnerPos: sc.F.pos` to Leader's `buildDancerGeometry` (both `renderer_3d.js` and `qa_audit.js`). Leader's symmetric contractive capsule `solveArm` smoothly yields via `guardW = 1 - ov.weight` (100% preserving all 15/15 Pizza overrides), projects deflections strictly orthogonal to `(w - sh)` (`orthoPush`) with `dotP < 0` hemisphere safety and `toF`-projected outward direction (never pushing inward toward `L.head` or into `F`), and shares `> 92%` reach demand into subtle thoracic yaw (`±2.4°`) + ribcage yield (`±1.0 cm`).
+   - **Phase 4C (`scripts/optimize_moves.py`, MIT NumPy)**: Opt-in offline Minimum-Jerk + multi-capsule trajectory diagnostic/polisher (`python3 scripts/optimize_moves.py --move <moveId>`) with exact endpoint pinning (`0.0000 cm` seam drift) and zero runtime bundle bloat.
+   - **Commercial-Safe Phase 4 Data Governance**: If calibrating against real MoCap datasets in the future, ONLY `CC BY 4.0`, `Apache 2.0`, `MIT`, `BSD`, `CC0`, or **CMU MoCap (commercial-permitted)** data may be used. Strictly forbid `CC BY-NC`, `NC-ND`, `CC BY-SA`, academic-only datasets, or copyrighted videos/audio.
 
 ---
 
@@ -186,11 +189,11 @@ Use the reusable headless CLI [`scripts/qa_audit.js`](../../scripts/qa_audit.js)
 1. **Tier 1 — Fast Inner Iteration Loop (`< 1–3 s`, run on every tweak)**:
    - Run targeted headless checks without rebuilding or launching Playwright on every micro-edit:
      - `node scripts/qa_audit.js --move <moveId>` (`~0.4 s` per move)
-     - `node scripts/qa_audit.js --scope pizza` (all 15 Pizza Hand variants) or `--scope lrt` (all 22 Leader Turns)
+     - `node scripts/qa_audit.js --scope pizza` (all 15 Pizza Hand variants), `--scope lrt` (all 22 Leader Turns), or `--scope combos` (12 Combos position + Phase 4A `VelJump` continuity)
    - Whenever refactoring or restructuring shared code, capture/compare a golden baseline via `node scripts/qa_audit.js --parity <golden.json>` and assert `maxDiff <= 0.0001 mm`.
 2. **Tier 2 — Pre-Delivery / Pre-Commit Gate (mandatory before finishing)**:
    - **Rebuild & Validate Schema**: Run `python3 scripts/build_web.py` and confirm `VALIDATION PASSED ✓` (bundling all modules in `web/src/manifest.json` into standalone `web/index.html`).
-   - **Full Numerical Suite**: Run `node scripts/qa_audit.js --scope all` and verify 100% PASS across Pizza (15/15), all 48 Turn variants, and all 12 Combos (`0.000 cm` seams), with **zero regressions**.
+   - **Full Numerical Suite**: Run `node scripts/qa_audit.js --scope all` and verify 100% PASS across Pizza (15/15), all 48 Turn variants, and all 12 Combos (`0.000 cm` seams + reduced Phase 4A `VelJump` + `Orb < 2.0 cm` + `LegR <= 0.996`), with **zero regressions**.
    - **Visual Multi-Angle Inspection (Python Playwright)**:
      - Use **Python Playwright** (`playwright.sync_api` — Node Playwright is not installed in this environment).
      - Confirm `JS errors: []` and zero unexpected HUD warning badges across standalone `web/index.html` (Iso, Top, Front, Leader POV, ZMP toggle) AND any active comparison artifact.

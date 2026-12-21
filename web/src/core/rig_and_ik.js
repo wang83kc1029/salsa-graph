@@ -83,10 +83,30 @@ function buildDancerGeometry(basis, role, hands, feet, pal, opts = {}) {
   const hipL = [pelvis[0] - pelvBasis.right[0] * hipDz, anat.hipY + dip - hipDy, pelvis[2] - pelvBasis.right[2] * hipDz];
   const hipR = [pelvis[0] + pelvBasis.right[0] * hipDz, anat.hipY + dip + hipDy, pelvis[2] + pelvBasis.right[2] * hipDz];
 
-  // ---- PHASE 1 & 3: Articulated 3-Segment Spine, Thoracic Counter-Tilt & LIPM Dynamic Lean ----
+  // ---- PHASE 1 & 3 & 4B: Articulated 3-Segment Spine, Thoracic Counter-Tilt, LIPM Lean & Multi-Chain Reach Relief ----
   const chestRoll = -0.62 * pelvRoll;
   const dyn = opts.dyn || null;
-  const chestYawOffTotal = (opts.chestYawOffset || 0) - (role === 'F' ? 0.36 : 0.30) * pelvTwist + (dyn?.chestLagYaw || 0);
+  const wL = hands[role + '.L'], wR = hands[role + '.R'];
+
+  // Phase 4B Multi-Chain Reach Relief (MIT IK.ts / FABRIK-inspired joint distribution):
+  // When either arm approaches high extension (>92% reach), smoothly share 15% of the demand
+  // into gentle thoracic yaw (±2.4 deg) & subtle lateral ribcage yield (±1.0 cm) so elbows stay soft without disturbing <92% turns!
+  const armMaxSpan = anat.upperArm + anat.forearm;
+  const estChestY = anat.chestY + dip * 0.80;
+  const shPreL = localToWorld(basis, 0, estChestY + (anat.shY - anat.chestY), -anat.shHalf + swayLat * 0.34);
+  const shPreR = localToWorld(basis, 0, estChestY + (anat.shY - anat.chestY),  anat.shHalf + swayLat * 0.34);
+  const rPreL = V.len(V.sub(wL, shPreL)) / armMaxSpan;
+  const rPreR = V.len(V.sub(wR, shPreR)) / armMaxSpan;
+  const relW_L = smoother(clamp((rPreL - 0.92) / 0.08, 0, 1));
+  const relW_R = smoother(clamp((rPreR - 0.92) / 0.08, 0, 1));
+  // Rotating chest CW (+yaw) advances left shoulder forward; CCW (-yaw) advances right shoulder forward
+  const toWL_fwd = clamp(V.dot(V.sub(wL, shPreL), basis.fwd) / 0.45, -1, 1);
+  const toWR_fwd = clamp(V.dot(V.sub(wR, shPreR), basis.fwd) / 0.45, -1, 1);
+  const reachYawAssist = (2.4 * DEG) * (relW_L * toWL_fwd - relW_R * toWR_fwd);
+  const reachLatAssist = 0.010 * (relW_R * clamp(V.dot(V.sub(wR, shPreR), basis.right) / 0.35, -1, 1)
+                                + relW_L * clamp(V.dot(V.sub(wL, shPreL), basis.right) / 0.35, -1, 1));
+
+  const chestYawOffTotal = (opts.chestYawOffset || 0) - (role === 'F' ? 0.36 : 0.30) * pelvTwist + (dyn?.chestLagYaw || 0) + reachYawAssist;
   const chestBasis = dancerBasis(basis.pos, basis.yaw + chestYawOffTotal);
   const headBasis  = opts.headYawOffset ? dancerBasis(basis.pos, basis.yaw + opts.headYawOffset) : basis;
 
@@ -94,11 +114,11 @@ function buildDancerGeometry(basis, role, hands, feet, pal, opts = {}) {
   const leanRight = dyn ? dyn.leanRight : 0;
   const axialLift = dyn ? dyn.axialLift : 0;
 
-  const spinePt = (targetY, latFactor, lordosis, leanScale = 1.0) => {
+  const spinePt = (targetY, latFactor, lordosis, leanScale = 1.0, reachLatScale = 0) => {
     const hRel = Math.max(0, targetY - (anat.hipY + 0.025));
     const effH = Math.min(hRel, 0.43) * leanScale;
     const dF = effH * Math.sin(leanFwd) + lordosis;
-    const dR = effH * Math.sin(leanRight);
+    const dR = effH * Math.sin(leanRight) + reachLatAssist * reachLatScale;
     const dY = effH * (Math.cos(leanFwd) * Math.cos(leanRight) - 1) + axialLift * (hRel / 0.45);
     const yDipScale = clamp(1 - hRel * 0.38, 0.72, 1.0);
     return localToWorld(
@@ -109,10 +129,10 @@ function buildDancerGeometry(basis, role, hands, feet, pal, opts = {}) {
     );
   };
 
-  const waist = spinePt(anat.waistY, 0.60, role === 'F' ? 0.018 : 0.008, 1.00);
-  const chest = spinePt(anat.chestY, 0.34, role === 'F' ? 0.006 : 0.004, 1.00);
-  const neck  = spinePt(anat.neckY,  0.24, 0.000, 0.82);
-  const head  = spinePt(anat.headY,  0.16, 0.002, 0.65);
+  const waist = spinePt(anat.waistY, 0.60, role === 'F' ? 0.018 : 0.008, 1.00, 0.35);
+  const chest = spinePt(anat.chestY, 0.34, role === 'F' ? 0.006 : 0.004, 1.00, 1.00);
+  const neck  = spinePt(anat.neckY,  0.24, 0.000, 0.82, 0.65);
+  const head  = spinePt(anat.headY,  0.16, 0.002, 0.65, 0.35);
   const headR = anat.headR;
 
   const shTilt = chestRoll * 0.42;
@@ -121,8 +141,6 @@ function buildDancerGeometry(basis, role, hands, feet, pal, opts = {}) {
   const shOffY = anat.shY - anat.chestY;
   const shL0 = [chest[0] - chestBasis.right[0] * shDz, chest[1] + shOffY - shDy, chest[2] - chestBasis.right[2] * shDz];
   const shR0 = [chest[0] + chestBasis.right[0] * shDz, chest[1] + shOffY + shDy, chest[2] + chestBasis.right[2] * shDz];
-
-  const wL = hands[role + '.L'], wR = hands[role + '.R'];
 
   // ---- PHASE 2: Inman (1944) 2:1 Scapulohumeral Rhythm Dynamic Clavicle ----
   const sternum = [chest[0] + chestBasis.fwd[0] * 0.018, chest[1] + 0.030, chest[2] + chestBasis.fwd[2] * 0.018];
@@ -197,11 +215,72 @@ function buildDancerGeometry(basis, role, hands, feet, pal, opts = {}) {
   const solveArm = (sh, w, rel, sideSign) => {
     let pole = armPole(sh, w, rel, sideSign);
     let arm = solve2BoneIK(sh, w, anat.upperArm, anat.forearm, pole);
-    if (role !== 'F') return arm;
+    const pPos = opts.partnerPos || null;
+
+    if (role === 'L') {
+      // Phase 4B Symmetric Leader Contractive Capsule Avoidance (smoothly yields to per-move armPoleOverrides):
+      // Strictly C2-continuous, rest-silent, and gimbal-safe: projects self-head repulsion strictly orthogonal to (w - sh)
+      // with dotP < 0 hemisphere clamp (impossible to flip 180 deg through L.neck!) + single-pass C2 partner torso deflection!
+      const ov = opts.armPoleOverrides?.['L' + (sideSign < 0 ? '.L' : '.R')];
+      const guardW = 1 - clamp(ov?.weight || 0, 0, 1);
+      if (guardW <= 0.02) return arm;
+      const ownOut = V.mul(chestBasis.right, sideSign);
+      const hiW = smoothstep(clamp((w[1] - 1.38) / 0.24, 0, 1));
+      const uSW = V.norm(V.sub(w, sh));
+      const orthoPush = (vec) => {
+        const perp = V.sub(vec, V.mul(uSW, V.dot(vec, uSW)));
+        if (V.len(perp) < 1e-5) return [0, 0, 0];
+        const uP = V.norm(perp);
+        const dp = V.dot(uP, pole);
+        return dp < 0 ? V.norm(V.sub(uP, V.mul(pole, dp))) : uP;
+      };
+      // 1) Single-pass C2 partner torso clearance for Leader's elbow:
+      // Deflect strictly OUTWARD to Leader's own side + DOWNWARD (never inward along L-F into L's own head!)
+      if (pPos) {
+        const dx = arm.mid[0] - pPos[0], dz = arm.mid[2] - pPos[2];
+        const dP = Math.hypot(dx, dz);
+        const yW = smoother(clamp((arm.mid[1] - 0.80) / 0.12, 0, 1)) * (1 - smoother(clamp((arm.mid[1] - 1.66) / 0.14, 0, 1)));
+        const wP = smoother(clamp((0.268 - dP) / 0.12, 0, 1)) * yW * guardW;
+        if (wP > 1e-6) {
+          const toFx = pPos[0] - basis.pos[0], toFz = pPos[2] - basis.pos[2];
+          const toFLen = Math.hypot(toFx, toFz) || 1;
+          const uToF = [toFx / toFLen, 0, toFz / toFLen];
+          const intoF = Math.max(0, ownOut[0] * uToF[0] + ownOut[2] * uToF[2]);
+          const outSafe = [ownOut[0] - uToF[0] * (1.25 * intoF), 0, ownOut[2] - uToF[2] * (1.25 * intoF)];
+          const safeAway = orthoPush([
+            outSafe[0] * 0.78 - uToF[0] * 0.28,
+            -0.64 + 0.18 * hiW,
+            outSafe[2] * 0.78 - uToF[2] * 0.28,
+          ]);
+          if (V.len(safeAway) > 1e-5) {
+            pole = V.norm(V.lerp(pole, safeAway, 0.72 * wP));
+            arm = solve2BoneIK(sh, w, anat.upperArm, anat.forearm, pole);
+          }
+        }
+      }
+      // 2) Post-guard self-head clearance (forearm + upper arm) so partner deflection can NEVER push L.arm into L.head!
+      for (let it = 0; it < 4; it++) {
+        const vF = segClosestVec(arm.mid, arm.end, head);
+        const vU = segClosestVec(sh, arm.mid, head);
+        const dF = V.len(vF), dU = V.len(vU);
+        const vMin = dU < dF ? vU : vF;
+        const dMin = Math.min(dF, dU);
+        const xH = clamp((0.215 - dMin) / 0.085, 0, 1);
+        if (xH > 0) {
+          const dirC = dMin > 1e-4 ? V.mul(vMin, 1 / dMin) : ownOut;
+          const away = orthoPush([dirC[0] + ownOut[0] * 0.35, dirC[1] * 0.75 - 0.14 * (1 - hiW), dirC[2] + ownOut[2] * 0.35]);
+          if (V.len(away) > 1e-5) {
+            pole = V.norm(V.lerp(pole, away, 0.25 * xH * xH * guardW));
+            arm = solve2BoneIK(sh, w, anat.upperArm, anat.forearm, pole);
+          }
+        }
+      }
+      return arm;
+    }
+
     // Exact minimal swivel refinement for Follower using strictly contractive C1/C2 gradient-flow potential (Khatib 1986):
     // Quadratic barrier w(d) = clamp((0.245 - d)/0.105, 0, 1)^2 integrated over 8 small steps (alpha=0.30, Lipschitz < 1)
     // guarantees monotonic convergence with ZERO over-relaxation overshoot, ZERO `break` cliff, and ZERO elbow jitter!
-    const pPos = opts.partnerPos || null;
     const headRepel = (vSeg) => {
       const d = V.len(vSeg);
       const x = clamp((0.245 - d) / 0.105, 0, 1);
