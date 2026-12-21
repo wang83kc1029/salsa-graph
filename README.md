@@ -31,4 +31,10 @@ python3 scripts/build_web.py
 python3 scripts/build_web.py --public
 ```
 
-Open `web/index.html` directly in any browser to inspect 4-hand node poses in 3D, chain moves via the two-stage command menu, highlight rare/unfamiliar patterns, and play full combos step-by-step.
+Open `web/index.html` directly in any browser to inspect 4-hand node poses in 3D, chain moves via the two-stage command menu, toggle optional ZMP floor balance physics, highlight rare/unfamiliar patterns, and play full combos step-by-step.
+
+## 3D Biomechanics & Engineering Documentation
+
+- [`docs/biomechanics-modeling-guide.md`](docs/biomechanics-modeling-guide.md) — Research synthesis (3D Cuban Motion, 3-segment spine isolation, Inman 2:1 scapulohumeral clavicle, articulated Heel-Ball-Toe footwork, 5-point Savitzky-Golay LIPM/ZMP balance, chest-level partner admittance), architecture map, anti-flicker lessons, and commercial-safe Phase 4 dataset policy.
+- [`.agents/rules/salsa-3d-motion-qa.md`](.agents/rules/salsa-3d-motion-qa.md) — Quantitative collision/smoothness gates, NY On2 technique invariants, and automated verification SOP.
+- [`AGENTS.md`](AGENTS.md) — Project build workflow and agent coding guidelines.

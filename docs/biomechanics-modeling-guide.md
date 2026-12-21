@@ -1,0 +1,74 @@
+# Salsa On2 Biomechanics & Humanoid Motion Modeling Guide (`salsa-graph`)
+
+This engineering guide captures the **dance biomechanics research**, **humanoid robotics control theory**, **exact mathematical models**, **anti-flicker IK invariants**, and **commercial-safe data governance** implemented in [`web/template.html`](../web/template.html) and [`data/primitives.yaml`](../data/primitives.yaml). It is designed so future engineers and AI agents can quickly extend moves while preserving authentic, physically grounded NY On2 (Eddie Torres) partnerwork.
+
+---
+
+## 1. Research Foundations (Clean-Room Synthesis)
+
+Every kinetic layer in our 3D engine maps directly to peer-reviewed dance biomechanics and humanoid robotics principles (implemented clean-room from first principles — zero third-party MoCap clips or non-commercial assets):
+
+| Domain | Key Source / Principle | Core Biomechanical Insight | Implementation in `web/template.html` |
+| :--- | :--- | :--- | :--- |
+| **3D Cuban Motion** | Centrone et al. (2024) — *3D Latin Hip Kinematics* | Cuban hip action is **knee-driven**, not isolated hip wiggling: straightening the supporting knee elevates that hip (`pelvRoll`) while posterior pelvic twist (`pelvTwist`) leads the standing side. | [`buildDancerGeometry`](../web/template.html) — `obliqDrive`, `twistDrive`, `pelvRoll` (`±8.5° F / ±5.0° L`), `pelvTwist` (`±13.5° F / ±8.5° L`), lateral weight sway `swayLat`. |
+| **Trunk & Head Isolation** | Japanese Champion Latin Trunk/Head Study (2026) | Skilled Latin dancers decouple the ribcage from the pelvis via **thoracic counter-tilt** and **rotational attenuation**, keeping the head calm and level over the spine. | 3-segment spine (`pelvis → waist → chest → neck → head`) with lumbar S-curve lordosis, `chestRoll = -0.62 * pelvRoll`, yaw attenuation `-0.36/-0.30 * pelvTwist`, cervical stabilization (`neck 0.82`, `head 0.65`). |
+| **Spiral Turn Mechanics** | Guo et al. (2026, *PLOS ONE*) — *Rumba Spiral Turn* | In-place 360° Latin turns exhibit a **biphasic pelvic obliquity wave** coupled to spin progression while the rotational axis pulls strictly vertical over the grounded ball of foot. | `spiralObliq` (`4.2° F / 2.6° L * sin(2π·spinProg)·smoother(sin(π·spinProg))`) + `spinVertF = 1 - 0.90 * spinW` + `0.00 cm`-drift `ballA` pivot (`BALL_OFF = 0.075`). |
+| **Spotting & Dissociation** | Yoshida et al. (2022) — *World Champion Spin Dissociation* | Head lags torso on turn entry, whips rapidly across the back half (`115°–235°`), and re-acquires partner early; ribcage gently leads hips through Beat 3. | `evalSpotOffset` in [`evaluateStandardMove3D`](../web/template.html) for Follower Right/Left Turns (`±65°`) and Leader 360° Turns (`±60°`), plus `fChestYawOff` (`±12°`) & `lChestYawOff` (`±9°`). |
+| **Scapulohumeral Rhythm** | Inman et al. (1944) — *2:1 Glenohumeral-Scapular Coupling* | Above `30°` arm elevation, roughly one-third of lift comes from clavicle/scapula elevation and slight inward arc; forward reaches protract while behind-back wraps retract and drop. | `solveClavicle` (`sternum → shL/shR`): `+3.6 cm` lift, `-1.4 cm` inward arc, `+2.4 cm` forward protraction, `-1.8 cm / -0.8 cm` behind-back retraction (Hammerlock), subtle contralateral Cuban ripple. |
+| **Articulated Foot, Relevé & Knee Alignment** | Mambo/Salsa Cuban Knee Mechanics & Inner-Knee Brush | True ankle sits `~5.2 cm` above floor; weighted/standing Cuban leg & relevé pivot leg straighten cleanly (`~168°`) while the unweighted/stepping leg flexes (`~128°–148°`); knees track cleanly ahead without bow-legged `<>` splay, and Follower collects knees gently inward during spins ("夾膝／刷腿收軸心"). | `legSeg = 0.438 F / 0.443 L`, `safeLegReach = 0.9945`, leg `solve2BoneIK(..., 0.997)`, `releveLift = 1.15× spinHL`, `freeSpinPeel`, `buildFootSpec`, ankle-separation-scaled `kneePoleFor` (`brushSepW`), articulated 4-segment foot (`ankle → heel → ball → toe`), `0.00 cm` ball-of-foot pivot. |
+| **Anthropometry & BSIPs** | Winter (2009) & de Leva (1996) — *Body Segment Inertial Parameters* | Distinct Leader/Follower shoulder-to-hip ratios, waist taper, head radius, and segment mass fractions (`Head 8.1%`, `Upper Trunk 30.7%`, `Lower Trunk 19.0%`, `Arms 5.0%×2`, `Thighs 10.0%×2`, `Shanks 6.1%×2`). | [`getRoleAnat`](../web/template.html) + multi-segment weighted 3D Center of Mass (`com`) & Zero-Moment Point (`zmp`). |
+| **Centroidal Balance (LIPM / ZMP)** | Kajita et al. (LIPM/ZMP/DCM); Zhang et al. (2026, *Kuavo 4Pro*) | Dynamic acceleration requires leaning the upper trunk subtly into linear acceleration (`atan2(a, g)`) while pulling strictly upright during fast spins; trajectories must be smooth over a ~90 ms inertia horizon (`~4 Hz` trunk cutoff). | [`computePhase3Dynamics`](../web/template.html): 5-point Savitzky-Golay velocity & quadratic acceleration (`h = 0.052` half-bar / `0.030` full-bar at `150 BPM`), `tanh`-bounded LIPM lean, vertical spin-axis alignment, floor ZMP diamond & support polygon. |
+| **Partner Admittance Frame** | Chen et al. (2015, Georgia Tech) — *Physical HRI Partner Dancing* | Lead-follow connection acts as a compliant **spring-damper** at chest/waist frame height, absorbing relative velocity (`vSep`) cleanly while overhead turns remain feather-light. | `baseBreath = 1.1 cm * tanh(...)` scaled by `lowW = 1 - smoother((y - 1.38) / 0.16)` (identically `0` overhead!) applied identically to connected `hands`, with `activeHolds3` re-anchored to live filtered midpoints (`0.00 cm` orb drift). |
+| **Musculoskeletal Inertia, Minimum-Jerk & Contractive Potential** | Flash & Hogan (1985) Minimum-Jerk; Hatze (1977) Neuromuscular Dynamics; Khatib (1986) Artificial Potential Fields | Human limb motions follow bell-shaped zero-endpoint-velocity profiles, pass through ~30–40 ms neuromuscular inertia (no >6 Hz tremors), compress elastically near tendon limits, and avoid body collision via smooth strictly contractive gradients without chatter. | `softLimit` (`tanh` reach limit), `softCapAngle` (`~272°` ear-side halo peel-off) + 60/40 Minimum-Jerk/raised-cosine descent (`u = 0.62–0.99`), zero-phase 5-pt binomial inertial hand filter (`[1,4,6,4,1]/16`, `hM = 0.015/0.009`), and 8-step contractive quadratic-potential `solveArm` (`d0 = 0.245m`, `alpha = 0.30`). |
+
+---
+
+## 2. Layered 3D Engine Architecture (`web/template.html`)
+
+The motion pipeline runs as four cleanly separated, deterministic stages:
+
+1. **Macro Path & Pinned Footwork (`buildNominalBodyEvaluator`, `evaluatePinnedFootwork`, `data/primitives.yaml`)**:
+   - Solves exact NY On2 3-step half-bars (`1-2-3-[4]` / `5-6-7-[8]`) with zero foot sliding (`0.00 cm` ball-of-foot drift on 360° spins via `BALL_OFF = 0.075`).
+   - Preserves dedicated choreography paths: `IMG_0868`, `IMG_1021` (including `RR/LL → LL/RR` staggered dual-halo), `IMG_2071`, `Rev. Shadow`, `open_slot_to_side_L_wrap_8beat`, `outside_turn_side_L_LL`, and cooperative Hammerlock closing (`closeShift`).
+   - Enforces Beat 4 rear-left finishing poise (`frtPoiseB` & `CEnd`) so Follower is always balanced for Beat 5.
+2. **Partnerwork Hand Choreography & Spotting (`evaluateStandardMove3D`)**:
+   - Computes 4-hand world trajectories (`L.L`, `L.R`, `F.L`, `F.R`) with `softLimit` elastic reach compression, `activeHolds`, `contacts`, `armPoleOverrides`, 360° spotting (`fHeadYawOff / fChestYawOff / lHeadYawOff / lChestYawOff`), and spin progress (`spinProgF / spinProgL`).
+   - **Early ear-side overhead peel-off** (`softCapAngle` at `~272°` F's stationary left ear = L's right on RT, `-272°` mirror on LT) + human-paced Minimum-Jerk bell descent (`u = 0.62–0.99` RT / `0.68–0.99` LT), staggered dual-halo (`R-R` first over crown, `L-L` low underneath then second over crown), smooth 4-key Hammerlock waist-wrap, poised Follower-frame Beat 2.5 Left Turn release, and live-hand anchored `activeHolds` (`0.00–1.4 cm` orb lock).
+3. **Phase 3 Centroidal Dynamics & Neuromuscular Filter (`computePhase3Dynamics`)**:
+   - Zero-phase 5-point Savitzky-Golay filter over `evaluateScene3D` (bypassed automatically in Static Pose mode `!sc.tr`; caches `heldAnySet` per transition for 60 FPS performance).
+   - Zero-phase 5-point binomial musculoskeletal inertial hand filter (`[1, 4, 6, 4, 1]/16`, `hM = 0.015/0.009`, tapered by `edgeW`), outputting `dynL / dynF` (`v, a, omegaY, spinW, leanFwd, leanRight, axialLift, chestLagYaw`), frame-compliant `hands`, and live-midpoint-anchored `activeHolds3` / `contacts3`.
+4. **Phase 1–3 Articulated Rig & Anti-Flicker IK (`getRoleAnat`, `buildDancerGeometry`, `solveArm`)**:
+   - Computes Phase 1 Cuban Motion + 3-segment spine + anatomical straight-standing vs. bent-stepping leg kinematics (`legSeg = 0.438 F / 0.443 L`, `releveLift = 1.15× spinHL`, `safeLegReach = 0.9945`, leg `solve2BoneIK(..., 0.997)`), Phase 2 2:1 dynamic clavicle + 5.2 cm articulated Heel-Ball-Toe foot + straight midline knee tracking & ankle-separation-scaled Follower inner-knee brush (`brushSepW`), and Phase 3 LIPM lean + cervical stabilization + Winter/de Leva 3D CoM & ZMP.
+   - Runs Follower **bus-strap (`搭公車拉拉環`)** IK + strictly contractive 8-step quadratic-potential self-head clearance (`d0 = 0.245m`, `alpha = 0.30`, summing forearm + upper-arm without `dFore <= dUp` branch switching or `break` cliffs) + single-pass C2 partner deflection (`0.275m / 0.76`, `dotP < 0`), plus Leader forward-vs-self `leadOverW` overhead arch (`+0.44` over Follower, `0.00` over own head on Pizza Turns) with `dotP < 0` safe head avoidance.
+   - Preserves `firstPerson` / `hideHead` / `selfFpv` alpha fade for `Leader POV` camera (`computeActiveCam` locks directly onto `gL.joints.head`), plus optional `#btn-zmp-toggle` floor ZMP / Support Polygon visualization.
+
+---
+
+## 3. Hard-Won Engineering Pitfalls (Do Not Re-Introduce!)
+
+1. **Never use raw 3-point finite differences (`du = 0.02`) for LIPM acceleration**:
+   - Raw 2nd differences amplify tiny `3 mm` Catmull-Rom curvature kinks at step landings into `5 m/s²` spikes, saturating torso lean and throwing ZMP `19 cm` out of the base of support. Always use the 5-point Savitzky-Golay quadratic filter (`h = 0.052` / `0.030`) with `aCap = 3.6 m/s²` and `tanh` saturation.
+2. **Never use over-long `legSeg` (`0.452m`), low `safeLegReach` (`0.974`), or unconditional `±14°` outward knee turnout**:
+   - `hipY - ankleY = 0.864m` vs. `2 × 0.452 = 0.904m` forced a permanent `126°–153°` squat (even worse `136°` on relevé spins!), and `±14°` outward turnout bowed bent Follower spin knees out to `32.5 cm` (`+10 cm` wider than hips, ugly `<>` O-leg silhouette). Keep `legSeg = 0.438 F / 0.443 L`, `safeLegReach = 0.9945`, leg `solve2BoneIK(..., 0.997)`, `releveLift = 1.15× spinHL`, and Follower inner-knee brush scaled by `brushSepW` (so tight Left Turn crossings never overlap!).
+3. **Never use a `dFore <= dUp` switch or high-gain `break` loop in `solveArm`**:
+   - Switching discontinuously between forearm and upper-arm repulsion inside a `break`-gated loop with step gain `1.15–1.80` triggers a nonlinear **fold-bifurcation oscillation (`> 2,000 m/u²` elbow jitter)** on `f_rt_R[RR → RR]`. Always sum BOTH segments smoothly (`fFore + fUp`) with a strictly contractive quadratic barrier (`w = x^2`, `8` fixed steps × `0.30`, Lipschitz `< 1`).
+4. **Never circle CW Right Turn halos back across Follower's forehead to `360°` or delay `minY` release until `u = 0.76`**:
+   - Dragging the hand to `360°` and holding `minY` high until `u = 0.76` causes a late `5.63 m/u` plunge straight down her face. Soft-cap the halo at `~272°` (F's stationary left ear = L's right side) with `minYW = wIn * (1 - wOut)^3` and a spacious `u = 0.62–0.99` bell descent (`~3.5 m/u`).
+5. **Never switch a hand between "held" and "free" Phase 3 branches mid-move, or hardcode spin-tuck height**:
+   - Fade spring-damper smoothly to `0` above `y = 1.38–1.54 m`, apply free-hand lag/tuck ONLY to hands never held (`!heldAnySet.has(k)`), and tuck horizontally at live `pt[1]`.
+6. **Never let Leader's `pHigh.y` cross zero collinearly during self-turns (Pizza Turns) or drag a world-space released hand through Follower's spinning torso**:
+   - Scale Leader's `pHigh.y` by `leadOverW = smoothstep((rel - 0.12) / 0.18)` with `rawAway.y <= -0.08` and `dotP < 0`. On Follower Left Turns, release Follower's free hand swiftly (`0.11` window) to a Follower-frame chest poise `(0.25, 1.22, ±0.07)` so her free elbow never flips 180° at 180° rotation.
+7. **Never anchor `activeHolds` to static `tEnd.activeHolds` before hands finish descending**:
+   - Always position primary orbs on live hands (re-anchored post-filter in `computePhase3Dynamics`), and only attach a secondary re-catch orb once the two hands converge within `< 3.0 cm`.
+8. **Never fake partner reach by shoving Leader's pelvis ahead of both planted ankles (`C3 + 0.18 * fwd`) or planting Beat 3 beside Beat 2**:
+   - Keeping `PA2 = fEnd.L = -8 cm` while shifting `C3` forward `+18 cm` created a `+19.2 cm` forward pelvis overhang (both legs tilted `+12°` forward from side view), placed Beat 3 left foot beside/behind Beat 2 right foot (`-2.5 to -5.5 cm`), squeezed Left Turn `BodyDist` down to `35.6 cm`, and forced a `-20 cm` backward recoil on Beat 4. Always gain reach through authentic footwork: compact Beat 1–2 back steps anchored in slot frame `b0` (`et2_f_right_turn_123: [0.025, -0.06, 0.13]`, `et2_f_left_turn_123: [0.00, -0.10, 0.07]`, `extraApproachL = 0`), a genuine Beat 3 forward-left diagonal step (`PA2.x - PB1.x = +17–19 cm`, matching Basic), and balanced pelvis transfer strictly behind `PA2` (`V.lerp(PB1, PA2, 0.89)`, `computeSettlePelvis` threshold `0.30`).
+
+---
+
+## 4. Commercial-Safe Phase 4 Data Policy & Corpus
+
+If future work calibrates kinematics or trains motion priors on real human motion capture (**Phase 4**), enforce strict commercial IP hygiene:
+
+- **Permitted licenses ONLY**: `CC BY 4.0`, `Apache 2.0`, `MIT`, `BSD`, `CC0`, and **CMU Graphics Lab MoCap** (explicitly permits commercial use with attribution).
+- **Strictly PROHIBITED** (never download, ingest, or train on): `CC BY-NC` / `CC BY-NC-ND` (e.g., LAFAN1, Bandai Namco), `CC BY-SA` share-alike (e.g., Eyes Japan), academic/non-commercial-only datasets (e.g., SFU MoCap, AMASS academic bodies, InterDance, DD100, CoMPAS3D, Motorica), Mixamo exports, and copyrighted AIST/YouTube videos or audio tracks.
+- **Curated Project Drive Corpus**: `10.09 GB` across 12 verified commercial-safe kinematic datasets (including PLOS ONE 2026 Rumba Spiral Turn, CMU MoCap BVH Subjects 060/061 Salsa, AIST++ 3D skeletal annotations without video/audio, Zenodo DeepDance MoCap-only with `.wav` stripped, OpenSim turning/GRF/trunk-lean/upper-limb shoulder kinematics) is archived in the project Google Drive folder `Salsa/Phase4_Commercial_Biomechanics_Datasets` with a complete `MANIFEST_LICENSES.md` audit trail.
