@@ -5474,7 +5474,7 @@ function buildDancerGeometry(basis, role, hands, feet, pal, opts = {}) {
     ];
   };
   const eyeL = facePt(0.026, -0.040), eyeR = facePt(0.026, 0.040);
-  const mouthPts = [-1, -0.5, 0, 0.5, 1].map(t => facePt(-0.019 - (1 - t * t) * 0.028, t * 0.048));
+  const mouthPts = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].map(t => facePt(-0.019 - (1 - t * t) * 0.028, t * 0.048));
   const roleTagPos = [head[0], head[1] + 0.185, head[2]];
 
   const prims = [];
@@ -5774,12 +5774,12 @@ function render3D() {
     } else if (pr.type === 'face') {
       const pp = project3D(pr.p, w, h);
       if (!pp) continue;
-      const pEyeL = project3D(pr.eyeL, w, h), pEyeR = project3D(pr.eyeR, w, h);
-      const pMouth = pr.mouthPts.map(pt => project3D(pt, w, h));
-      const dHead = V.len(V.sub(pr.p, activeCam.eye));
-      const dEyeL = V.len(V.sub(pr.eyeL, activeCam.eye));
-      const dEyeR = V.len(V.sub(pr.eyeR, activeCam.eye));
-      if (pEyeL && pEyeR && dEyeL < dHead && dEyeR < dHead) {
+      // True 3D sphere-horizon visibility per feature: near eye & front half of smile remain visible in side profile!
+      const isFront = (pt) => V.dot(V.sub(pt, pr.p), V.sub(activeCam.eye, pt)) > -0.002;
+      const pEyeL = isFront(pr.eyeL) ? project3D(pr.eyeL, w, h) : null;
+      const pEyeR = isFront(pr.eyeR) ? project3D(pr.eyeR, w, h) : null;
+      const pMouth = pr.mouthPts.map(pt => (isFront(pt) ? project3D(pt, w, h) : null));
+      if (pEyeL || pEyeR || pMouth.filter(Boolean).length >= 2) {
         drawList.push({ ...pr, pp, pEyeL, pEyeR, pMouth, z: pp.z - 0.14, order, alpha: 1 });
       }
     } else {
@@ -5824,17 +5824,23 @@ function render3D() {
         ctx.beginPath(); ctx.arc(d.pp.x, d.pp.y, rr, 0, Math.PI * 2); ctx.fill();
       }
     } else if (d.type === 'face') {
-      const eyeScale = (d.pEyeL.scale + d.pEyeR.scale) * 0.5;
+      const eyeScale = (d.pEyeL && d.pEyeR) ? (d.pEyeL.scale + d.pEyeR.scale) * 0.5 : (d.pEyeL ? d.pEyeL.scale : (d.pEyeR ? d.pEyeR.scale : d.pp.scale));
       const er = clamp(0.014 * eyeScale, 1.6, 18);
       ctx.fillStyle = d.col;
-      ctx.beginPath(); ctx.arc(d.pEyeL.x, d.pEyeL.y, er, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(d.pEyeR.x, d.pEyeR.y, er, 0, Math.PI * 2); ctx.fill();
-      if (d.pMouth.every(Boolean)) {
-        ctx.strokeStyle = d.col; ctx.lineWidth = clamp(0.011 * eyeScale, 1.5, 11); ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(d.pMouth[0].x, d.pMouth[0].y);
-        for (let i = 1; i < d.pMouth.length; i++) ctx.lineTo(d.pMouth[i].x, d.pMouth[i].y);
-        ctx.stroke();
+      if (d.pEyeL) { ctx.beginPath(); ctx.arc(d.pEyeL.x, d.pEyeL.y, er, 0, Math.PI * 2); ctx.fill(); }
+      if (d.pEyeR) { ctx.beginPath(); ctx.arc(d.pEyeR.x, d.pEyeR.y, er, 0, Math.PI * 2); ctx.fill(); }
+      ctx.strokeStyle = d.col; ctx.lineWidth = clamp(0.011 * eyeScale, 1.5, 11); ctx.lineCap = 'round';
+      let drawingMouth = false;
+      ctx.beginPath();
+      for (const mp of d.pMouth) {
+        if (mp) {
+          if (!drawingMouth) { ctx.moveTo(mp.x, mp.y); drawingMouth = true; }
+          else ctx.lineTo(mp.x, mp.y);
+        } else {
+          drawingMouth = false;
+        }
       }
+      ctx.stroke();
     } else if (d.type === 'roletag') {
       ctx.font = `bold ${Math.max(10, Math.min(13, 0.08 * d.pp.scale))}px ui-sans-serif, system-ui`;
       ctx.textAlign = 'center'; ctx.fillStyle = d.col;
