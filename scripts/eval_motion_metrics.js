@@ -29,7 +29,7 @@ const { execSync } = require('child_process');
 const REPO_ROOT = path.resolve(__dirname, '..');
 const PAL_DUMMY = { skin: '', torso: '', limb: '', head: '', pants: '', accent: '' };
 
-const AXES = ['handSelf', 'footSelf', 'handNat', 'footNat', 'partnerClip', 'jit'];
+const AXES = ['handSelf', 'footSelf', 'handNat', 'footNat', 'partnerClip', 'jit', 'balance'];
 const AXIS_LABELS = {
   handSelf: '1.手自穿模',
   footSelf: '2.腳自穿模',
@@ -37,9 +37,10 @@ const AXIS_LABELS = {
   footNat: '4.腳自然度',
   partnerClip: '5.雙人碰撞',
   jit: '6.閃爍跳針',
+  balance: '7.重心平衡',
 };
 
-// 66 Canonical Culprit Body-Part Definitions (ID -> [label, format])
+// 72 Canonical Culprit Body-Part Definitions (ID -> [label, format])
 const PART_DEFS = [
   ['正常無異常', 'none'],            // 0
   // --- 0: handSelf ---
@@ -115,6 +116,13 @@ const PART_DEFS = [
   ['右臂朝背後反折', 'pct'],         // 63 (handNat)
   ['左前臂擦碰自己腰側', 'cm02'],    // 64 (handSelf)
   ['右前臂擦碰自己腰側', 'cm02'],    // 65 (handSelf)
+  // --- Wide 3D Torso Volume & Balance / Posture ---
+  ['左臂穿過自己腰腹', 'cm02'],      // 66 (handSelf)
+  ['右臂穿過自己腰腹', 'cm02'],      // 67 (handSelf)
+  ['左臂穿過舞伴腰腹', 'cm02'],      // 68 (partnerClip)
+  ['右臂穿過舞伴腰腹', 'cm02'],      // 69 (partnerClip)
+  ['軀幹過度歪斜/前傾', 'deg'],      // 70 (balance)
+  ['重心偏離支撐腳失衡', 'cm02'],    // 71 (balance)
 ];
 
 function encodeRaw(val, fmt) {
@@ -210,6 +218,60 @@ function segSegDist(a, b, c, d) {
   const sc = Math.abs(sN) < 1e-8 ? 0 : sN / sD;
   const tc = Math.abs(tN) < 1e-8 ? 0 : tN / tD;
   return Math.hypot(w[0] + sc * u[0] - tc * v[0], w[1] + sc * u[1] - tc * v[1], w[2] + sc * u[2] - tc * v[2]);
+}
+
+function ptSegDistXZ(p, a, b) {
+  const abx = b[0] - a[0], abz = b[2] - a[2];
+  const l2 = abx * abx + abz * abz;
+  let t = 0;
+  if (l2 > 1e-8) t = Math.max(0, Math.min(1, ((p[0] - a[0]) * abx + (p[2] - a[2]) * abz) / l2));
+  return Math.hypot(p[0] - (a[0] + t * abx), p[2] - (a[2] + t * abz));
+}
+
+/**
+ * Wide 3D anatomical torso ellipsoid clearance (cm, normalized so 10.0 = skin boundary).
+ * Eliminates blind spot where an arm slices horizontally through the lateral belly/flank
+ * outside a narrow spine-center circle.
+ */
+function segTorsoVolCm(p1, p2, tj, sMin = 0.0) {
+  const up = sub(tj.chest, tj.pelvis);
+  const torsoH = len3(up);
+  if (torsoH < 0.05) return 99;
+  const uU = [up[0] / torsoH, up[1] / torsoH, up[2] / torsoH];
+  const shV = sub(tj.shR, tj.shL);
+  const shU = dot(shV, uU);
+  const rRaw = [shV[0] - shU * uU[0], shV[1] - shU * uU[1], shV[2] - shU * uU[2]];
+  const rL = len3(rRaw);
+  if (rL < 0.05) return 99;
+  const uR = [rRaw[0] / rL, rRaw[1] / rL, rRaw[2] / rL];
+  const uF = [
+    uU[1] * uR[2] - uU[2] * uR[1],
+    uU[2] * uR[0] - uU[0] * uR[2],
+    uU[0] * uR[1] - uU[1] * uR[0],
+  ];
+  const hipHW = Math.max(0.095, 0.5 * dist3(tj.hipL, tj.hipR));
+  const shHW = Math.max(0.140, 0.5 * dist3(tj.shL, tj.shR));
+  let best = 99;
+  const STEPS = 10;
+  for (let k = 0; k <= STEPS; k++) {
+    const s = sMin + (1 - sMin) * (k / STEPS);
+    const px = p1[0] + s * (p2[0] - p1[0]) - tj.pelvis[0];
+    const py = p1[1] + s * (p2[1] - p1[1]) - tj.pelvis[1];
+    const pz = p1[2] + s * (p2[2] - p1[2]) - tj.pelvis[2];
+    const h = px * uU[0] + py * uU[1] + pz * uU[2];
+    const hf = h / torsoH;
+    if (hf < -0.05 || hf > 1.03) continue;
+    const hClamped = Math.max(0, Math.min(1, hf));
+    const lat = px * uR[0] + py * uR[1] + pz * uR[2];
+    const fwd = px * uF[0] + py * uF[1] + pz * uF[2];
+    const halfW = hipHW * 1.02 + (shHW * 0.84 - hipHW * 1.02) * hClamped;
+    const halfD = 0.088 + 0.010 * hClamped;
+    const eR = Math.hypot(lat / halfW, fwd / halfD);
+    // Normalize so 10.0 cm = touching anatomical torso surface, < 10.0 = arm centerline inside torso volume
+    const effCm = eR * 10.0;
+    if (effCm < best) best = effCm;
+  }
+  return best;
 }
 
 function angleDeg(a, b, c) {
@@ -323,10 +385,10 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
     frames.push({ u, beat: startBeat + u * totalBeats, sc, gL, gF });
   }
 
-  const makeRoleRaw = () => ({ handSelf: [], footSelf: [], handNat: [], footNat: [], partnerClip: [], jit: [], tot: [] });
+  const makeRoleRaw = () => ({ handSelf: [], footSelf: [], handNat: [], footNat: [], partnerClip: [], jit: [], balance: [], tot: [] });
   const rawL = makeRoleRaw(), rawF = makeRoleRaw(), rawBoth = makeRoleRaw();
   let topGlobal = { sev: 0, who: '', pid: 0, val: 0, beat: 0 };
-  const phys = { sl: 999, cr: 999, sp: 0, hd: 999, ob: 0, sn: 0, pl: 999 };
+  const phys = { sl: 999, cr: 999, sp: 0, hd: 999, ob: 0, sn: 0, pl: 999, bal: 0, tilt: 0 };
 
   for (let i = 0; i <= N; i++) {
     const { sc, gL, gF, beat } = frames[i];
@@ -398,6 +460,8 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
       const elbCapR = j.elbR[1] < j.chest[1] - 0.10 ? 0.58 : 1.0;
       phys.hd = Math.min(phys.hd, dHeadOwnL, dHeadOwnR);
 
+      const dVolOwnL = Math.min(segTorsoVolCm(j.elbL, j.handL, j, 0.0), segTorsoVolCm(j.shL, j.elbL, j, 0.45));
+      const dVolOwnR = Math.min(segTorsoVolCm(j.elbR, j.handR, j, 0.0), segTorsoVolCm(j.shR, j.elbR, j, 0.45));
       const cHandSelf = pickMax([
         { sev: ramp(dHeadOwnL, 14.5, 4.5), pid: 1, val: dHeadOwnL },
         { sev: ramp(dHeadOwnR, 14.5, 4.5), pid: 2, val: dHeadOwnR },
@@ -405,6 +469,8 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
         { sev: ramp(dUpNeckR, 12.0, 3.5), pid: 58, val: dUpNeckR },
         { sev: ramp(dChestNeckL, 10.5, 3.5), pid: 3, val: dChestNeckL },
         { sev: ramp(dChestNeckR, 10.5, 3.5), pid: 4, val: dChestNeckR },
+        { sev: ramp(dVolOwnL, 11.4, 5.2), pid: 66, val: dVolOwnL },
+        { sev: ramp(dVolOwnR, 11.4, 5.2), pid: 67, val: dVolOwnR },
         { sev: ramp(dWaistL, 9.5, 2.0) * 0.60, pid: 64, val: dWaistL },
         { sev: ramp(dWaistR, 9.5, 2.0) * 0.60, pid: 65, val: dWaistR },
         { sev: ramp(dOwnArms, 6.5, 1.0), pid: 5, val: dOwnArms },
@@ -558,13 +624,17 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
       const dElbPR = segPtDist(jp.pelvis, jp.chest, j.elbR) * 100;
       phys.hd = Math.min(phys.hd, dHeadPartL, dHeadPartR);
 
+      const dVolPartL = Math.min(segTorsoVolCm(j.elbL, j.handL, jp, 0.0), segTorsoVolCm(j.shL, j.elbL, jp, 0.0));
+      const dVolPartR = Math.min(segTorsoVolCm(j.elbR, j.handR, jp, 0.0), segTorsoVolCm(j.shR, j.elbR, jp, 0.0));
       const cPartner = pickMax([
         { sev: ramp(dHeadPartL, 13.5, 4.5), pid: 28, val: dHeadPartL },
         { sev: ramp(dHeadPartR, 13.5, 4.5), pid: 29, val: dHeadPartR },
         { sev: ramp(dChPartL, 12.5, 3.5), pid: 30, val: dChPartL },
         { sev: ramp(dChPartR, 12.5, 3.5), pid: 31, val: dChPartR },
-        { sev: ramp(dElbPL, 16.5, 7.0), pid: 32, val: dElbPL },
-        { sev: ramp(dElbPR, 16.5, 7.0), pid: 33, val: dElbPR },
+        { sev: ramp(dVolPartL, 11.8, 5.2), pid: 68, val: dVolPartL },
+        { sev: ramp(dVolPartR, 11.8, 5.2), pid: 69, val: dVolPartR },
+        { sev: ramp(dElbPL, 13.0, 4.0), pid: 32, val: dElbPL },
+        { sev: ramp(dElbPR, 13.0, 4.0), pid: 33, val: dElbPR },
         { sev: ramp(dBody, isCloseWrap ? 32.0 : 35.0, 21.0), pid: 34, val: dBody },
         { sev: ramp(dPairShin, 9.5, 2.5), pid: 35, val: dPairShin },
         { sev: ramp(dPairFoot, 8.0, 1.5), pid: 35, val: dPairFoot },
@@ -612,7 +682,35 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
         { sev: ramp(ksR, 2.8, 12.5), pid: 46, val: ksR },
       ]);
 
-      const res = { handSelf: cHandSelf, footSelf: cFootSelf, handNat: cHandNat, footNat: cFootNat, partnerClip: cPartner, jit: cJit };
+      // 7. balance (CoM support overhang + upright torso pitch/roll tilt)
+      const tv = sub(j.chest, j.pelvis);
+      const tvL = len3(tv) || 1;
+      const torsoTilt = Math.acos(Math.max(-1, Math.min(1, tv[1] / tvL))) * 180 / Math.PI;
+      const comP = [
+        0.55 * j.pelvis[0] + 0.35 * j.chest[0] + 0.10 * j.head[0],
+        0,
+        0.55 * j.pelvis[2] + 0.35 * j.chest[2] + 0.10 * j.head[2],
+      ];
+      const gndL = feet.L[1] < 0.008, gndR = feet.R[1] < 0.008;
+      let comOff = 0, comSev = 0;
+      if (gndL && !gndR) {
+        comOff = ptSegDistXZ(comP, j.footGeoL.heel, j.footGeoL.toe) * 100;
+        comSev = ramp(comOff, 14.5, 27.5);
+      } else if (gndR && !gndL) {
+        comOff = ptSegDistXZ(comP, j.footGeoR.heel, j.footGeoR.toe) * 100;
+        comSev = ramp(comOff, 14.5, 27.5);
+      } else {
+        comOff = ptSegDistXZ(comP, j.footGeoL.ball, j.footGeoR.ball) * 100;
+        comSev = ramp(comOff, 11.5, 24.5);
+      }
+      phys.bal = Math.max(phys.bal, comOff);
+      phys.tilt = Math.max(phys.tilt, torsoTilt);
+      const cBalance = pickMax([
+        { sev: ramp(torsoTilt, 8.5, 18.0), pid: 70, val: torsoTilt },
+        { sev: comSev, pid: 71, val: comOff },
+      ]);
+
+      const res = { handSelf: cHandSelf, footSelf: cFootSelf, handNat: cHandNat, footNat: cFootNat, partnerClip: cPartner, jit: cJit, balance: cBalance };
       let mx = 0;
       for (const k of AXES) {
         if (res[k].sev > mx) mx = res[k].sev;
@@ -673,7 +771,7 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
   };
   const scores = {};
   for (const k of AXES) scores[k] = dimScore(rawBoth[k]);
-  const wAvg = 0.17 * scores.handSelf + 0.20 * scores.footSelf + 0.14 * scores.handNat + 0.15 * scores.footNat + 0.19 * scores.partnerClip + 0.15 * scores.jit;
+  const wAvg = 0.15 * scores.handSelf + 0.17 * scores.footSelf + 0.13 * scores.handNat + 0.14 * scores.footNat + 0.16 * scores.partnerClip + 0.13 * scores.jit + 0.12 * scores.balance;
   const minDim = Math.min(...AXES.map(k => scores[k]));
   scores.overall = +(0.62 * wAvg + 0.38 * minDim).toFixed(1);
 
@@ -683,7 +781,7 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
     return { u: +(idx / N).toFixed(3), b: +frames[idx].beat.toFixed(1), v: Math.round(arr[idx]) };
   };
   const pkAll = findPeak(rawBoth.tot), pkL = findPeak(rawL.tot), pkF = findPeak(rawF.tot);
-  const topIssue = topGlobal.sev < 12 ? '✓ 六向度全達標' : `${topGlobal.who} ${formatPartShort(topGlobal.pid, topGlobal.val)} @B${topGlobal.beat.toFixed(1)}`;
+  const topIssue = topGlobal.sev < 12 ? '✓ 七向度全達標' : `${topGlobal.who} ${formatPartShort(topGlobal.pid, topGlobal.val)} @B${topGlobal.beat.toFixed(1)}`;
 
   return {
     id, family: m.family, name: m.name,
@@ -695,6 +793,7 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
       sl: +phys.sl.toFixed(1), cr: Math.round(phys.cr),
       sp: Math.round(phys.sp), hd: +phys.hd.toFixed(1),
       ob: +phys.ob.toFixed(1), sn: +phys.sn.toFixed(1), pl: +phys.pl.toFixed(1),
+      bal: +phys.bal.toFixed(1), tilt: +phys.tilt.toFixed(1),
     },
   };
 }
@@ -798,13 +897,13 @@ function main() {
       console.log(`BEFORE avg: ${bHdr} (ref=${opts.diff})`);
     }
     const sorted = [...results].sort((a, b) => a.after.scores.overall - b.after.scores.overall);
-    console.log(`\nMove                              |  All | hSlf | fSlf | hNat | fNat | pClp |  Jit | Top Issue`);
-    console.log('-'.repeat(115));
+    console.log(`\nMove                              |  All | hSlf | fSlf | hNat | fNat | pClp |  Jit |  Bal | Top Issue`);
+    console.log('-'.repeat(122));
     for (const r of sorted) {
       const s = r.after.scores;
       const d = r.before ? `(${(s.overall - r.before.scores.overall) >= 0 ? '+' : ''}${(s.overall - r.before.scores.overall).toFixed(0)})` : '';
       console.log(
-        `${r.id.slice(0, 33).padEnd(33)} | ${pad(s.overall.toFixed(0), 4)} | ${pad(s.handSelf.toFixed(0), 4)} | ${pad(s.footSelf.toFixed(0), 4)} | ${pad(s.handNat.toFixed(0), 4)} | ${pad(s.footNat.toFixed(0), 4)} | ${pad(s.partnerClip.toFixed(0), 4)} | ${pad(s.jit.toFixed(0), 4)} | ${d ? d.padEnd(6) + ' ' : ''}${r.after.topIssue}`
+        `${r.id.slice(0, 33).padEnd(33)} | ${pad(s.overall.toFixed(0), 4)} | ${pad(s.handSelf.toFixed(0), 4)} | ${pad(s.footSelf.toFixed(0), 4)} | ${pad(s.handNat.toFixed(0), 4)} | ${pad(s.footNat.toFixed(0), 4)} | ${pad(s.partnerClip.toFixed(0), 4)} | ${pad(s.jit.toFixed(0), 4)} | ${pad(s.balance.toFixed(0), 4)} | ${d ? d.padEnd(6) + ' ' : ''}${r.after.topIssue}`
       );
     }
   }

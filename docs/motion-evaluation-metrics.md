@@ -1,6 +1,6 @@
 # Salsa On2 3D Motion Evaluation Metrics Specification
 
-> **Purpose**: This specification is the canonical engineering definition for the `salsa-graph` 6-axis 3D dance motion evaluation tool. Every threshold, coordinate frame, biomechanical rule, and severity tier below is designed to align quantitative diagnostics with real human perception of Salsa On2 partnerwork.
+> **Purpose**: This specification is the canonical engineering definition for the `salsa-graph` 7-axis 3D dance motion evaluation tool. Every threshold, coordinate frame, biomechanical rule, and severity tier below is designed to align quantitative diagnostics with real human perception of Salsa On2 partnerwork.
 
 ---
 
@@ -9,9 +9,9 @@
 ### 1.1 Sampling & Per-Role Decomposition
 - **Evaluation Engine**: Runs directly on headless [`web/src/core/`](../web/src/core/) + [`web/src/moves/`](../web/src/moves/) (`evaluateStandardMove3D` / full-bar evaluators → `computePhase3Dynamics` → `buildDancerGeometry`).
 - **Temporal Resolution**: Every move is evaluated at **$N = 100$ uniform steps** ($\Delta u = 0.01$; ~60 FPS equivalent for a 4-beat half-bar, preventing fast 1-frame IK pops from slipping between frames).
-- **Per-Role Isolation**: All 6 axes are evaluated independently for **Leader (`L`)** and **Follower (`F`)** at each frame, recording for every frame and axis:
+- **Per-Role Isolation**: All 7 axes are evaluated independently for **Leader (`L`)** and **Follower (`F`)** at each frame, recording for every frame and axis:
   1. `sev ∈ [0, 100]` — Peak anomaly severity across all sub-checks in that axis (`0` = completely clean, `100` = severe failure).
-  2. `pid ∈ [0..65]` — Exact culprit body-part / joint ID that triggered the peak.
+  2. `pid ∈ [0..71]` — Exact culprit body-part / joint ID that triggered the peak.
   3. `val` — Physical measurement at the culprit (cm, degrees, reach ratio, cm/beat, or fold intensity %).
 - **Waveform Pooling**: For UI waveforms (41 bins across $u \in [0, 1]$), each bin takes the **max severity** within its local window (`[k-0.5, k+0.5]`) and preserves the exact `pid` and `val` of that peak frame so spikes are never diluted by averaging.
 
@@ -28,7 +28,7 @@ where $g$ (`good`) is the anatomical comfort boundary (`sev = 0`) and $b$ (`bad`
 | 🟢 **正常 (Pass)** | `0 – 4` | Within normal anatomical ROM & safe physical clearance. |
 | 🟡 **輕微偵測 (Minor)** | `5 – 34` | Measurable near-limit or light graze (e.g., passing foot brush, acceptable fast smooth elbow arc); acceptable edge, low priority. |
 | 🟠 **中等異常 (Medium)** | `35 – 69` | Noticeable visual imperfection (e.g., waist-side arm graze, mild inward shoulder squeeze, moderate ankle twist); should be tuned during polish. |
-| 🔴 **高異常 (Severe)** | `70 – 100` | Obvious physical impossibility or severe clipping (e.g., arm slicing head/neck, thigh/shin tangling, behind-back elbow hyper-fold, true 1-frame IK teleport); **must fix**. |
+| 🔴 **高異常 (Severe)** | `70 – 100` | Obvious physical impossibility or severe clipping (e.g., arm slicing head/neck/belly, thigh/shin tangling, behind-back elbow hyper-fold, severe balance loss, true 1-frame IK teleport); **must fix**. |
 
 ### 1.3 Move-Level Score Aggregation (`0–100`, higher is better)
 For each axis $k$, combining Leader and Follower per-frame maxima $s_k(i) = \max(s_{k,L}(i), s_{k,F}(i))$:
@@ -37,7 +37,7 @@ $$\text{score}_k = \max\!\left(0,\; 100 - \bigl(0.72 \cdot \max_i s_k(i) + 0.28 
 
 Overall move score penalizes both average weakness and any single catastrophic axis:
 
-$$w_{\text{avg}} = 0.17\,\text{handSelf} + 0.20\,\text{footSelf} + 0.14\,\text{handNat} + 0.15\,\text{footNat} + 0.19\,\text{partnerClip} + 0.15\,\text{jit}$$
+$$w_{\text{avg}} = 0.15\,\text{handSelf} + 0.17\,\text{footSelf} + 0.13\,\text{handNat} + 0.14\,\text{footNat} + 0.16\,\text{partnerClip} + 0.13\,\text{jit} + 0.12\,\text{balance}$$
 
 $$\text{overall} = 0.62 \cdot w_{\text{avg}} + 0.38 \cdot \min_k(\text{score}_k)$$
 
@@ -115,7 +115,8 @@ Calibrated to **actual human limb/torso capsule contact radii** so visible empty
 |---|---|---|---|---|---|
 | **Arm vs partner head** (`pid 28,29`) | Skull ~10cm + arm ~3.5cm = `13.5 cm` | `13.5 → 4.5 cm` | `10.4 – 13.0 cm` | `7.2 – 10.3 cm` | `< 7.2 cm` (`≤4.5` = 100) |
 | **Forearm vs partner chest/neck/waist** (`pid 30,31`) | Torso depth ~9.5cm + forearm ~3cm = `12.5 cm` | `12.5 → 3.5 cm` | `9.4 – 12.0 cm` | `6.2 – 9.3 cm` | `< 6.2 cm` (`≤3.5` = 100) |
-| **Elbow vs partner torso** (`pid 32,33`) | Torso half-width ~13cm + elbow ~3.5cm = `16.5 cm` | `16.5 → 7.0 cm` | `13.3 – 16.0 cm` | `9.9 – 13.2 cm` | `< 9.8 cm` (`≤7.0` = 100) |
+| **Arm vs partner wide 3D belly/flank** (`pid 68,69`) | Oriented 3D torso ellipsoid (`eR × 10 cm`, `10.0 = skin`) | `11.8 → 5.2 cm` | `9.6 – 11.5 cm` | `7.2 – 9.5 cm` | `< 7.2 cm` (`≤5.2` = 100) |
+| **Elbow vs partner torso** (`pid 32,33`) | Front chest half-depth ~9.5cm + elbow ~3.5cm = `13.0 cm` | `13.0 → 4.0 cm` | `9.9 – 12.5 cm` | `6.8 – 9.8 cm` | `< 6.7 cm` (`≤4.0` = 100) |
 | **Body-to-body spacing** (`pid 34`) | Open social `35 cm` / close wrap `32 cm` vs torso contact `21 cm` | Open `35.0 → 21.0 cm`<br>Wrap `32.0 → 21.0 cm` | Open `30.2 – 34.3`<br>Wrap `28.2 – 31.4` | Open `25.2 – 30.1`<br>Wrap `24.3 – 28.1` | Open `< 25.2 cm`<br>Wrap `< 24.3 cm` |
 | **Partner thigh/shin collision** (`pid 35`) | Two shins/thighs (`~4.5–5cm` each) touch at `9.5 cm` | `9.5 → 2.5 cm` | `7.1 – 9.1 cm` | `4.6 – 7.0 cm` | `< 4.6 cm` (`≤2.5` = 100) |
 | **Partner foot/shoe collision** (`pid 35`) | Two shoes (`~4cm` half-width each) touch at `8.0 cm` | `8.0 → 1.5 cm` | `5.8 – 7.6 cm` | `3.5 – 5.7 cm` | `< 3.5 cm` (`≤1.5` = 100) |
@@ -138,17 +139,28 @@ Measured at $\Delta u = 0.01$ (`speedScale = 1.0` for 4-beat moves, `0.65` for 8
 
 ---
 
-## 3. Canonical Culprit Body-Part Registry (`PART_DEFS`, 66 IDs)
+### Axis 7 · 🟩 `balance` — 重心平衡（Center-of-Mass Support & Upright Salsa Posture）
+Evaluates whether the dancer's upper-body mass stays balanced over the active support base and maintains an upright Salsa torso axis (no leaning, slouching, or falling off the support foot during spins).
+
+| Sub-Check | Definition | Ramp (`good → bad`) | 🟡 輕微 (`5–34`) | 🟠 中等 (`35–69`) | 🔴 高異常 (`70–100`) |
+|---|---|---|---|---|---|
+| **Torso pitch/roll tilt** (`pid 70`) | Angle between `(chest - pelvis)` and vertical `+Y` | `8.5° → 18.0°` | `9.0° – 11.7°` | `11.8° – 15.0°` | `> 15.1°` (`≥18.0°` = 100) |
+| **CoM horizontal overhang** (`pid 71`) | XZ distance from upper CoM (`0.55 pelvis + 0.35 chest + 0.10 head`) to active support segment (`ballL↔ballR` dual / `heel↔toe` single) | Dual `11.5 → 24.5 cm`<br>Single `14.5 → 27.5 cm` | Dual `12.2 – 15.9`<br>Single `15.2 – 18.9` | Dual `16.0 – 20.4`<br>Single `19.0 – 23.4` | Dual `> 20.5 cm`<br>Single `> 23.5 cm` |
+
+---
+
+## 3. Canonical Culprit Body-Part Registry (`PART_DEFS`, 72 IDs)
 
 | Axis | IDs | Labels & Units |
 |---|---|---|
 | *(Clean)* | `0` | `正常無異常` |
-| **1. `handSelf`** | `1–7`, `57–58`, `64–65` | 左/右臂穿自己頭 (`cm`), 左/右大臂穿自己頸/胸 (`cm`), 左/右前臂穿自己胸/頸 (`cm`), 左/右前臂擦碰自己腰側 (`cm`), 自己左右前臂互穿 (`cm`), 左/右手肘穿自己軀幹 (`cm`) |
+| **1. `handSelf`** | `1–7`, `57–58`, `64–67` | 左/右臂穿自己頭 (`cm`), 左/右大臂穿自己頸/胸 (`cm`), 左/右前臂穿自己胸/頸 (`cm`), 左/右臂穿過自己腰腹 (`cm`, 寬體 3D 橢圓), 左/右前臂擦碰自己腰側 (`cm`), 自己左右前臂互穿 (`cm`), 左/右手肘穿自己軀幹 (`cm`) |
 | **2. `footSelf`** | `8–12`, `59` | 自己左右大腿穿模 (`cm`), 自己左右小腿穿模 (`cm`), 自己左右腳掌穿模 (`cm`), 左小腿↔右腳掌 / 右小腿↔左腳掌穿模 (`cm`), 右腳反穿左腳打結 (`-cm`) |
 | **3. `handNat`** | `13–18`, `47–48`, `60–63` | 左/右臂超伸拉扯 (`ratio`), 左/右手牽手光球脫離 (`cm`), 左/右手肘極端死折 (`°`), 左/右肩過度後伸反折 (`°`), 左/右肩向內折入軀幹 (`°`), 左/右臂朝背後反折 (`%`) |
 | **4. `footNat`** | `19–27`, `49–56` | 左/右腳踩地滑步 (`cm/拍`), 左/右腳踝過度扭轉 (`°`), 雙腳跨步過大 (`cm`), 左/右腿過度拉直 (`ratio`), 左/右膝蓋過度下蹲 (`°`), 左/右髖後伸/內拉/側劈 (`°`), 左/右腳踝小腿腳掌過折 (`°`) |
-| **5. `partnerClip`** | `28–36` | 左/右臂掃到舞伴頭 (`cm`), 左/右前臂穿舞伴胸/頸 (`cm`), 左/右手肘頂舞伴軀幹 (`cm`), 男女軀幹過近對撞 (`cm`), 腿/腳與舞伴碰撞 (`cm`), 非牽手手臂與舞伴互穿 (`cm`) |
+| **5. `partnerClip`** | `28–36`, `68–69` | 左/右臂掃到舞伴頭 (`cm`), 左/右前臂穿舞伴胸/頸 (`cm`), 左/右臂穿過舞伴腰腹 (`cm`, 寬體 3D 橢圓), 左/右手肘頂舞伴軀幹 (`cm`), 男女軀幹過近對撞 (`cm`), 腿/腳與舞伴碰撞 (`cm`), 非牽手手臂與舞伴互穿 (`cm`) |
 | **6. `jit`** | `37–46` | 左/右手肘翻轉跳針 (`cm`), 左/右手掌抖動/跳針 (`cm`), 左/右手掌單幀瞬移 (`cm`), 左/右腳踝單幀瞬移 (`cm`), 左/右膝蓋翻轉跳針 (`cm`) |
+| **7. `balance`** | `70–71` | 軀幹過度歪斜/前傾 (`°`), 重心偏離支撐腳失衡 (`cm`) |
 
 ---
 
