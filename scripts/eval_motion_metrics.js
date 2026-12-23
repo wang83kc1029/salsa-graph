@@ -357,6 +357,49 @@ function makeMoveEval(ctx, GD, id, startSt, endSt) {
   };
 }
 
+function smooth5XZ(arr) {
+  const n = arr.length;
+  const w = [1, 4, 6, 4, 1];
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) {
+    let sx = 0, sz = 0, sw = 0;
+    for (let k = -2; k <= 2; k++) {
+      const j = Math.max(0, Math.min(n - 1, i + k));
+      const wk = w[k + 2];
+      sx += arr[j][0] * wk;
+      sz += arr[j][1] * wk;
+      sw += wk;
+    }
+    out[i] = [sx / sw, sz / sw];
+  }
+  return out;
+}
+
+function computeComKinematicsXZ(frames, role, dt) {
+  const n = frames.length;
+  const raw = frames.map(fr => {
+    const j = (role === 'L' ? fr.gL : fr.gF).joints;
+    return [
+      0.55 * j.pelvis[0] + 0.35 * j.chest[0] + 0.10 * j.head[0],
+      0.55 * j.pelvis[2] + 0.35 * j.chest[2] + 0.10 * j.head[2],
+    ];
+  });
+  const pos = smooth5XZ(raw);
+  const velRaw = pos.map((_, i) => {
+    const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
+    const span = Math.max(1, i1 - i0) * dt;
+    return [(pos[i1][0] - pos[i0][0]) / span, (pos[i1][1] - pos[i0][1]) / span];
+  });
+  const vel = smooth5XZ(velRaw);
+  const accRaw = vel.map((_, i) => {
+    const i0 = Math.max(0, i - 1), i1 = Math.min(n - 1, i + 1);
+    const span = Math.max(1, i1 - i0) * dt;
+    return [(vel[i1][0] - vel[i0][0]) / span, (vel[i1][1] - vel[i0][1]) / span];
+  });
+  const acc = smooth5XZ(accRaw);
+  return { pos, vel, acc };
+}
+
 function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
   const N = opts.N || 100;
   const W = opts.W || 40;
@@ -366,9 +409,6 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
   const is8 = !!(m.motion?.full_bar || m.mid_state);
   const totalBeats = is8 ? 7 : 3;
   const startBeat = is8 ? 1 : (startSt.beat === 5 ? 5 : 1);
-  const isCloseWrap = /wrap|hammerlock|sweetheart|shadow|sombrero|side_L|side_R/i.test(id + ' ' + startSt.position + ' ' + endSt.position);
-  const duBeat = totalBeats / N;
-  const speedScale = is8 ? 0.65 : 1.0;
 
   const frames = [];
   for (let i = 0; i <= N; i++) {
@@ -385,10 +425,60 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
     frames.push({ u, beat: startBeat + u * totalBeats, sc, gL, gF });
   }
 
+  return evaluateFrameSequence(frames, {
+    id, family: m.family, name: m.name, is8, startBeat, totalBeats,
+    startSt, endSt, W,
+  });
+}
+
+function evaluateSolvedFrames(solvedMove, spec, opts = {}) {
+  const W = opts.W || 40;
+  const is8 = Boolean(solvedMove.is8 || solvedMove.slot === '123567');
+  const totalBeats = is8 ? 7 : 3;
+  const startBeat = is8 ? 1 : (solvedMove.slot === '567' || spec?.startSt?.beat === 5 ? 5 : 1);
+  const frames = solvedMove.frames.map(fr => ({
+    u: fr.u,
+    beat: fr.beat,
+    sc: {
+      L: fr.L,
+      F: fr.F,
+      feetL: fr.L.feet,
+      feetF: fr.F.feet,
+      activeHolds: fr.activeHolds || [],
+    },
+    gL: { joints: fr.L.j },
+    gF: { joints: fr.F.j },
+  }));
+  return evaluateFrameSequence(frames, {
+    id: solvedMove.id,
+    family: spec?.family || '',
+    name: spec?.name || solvedMove.id,
+    is8, startBeat, totalBeats,
+    startSt: spec?.startSt || { position: 'open', hands: 'LR+RL', beat: startBeat },
+    endSt: spec?.endSt || { position: 'open', hands: 'LR+RL', beat: startBeat },
+    W,
+  });
+}
+
+function evaluateFrameSequence(frames, meta) {
+  const { id, family, name, is8, startBeat, totalBeats, startSt, endSt, W = 40 } = meta;
+  const N = frames.length - 1;
+  const isCloseWrap = /wrap|hammerlock|sweetheart|shadow|sombrero|side_L|side_R/i.test(id + ' ' + startSt.position + ' ' + endSt.position);
+  const duBeat = totalBeats / N;
+  const dur = is8 ? 3.2 : 1.7;
+  const dtFrame = dur / N;
+  const speedScale = is8 ? 0.65 : 1.0;
+
+  // Smooth horizontal CoM kinematics for 3-tier physics slip classification
+  const comKin = {
+    L: computeComKinematicsXZ(frames, 'L', dtFrame),
+    F: computeComKinematicsXZ(frames, 'F', dtFrame),
+  };
+
   const makeRoleRaw = () => ({ handSelf: [], footSelf: [], handNat: [], footNat: [], partnerClip: [], jit: [], balance: [], tot: [] });
   const rawL = makeRoleRaw(), rawF = makeRoleRaw(), rawBoth = makeRoleRaw();
   let topGlobal = { sev: 0, who: '', pid: 0, val: 0, beat: 0 };
-  const phys = { sl: 999, cr: 999, sp: 0, hd: 999, ob: 0, sn: 0, pl: 999, bal: 0, tilt: 0 };
+  const phys = { sl: 999, cr: 999, sp: 0, rawSp: 0, brkSlides: 0, maxV: 0, hd: 999, ob: 0, sn: 0, pl: 999, bal: 0, tilt: 0 };
 
   for (let i = 0; i <= N; i++) {
     const { sc, gL, gF, beat } = frames[i];
@@ -565,13 +655,51 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
         { sev: anR.sevFold, pid: 63, val: anR.foldPct },
       ]);
 
-      // 4. footNat
-      let slipL = 0, slipR = 0;
-      if (prevG && prevFeet) {
-        if (feet.L[1] < 0.0002 && prevFeet.L[1] < 0.0002) slipL = distXZ(j.footGeoL.ball, prevG.joints.footGeoL.ball) * 100 / duBeat;
-        if (feet.R[1] < 0.0002 && prevFeet.R[1] < 0.0002) slipR = distXZ(j.footGeoR.ball, prevG.joints.footGeoR.ball) * 100 / duBeat;
-      }
+      // 4. footNat — 3-Tier Physics Slip Discrimination:
+      //   Tier 1: Legal Bi-Anchor Pivot -> min(slip_ball, slip_heel) when heel grounded (0 penalty if <= 8 cm/beat)
+      //   Tier 2: Legal Momentum Braking Slide -> high v_CoM (>0.65 m/s) + decelerating (v.a < 0) + co-directional (cos>0.7) + bounded speed
+      //   Tier 3: Illegal Ice-Skating -> low momentum or cross/reverse drift receives full penalty
+      const vRole = comKin[who].vel[i];
+      const aRole = comKin[who].acc[i];
+      const vSpd = Math.hypot(vRole[0], vRole[1]);
+      if (vSpd > phys.maxV) phys.maxV = vSpd;
+      const evalFootSlip = (sideKey) => {
+        if (!prevG || !prevFeet) return { eff: 0, raw: 0, isBrk: false };
+        if (!(feet[sideKey][1] < 0.0005 && prevFeet[sideKey][1] < 0.0005)) return { eff: 0, raw: 0, isBrk: false };
+        const fg = sideKey === 'L' ? j.footGeoL : j.footGeoR;
+        const pfg = sideKey === 'L' ? prevG.joints.footGeoL : prevG.joints.footGeoR;
+        const slipBall = distXZ(fg.ball, pfg.ball) * 100 / duBeat;
+        const slipHeel = distXZ(fg.heel, pfg.heel) * 100 / duBeat;
+        // Flat-foot vs demi-pointe check: heel is grounded whenever it is not lifted > 8 mm above the ball
+        const heelGrounded = (fg.heel[1] <= fg.ball[1] + 0.008 && pfg.heel[1] <= pfg.ball[1] + 0.008);
+        let rawSlip = slipBall;
+        let dp = [fg.ball[0] - pfg.ball[0], fg.ball[2] - pfg.ball[2]];
+        if (heelGrounded && slipHeel < slipBall) {
+          rawSlip = slipHeel;
+          dp = [fg.heel[0] - pfg.heel[0], fg.heel[2] - pfg.heel[2]];
+        }
+        // Tier 1: Stationary ball or heel pivot -> 0 penalty
+        if (rawSlip <= 8.0) return { eff: rawSlip, raw: rawSlip, isBrk: false };
+        // Tier 2: Check Coulomb momentum-aligned braking slide criteria
+        const dpl = Math.hypot(dp[0], dp[1]);
+        const vFoot = dpl / dtFrame;
+        const cosTheta = (vSpd > 1e-3 && dpl > 1e-5) ? (dp[0] * vRole[0] + dp[1] * vRole[1]) / (dpl * vSpd) : 0;
+        const aBrake = vSpd > 1e-3 ? -(vRole[0] * aRole[0] + vRole[1] * aRole[1]) / vSpd : 0;
+        const gV = clamp01((vSpd - 0.55) / 0.25);
+        const gA = clamp01((aBrake - 0.40) / 1.20);
+        const gDir = clamp01((cosTheta - 0.65) / 0.15);
+        const gCap = clamp01((1.25 * vSpd - vFoot) / Math.max(0.20, 0.35 * vSpd));
+        const brakeRelief = gV * gA * gDir * gCap;
+        const effSlip = rawSlip * (1 - 0.78 * brakeRelief);
+        return { eff: effSlip, raw: rawSlip, isBrk: brakeRelief >= 0.35 };
+      };
+      const slL = evalFootSlip('L');
+      const slR = evalFootSlip('R');
+      const slipL = slL.eff, slipR = slR.eff;
+      if (slL.isBrk) phys.brkSlides += 1;
+      if (slR.isBrk) phys.brkSlides += 1;
       phys.sp = Math.max(phys.sp, slipL, slipR);
+      phys.rawSp = Math.max(phys.rawSp, slL.raw, slR.raw);
       const twL = feet.yawL !== undefined ? Math.abs(wrapAngleDeg(feet.yawL - dancer.yaw)) : 0;
       const twR = feet.yawR !== undefined ? Math.abs(wrapAngleDeg(feet.yawR - dancer.yaw)) : 0;
       const stride = distXZ(j.ankleL, j.ankleR) * 100;
@@ -701,8 +829,8 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
         0,
         0.55 * j.pelvis[2] + 0.35 * j.chest[2] + 0.10 * j.head[2],
       ];
-      const gndL = (j.footGeoL?.ball ? j.footGeoL.ball[1] < 0.028 : feet.L[1] < 0.008);
-      const gndR = (j.footGeoR?.ball ? j.footGeoR.ball[1] < 0.028 : feet.R[1] < 0.008);
+      const gndL = feet.L[1] < 0.004 || (j.footGeoL?.ball ? (j.footGeoL.ball[1] < 0.028 || j.footGeoL.heel[1] < 0.025) : feet.L[1] < 0.008);
+      const gndR = feet.R[1] < 0.004 || (j.footGeoR?.ball ? (j.footGeoR.ball[1] < 0.028 || j.footGeoR.heel[1] < 0.025) : feet.R[1] < 0.008);
       let comOff = 0, comSev = 0;
       if (gndL && !gndR) {
         comOff = ptSegDistXZ(comP, j.footGeoL.heel, j.footGeoL.toe) * 100;
@@ -795,23 +923,94 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
   const topIssue = topGlobal.sev < 12 ? '✓ 七向度全達標' : `${topGlobal.who} ${formatPartShort(topGlobal.pid, topGlobal.val)} @B${topGlobal.beat.toFixed(1)}`;
 
   return {
-    id, family: m.family, name: m.name,
+    id, family, name,
     beats: is8 ? '123567' : (startBeat === 5 ? '567' : '123'),
     variant: `${startSt.position}${startSt.position !== endSt.position ? '→' + endSt.position : ''} · ${startSt.hands}${startSt.hands !== endSt.hands ? '→' + endSt.hands : ''}`,
     scores, pkAll, pkL, pkF, topIssue,
     waveL: packRoleWave(rawL), waveF: packRoleWave(rawF),
     phys: {
       sl: +phys.sl.toFixed(1), cr: Math.round(phys.cr),
-      sp: Math.round(phys.sp), hd: +phys.hd.toFixed(1),
+      sp: Math.round(phys.sp), rawSp: Math.round(phys.rawSp),
+      brkSlides: phys.brkSlides, maxV: +phys.maxV.toFixed(2),
+      hd: +phys.hd.toFixed(1),
       ob: +phys.ob.toFixed(1), sn: +phys.sn.toFixed(1), pl: +phys.pl.toFixed(1),
       bal: +phys.bal.toFixed(1), tilt: +phys.tilt.toFixed(1),
     },
   };
 }
 
+function r4(v) { return Math.round(v * 10000) / 10000; }
+function r4p(p) { return [r4(p[0]), r4(p[1]), r4(p[2])]; }
+
+function exportAllBaselines(ctx, GD, moveIds, outPath, N = 100) {
+  const moves = [];
+  for (const id of moveIds) {
+    const spec = getCanonicalMoveSpec(ctx, GD, id);
+    if (!spec) continue;
+    const m = GD.moves[id];
+    const ev = makeMoveEval(ctx, GD, id, spec.startSt, spec.endSt);
+    const cacheKey = `exp|${id}|${spec.startSt.position}|${spec.startSt.hands}|${spec.endSt.position}|${spec.endSt.hands}`;
+    const is8 = !!(m.motion?.full_bar || m.mid_state);
+    const totalBeats = is8 ? 7 : 3;
+    const startBeat = is8 ? 1 : (spec.startSt.beat === 5 ? 5 : 1);
+    const slot = is8 ? '123567' : (startBeat === 5 ? '567' : '123');
+    const frames = [];
+    for (let i = 0; i <= N; i++) {
+      const u = i / N;
+      const scRaw = ev(u);
+      const p3 = ctx.computePhase3Dynamics ? ctx.computePhase3Dynamics(ev, u, scRaw, cacheKey) : { sc: scRaw, dynL: null, dynF: null };
+      const sc = p3.sc;
+      const gL = ctx.buildDancerGeometry(sc.L, 'L', sc.hands, sc.feetL, PAL_DUMMY, {
+        armPoleOverrides: sc.armPoleOverrides, headYawOffset: sc.lHeadYawOff || 0, chestYawOffset: sc.lChestYawOff || 0, partnerPos: sc.F.pos, spinProg: sc.spinProgL || 0, dyn: p3.dynL,
+      });
+      const gF = ctx.buildDancerGeometry(sc.F, 'F', sc.hands, sc.feetF, PAL_DUMMY, {
+        armPoleOverrides: sc.armPoleOverrides, headYawOffset: sc.fHeadYawOff || 0, chestYawOffset: sc.fChestYawOff || 0, partnerPos: sc.L.pos, spinProg: sc.spinProgF || 0, dyn: p3.dynF,
+      });
+      const packRole = (d, feet, j, chestOff, headOff) => ({
+        pos: r4p(d.pos),
+        yaw: r4(d.yaw),
+        chestYawOff: r4(chestOff || 0),
+        headYawOff: r4(headOff || 0),
+        feet: {
+          L: r4p(feet.L),
+          R: r4p(feet.R),
+          yawL: r4(feet.yawL !== undefined ? feet.yawL : d.yaw),
+          yawR: r4(feet.yawR !== undefined ? feet.yawR : d.yaw),
+        },
+        j: {
+          pelvis: r4p(j.pelvis), waist: r4p(j.waist), chest: r4p(j.chest), sternum: r4p(j.sternum),
+          neck: r4p(j.neck), head: r4p(j.head), headR: j.headR,
+          shL: r4p(j.shL), shR: r4p(j.shR), hipL: r4p(j.hipL), hipR: r4p(j.hipR),
+          elbL: r4p(j.elbL), elbR: r4p(j.elbR), handL: r4p(j.handL), handR: r4p(j.handR),
+          kneeL: r4p(j.kneeL), kneeR: r4p(j.kneeR), ankleL: r4p(j.ankleL), ankleR: r4p(j.ankleR),
+          footGeoL: { heel: r4p(j.footGeoL.heel), ball: r4p(j.footGeoL.ball), toe: r4p(j.footGeoL.toe) },
+          footGeoR: { heel: r4p(j.footGeoR.heel), ball: r4p(j.footGeoR.ball), toe: r4p(j.footGeoR.toe) },
+        },
+      });
+      frames.push({
+        u: r4(u),
+        beat: r4(startBeat + u * totalBeats),
+        L: packRole(sc.L, sc.feetL, gL.joints, sc.lChestYawOff, sc.lHeadYawOff),
+        F: packRole(sc.F, sc.feetF, gF.joints, sc.fChestYawOff, sc.fHeadYawOff),
+        activeHolds: (sc.activeHolds || []).map(h => ({ pair: h.pair, pos: h.pos ? r4p(h.pos) : null })),
+      });
+    }
+    moves.push({
+      id, family: spec.family, name: spec.name, slot, is8,
+      variant: `${spec.startSt.position}${spec.startSt.position !== spec.endSt.position ? '→' + spec.endSt.position : ''} · ${spec.startSt.hands}${spec.startSt.hands !== spec.endSt.hands ? '→' + spec.endSt.hands : ''}`,
+      startSt: spec.startSt, endSt: spec.endSt,
+      frames,
+    });
+  }
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, JSON.stringify({ count: moves.length, N, moves }));
+  const mb = (fs.statSync(outPath).size / 1024 / 1024).toFixed(2);
+  console.log(`Exported ${moves.length} canonical baseline moves (${moves.length * (N + 1)} frames) -> ${outPath} (${mb} MB)`);
+}
+
 // ---------------- CLI Runner ----------------
 function parseArgs(argv) {
-  const opts = { scope: 'all', move: null, family: null, diff: null, json: null, failBelow: null, top: 15 };
+  const opts = { scope: 'all', move: null, family: null, diff: null, json: null, exportBaselines: null, evalSolved: null, failBelow: null, top: 15 };
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--scope' && argv[i + 1]) opts.scope = argv[++i];
@@ -819,16 +1018,20 @@ function parseArgs(argv) {
     else if (a === '--family' && argv[i + 1]) opts.family = argv[++i];
     else if (a === '--diff' && argv[i + 1]) opts.diff = argv[++i];
     else if (a === '--json' && argv[i + 1]) opts.json = argv[++i];
+    else if (a === '--export-baselines' && argv[i + 1]) opts.exportBaselines = argv[++i];
+    else if (a === '--eval-solved' && argv[i + 1]) opts.evalSolved = argv[++i];
     else if (a === '--fail-below' && argv[i + 1]) opts.failBelow = Number(argv[++i]);
     else if (a === '--top' && argv[i + 1]) opts.top = Number(argv[++i]);
     else if (a === '-h' || a === '--help') {
       console.log(`Usage: node scripts/eval_motion_metrics.js [options]
-  --scope all           Evaluate all canonical moves (default)
-  --move <moveId>       Evaluate a single move with detailed per-role peaks
-  --family <familyId>   Evaluate all moves in one family
-  --diff <gitRef>       Compare HEAD against a baseline git commit/branch
-  --json <path>         Write full JSON diagnostics (including 41-bin waveforms)
-  --fail-below <score>  Exit non-zero if any evaluated move overall < score`);
+  --scope all                   Evaluate all canonical moves (default)
+  --move <moveId>               Evaluate a single move with detailed per-role peaks
+  --family <familyId>           Evaluate all moves in one family
+  --diff <gitRef>               Compare HEAD against a baseline git commit/branch
+  --export-baselines <path>     Export 101-frame baseline trajectories for physics/solve_batch_mink.py
+  --eval-solved <solved.json>   Evaluate MuJoCo+Mink solved trajectories vs JS baseline
+  --json <path>                 Write full JSON diagnostics (including 41-bin waveforms)
+  --fail-below <score>          Exit non-zero if any evaluated move overall < score`);
       process.exit(0);
     }
   }
@@ -838,7 +1041,6 @@ function parseArgs(argv) {
 function main() {
   const opts = parseArgs(process.argv);
   const head = loadEngineFromHead();
-  const base = opts.diff ? loadEngineFromRef(opts.diff) : null;
 
   let moveIds = Object.keys(head.GD.moves);
   if (opts.move) {
@@ -855,16 +1057,49 @@ function main() {
     }
   }
 
+  if (opts.exportBaselines) {
+    exportAllBaselines(head.ctx, head.GD, moveIds, opts.exportBaselines);
+    return;
+  }
+
+  const base = opts.diff ? loadEngineFromRef(opts.diff) : null;
+  const solvedMap = new Map();
+  let solvedMeta = null;
+  if (opts.evalSolved) {
+    const solvedPayload = JSON.parse(fs.readFileSync(opts.evalSolved, 'utf8'));
+    solvedMeta = { solver: solvedPayload.solver, total_time_s: solvedPayload.total_time_s };
+    for (const sm of solvedPayload.moves) solvedMap.set(sm.id, sm);
+  }
+
   const results = [];
   for (const id of moveIds) {
     const spec = getCanonicalMoveSpec(head.ctx, head.GD, id);
     if (!spec) continue;
-    const after = evaluateMoveMetrics(head.ctx, head.GD, id, spec.startSt, spec.endSt);
-    let before = null;
-    if (base && base.GD.moves[id]) {
-      before = evaluateMoveMetrics(base.ctx, base.GD, id, spec.startSt, spec.endSt);
+    if (opts.evalSolved) {
+      const sm = solvedMap.get(id);
+      if (!sm) continue;
+      const before = evaluateMoveMetrics(head.ctx, head.GD, id, spec.startSt, spec.endSt);
+      const after = evaluateSolvedFrames(sm, spec);
+      results.push({
+        id, family: spec.family, name: spec.name,
+        after, before,
+        solverStats: {
+          solve_time_s: sm.solve_time_s,
+          max_ke_J: sm.max_ke_J,
+          max_arm_torque_Nm: sm.max_arm_torque_Nm,
+          fallbacks: sm.fallbacks,
+          loss: sm.loss,
+          momentum: sm.momentum || null,
+        },
+      });
+    } else {
+      const after = evaluateMoveMetrics(head.ctx, head.GD, id, spec.startSt, spec.endSt);
+      let before = null;
+      if (base && base.GD.moves[id]) {
+        before = evaluateMoveMetrics(base.ctx, base.GD, id, spec.startSt, spec.endSt);
+      }
+      results.push({ id, family: spec.family, name: spec.name, after, before });
     }
-    results.push({ id, family: spec.family, name: spec.name, after, before });
   }
 
   // Print concise human-readable report
@@ -880,7 +1115,7 @@ function main() {
     }
     console.log(`  Top Issue : ${after.topIssue}`);
     console.log(`  Peaks     : L @B${after.pkL.b} (sev=${after.pkL.v}) | F @B${after.pkF.b} (sev=${after.pkF.v})`);
-    console.log(`  Physics   : selfLeg=${after.phys.sl}cm cross=${after.phys.cr}cm pairLeg=${after.phys.pl}cm head=${after.phys.hd}cm orb=${after.phys.ob}cm snap=${after.phys.sn}cm`);
+    console.log(`  Physics   : selfLeg=${after.phys.sl}cm cross=${after.phys.cr}cm pairLeg=${after.phys.pl}cm head=${after.phys.hd}cm orb=${after.phys.ob}cm snap=${after.phys.sn}cm slip=${after.phys.sp}(raw:${after.phys.rawSp}) brkSlides=${after.phys.brkSlides} maxV=${after.phys.maxV}m/s`);
     // Per-role significant bins (sev >= 35)
     for (const [roleLbl, wave] of [['Leader (L)', after.waveL], ['Follower (F)', after.waveF]]) {
       const hits = [];
@@ -900,12 +1135,13 @@ function main() {
     }
   } else {
     const avg = (side, k) => (results.reduce((s, r) => s + r[side].scores[k], 0) / results.length).toFixed(1);
-    console.log(`\n=== Motion Evaluation Report (${results.length} moves) ===`);
+    const title = opts.evalSolved ? `Phase 5A Mink vs JS Baseline (${results.length} moves)` : `Motion Evaluation Report (${results.length} moves)`;
+    console.log(`\n=== ${title} ===`);
     const header = ['overall', ...AXES].map(k => `${k}:${avg('after', k)}`).join(' | ');
-    console.log(`AFTER avg : ${header}`);
-    if (base) {
+    console.log(`${opts.evalSolved ? 'MINK   avg' : 'AFTER  avg'}: ${header}`);
+    if (base || opts.evalSolved) {
       const bHdr = ['overall', ...AXES].map(k => `${k}:${avg('before', k)}`).join(' | ');
-      console.log(`BEFORE avg: ${bHdr} (ref=${opts.diff})`);
+      console.log(`${opts.evalSolved ? 'JSBASE avg' : 'BEFORE avg'}: ${bHdr}${base ? ` (ref=${opts.diff})` : ''}`);
     }
     const sorted = [...results].sort((a, b) => a.after.scores.overall - b.after.scores.overall);
     console.log(`\nMove                              |  All | hSlf | fSlf | hNat | fNat | pClp |  Jit |  Bal | Top Issue`);
@@ -920,7 +1156,8 @@ function main() {
   }
 
   if (opts.json) {
-    fs.writeFileSync(opts.json, JSON.stringify({ parts: PART_DEFS, axes: AXES, results }, null, 2));
+    fs.mkdirSync(path.dirname(path.resolve(opts.json)), { recursive: true });
+    fs.writeFileSync(opts.json, JSON.stringify({ parts: PART_DEFS, axes: AXES, solverMeta: solvedMeta, results }, null, 2));
     console.log(`\nSaved JSON diagnostics to ${opts.json}`);
   }
 
@@ -939,5 +1176,5 @@ module.exports = {
   AXES, AXIS_LABELS, PART_DEFS,
   encodeRaw, formatPartShort,
   loadEngineFromHead, loadEngineFromRef,
-  getCanonicalMoveSpec, evaluateMoveMetrics,
+  getCanonicalMoveSpec, evaluateMoveMetrics, evaluateSolvedFrames, evaluateFrameSequence,
 };

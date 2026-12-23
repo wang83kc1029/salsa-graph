@@ -93,12 +93,18 @@ Evaluated in the dancer's **live torso-facing coordinate frame** (`fwdC` aligned
 
 ---
 
-### Axis 4 · 🟠 `footNat` — 腳自然度（Lower-Limb Joint ROM & Footwork Physics）
+### Axis 4 · 🟠 `footNat` — 腳自然度（Lower-Limb Joint ROM & Momentum-Aware Footwork Physics）
 Evaluated in the dancer's pelvis frame (`pFwd`, `hipRgt`, `up`). Exact rig leg lengths: `2 × 0.438 m` (F), `2 × 0.443 m` (L).
+
+**3-Tier Physical Slip Discrimination (Bi-Anchor Pivot & Coulomb Stick-Slip)**:
+Rather than penalizing all planted foot translation identically, planted foot motion (`lift < 0.5 mm` on consecutive frames) is classified physically using smooth 5-point horizontal CoM velocity $\vec{v}_{\text{CoM}}$ and acceleration $\vec{a}_{\text{CoM}}$:
+1. **Tier 1 · Legal Bi-Anchor Pivot (`0` penalty)**: When the foot is flat (heel not lifted in demi-pointe relevé, `heelY ≤ ballY + 0.8 cm`), evaluates $\text{rawSlip} = \min(\text{slip}_{\text{ball}}, \text{slip}_{\text{heel}})$ (demi-pointe uses $\text{slip}_{\text{ball}}$). If $\text{rawSlip} \le 8\text{ cm/beat}$, either the ball or heel is anchored cleanly → `sev = 0`.
+2. **Tier 2 · Momentum-Aligned Coulomb Braking Slide (up to `78%` penalty relief)**: When translating during a high-speed deceleration stop (e.g. CBL / Inside Turn / Outside Turn / Apache Beat 3), computes smooth relief $r_{\text{brake}} = g_v(\|\vec{v}_{\text{CoM}}\|: 0.55\!\to\!0.80\text{ m/s}) \cdot g_a(a_{\text{brake}}: 0.40\!\to\!1.60\text{ m/s}^2,\; \vec{v}\cdot\vec{a}<0) \cdot g_\theta(\cos\theta: 0.65\!\to\!0.80) \cdot g_{\text{cap}}(v_{\text{foot}} \le 1.25\,\|\vec{v}_{\text{CoM}}\|)$ and evaluates $\text{effSlip} = \text{rawSlip}\cdot(1 - 0.78\,r_{\text{brake}})$.
+3. **Tier 3 · Illegal Ice-Skating (full penalty)**: In-place drift ($\|\vec{v}_{\text{CoM}}\| \le 0.55\text{ m/s}$), accelerating slip ($\vec{v}\cdot\vec{a} \ge 0$), lateral/reverse drift ($\cos\theta \le 0.65$), or super-momentum skating receives `0%` relief (`effSlip = rawSlip`).
 
 | Sub-Check | Definition | Ramp (`good → bad`) | 🟡 輕微 (`5–34`) | 🟠 中等 (`35–69`) | 🔴 高異常 (`70–100`) |
 |---|---|---|---|---|---|
-| **Planted foot skating** (`pid 19,20`) | Ball-of-foot XZ drift (`cm/beat`) when strictly planted (`lift < 0.2 mm` on both consecutive frames). | `8 → 42 cm/beat` | `10 – 19 cm/拍` | `20 – 31 cm/拍` | `≥ 32 cm/拍` (`≥42` = 100) |
+| **Planted foot skating** (`pid 19,20`) | Effective penalized slip `effSlip` (`cm/beat`) after 3-tier bi-anchor pivot & Coulomb braking relief. | `8 → 42 cm/beat` | `10 – 19 cm/拍` | `20 – 31 cm/拍` | `≥ 32 cm/拍` (`≥42` = 100) |
 | **Foot-vs-pelvis yaw twist** (`pid 21,22`) | `|wrapDeg(footYaw - pelvisYaw)|`. | `58° → 130°` | `62° – 82°` | `83° – 107°` | `≥ 108°` (`≥130°` = 100) |
 | **Ankle shin-to-sole 3D angle** (`pid 55,56`) | `∠((knee - ankle), (toe - heel))` (`90°` = flat standing). | `<66° → 44°` or `>138° → 162°` | `59°–65°` / `140°–146°` | `51°–58°` / `147°–154°` | `< 51°` or `> 155°` |
 | **Hip-thigh ROM** (`pid 49–54`) | Back extension / inward adduction / outward abduction in pelvis frame. | Back `25°→50°`<br>Inw `22°→45°`<br>Out `32°→58°` | Back `26°–33°`<br>Inw `23°–29°`<br>Out `33°–40°` | Back `34°–42°`<br>Inw `30°–37°`<br>Out `41°–49°` | Back `> 42°`<br>Inw `> 38°`<br>Out `> 50°` |
@@ -164,15 +170,18 @@ Evaluates whether the dancer's upper-body mass stays balanced over the active su
 
 ---
 
-## 4. Planned Integration as a Dedicated Repo Evaluation Tool
-
-To promote this specification from an ad-hoc audit script into a permanent first-class developer tool inside `salsa-graph`:
+## 4. Integrated Repo Evaluation & Dashboard Pipeline
 
 1. **Shared Headless Evaluator Module (`scripts/eval_motion_metrics.js`)**:
    - Imports `web/src/manifest.json` headless core + moves directly (zero browser/DOM dependency).
-   - Exposes `evaluateMoveMetrics(moveId, startSt, endSt, opts)` returning per-role 100-frame diagnostics, 41-bin waveforms with `PART_DEFS`, 6-axis scores, and `overall`.
-   - CLI modes: `--move <id>`, `--family <fam>`, `--scope all`, `--diff <git-ref>` (Before vs After regression report), and `--json <out>` for CI or dashboard generation.
-2. **Interactive QA Dashboard Generator (`scripts/build_qa_dashboard.py`)**:
-   - Consumes the JSON output to build the standalone side-by-side 3D + dual-waveform + hover-to-isolate HTML inspector.
-3. **Calibration Discipline**:
+   - Exposes `evaluateMoveMetrics(ctx, GD, moveId, startSt, endSt, opts)` and `evaluateSolvedFrames(solvedMove, spec, opts)` backed by the shared `evaluateFrameSequence` 7-axis + 3-tier physics slip engine.
+   - CLI modes:
+     - `--move <id>` / `--family <fam>` / `--scope all` / `--diff <git-ref>`
+     - `--export-baselines <out.json>` — exports 58 canonical 101-frame trajectories for `physics/solve_batch_mink.py`
+     - `--eval-solved <solved.json> --json <out.json>` — evaluates Phase 5A MuJoCo+Mink solved trajectories apples-to-apples against the JS baseline
+2. **Batch Momentum-Aware Physics Solver (`physics/solve_batch_mink.py`)**:
+   - MuJoCo + Mink + DAQP whole-body constrained IK with Bi-Anchor Auto Pivot (`ball` vs `heel`) + Coulomb Stick-Slip braking glide + inverse-dynamics kinetic energy & arm torque audit (`mj_inverse`).
+3. **Interactive QA Dashboard Generator (`scripts/build_qa_dashboard.py`)**:
+   - Consumes `--baselines`, `--solved`, and `--eval` JSONs to produce a standalone, theme-adaptive HTML Motion QA Dashboard with gzipped Int16 dual 3D playback, live floor friction rings, and hover-to-isolate 7-axis waveforms.
+4. **Calibration Discipline**:
    - Any future threshold change must be documented in Section 2 of this file AND verified against both clean benchmark moves (`hand_switch`, `l_rt_pizza_Lsh_to_free`, `f_rt_R`) and known failure moves (`f_rt_shadow_rev_R`, `f_lt_open_slot_to_side_L_wrap`) to guarantee zero regression.

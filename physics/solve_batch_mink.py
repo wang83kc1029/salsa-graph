@@ -16,6 +16,7 @@ Solves all 58 Salsa On2 moves in parallel across CPU cores using:
 """
 
 from __future__ import annotations
+import argparse
 import json
 import math
 import os
@@ -35,9 +36,17 @@ from dancers_mjcf import (
     mj_to_js,
 )
 
-ART_DIR = Path("/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/fedcc363-aac7-4bb7-8f5d-cc0221a37839")
-IN_JSON = ART_DIR / "scratch" / "all58_baselines.json"
-OUT_JSON = ART_DIR / "scratch" / "all58_mink_solved.json"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_ART_DIR = Path(
+    os.environ.get(
+        "SALSA_ART_DIR",
+        "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/08e5959a-6b3a-4bbc-87de-e5c7f126f3f7",
+    )
+)
+IN_JSON = DEFAULT_ART_DIR / "scratch" / "all58_baselines.json"
+OUT_JSON = DEFAULT_ART_DIR / "scratch" / "all58_mink_solved.json"
+
+MJCF_BALL_TO_HEEL_M = 0.130  # dancers_mjcf.py: ball=+0.075m, heel=-0.055m along foot forward axis
 
 _WORKER_XML = None
 
@@ -45,6 +54,292 @@ _WORKER_XML = None
 def _init_worker(xml_str: str):
     global _WORKER_XML
     _WORKER_XML = xml_str
+
+
+def _clamp01(x: float) -> float:
+    return 0.0 if x < 0.0 else (1.0 if x > 1.0 else x)
+
+
+def _smoothstep(x: float) -> float:
+    t = _clamp01(x)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def _smooth5_2d(pts: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Zero-phase 5-point binomial filter [1,4,6,4,1]/16 for noise-free CoM velocity & acceleration."""
+    n = len(pts)
+    w = (1.0, 4.0, 6.0, 4.0, 1.0)
+    out = []
+    for i in range(n):
+        sx = sz = sw = 0.0
+        for k in range(-2, 3):
+            j = max(0, min(n - 1, i + k))
+            wk = w[k + 2]
+            sx += pts[j][0] * wk
+            sz += pts[j][1] * wk
+            sw += wk
+        out.append((sx / sw, sz / sw))
+    return out
+
+
+def compute_com_kinematics_xz(base_frames: list[dict], role: str, dt_frame: float):
+    """Compute smooth horizontal CoM position (m), linear velocity (m/s), and acceleration (m/s^2)."""
+    m = len(base_frames)
+    raw_p = []
+    for fr in base_frames:
+        j = fr[role]["j"]
+        cx = 0.55 * float(j["pelvis"][0]) + 0.35 * float(j["chest"][0]) + 0.10 * float(j["head"][0])
+        cz = 0.55 * float(j["pelvis"][2]) + 0.35 * float(j["chest"][2]) + 0.10 * float(j["head"][2])
+        raw_p.append((cx, cz))
+    pos = _smooth5_2d(raw_p)
+    vel_raw = []
+    for i in range(m):
+        i0, i1 = max(0, i - 1), min(m - 1, i + 1)
+        span = max(1, i1 - i0) * dt_frame
+        vel_raw.append(((pos[i1][0] - pos[i0][0]) / span, (pos[i1][1] - pos[i0][1]) / span))
+    vel = _smooth5_2d(vel_raw)
+    acc_raw = []
+    for i in range(m):
+        i0, i1 = max(0, i - 1), min(m - 1, i + 1)
+        span = max(1, i1 - i0) * dt_frame
+        acc_raw.append(((vel[i1][0] - vel[i0][0]) / span, (vel[i1][1] - vel[i0][1]) / span))
+    acc = _smooth5_2d(acc_raw)
+    return pos, vel, acc
+
+
+def plan_momentum_bi_anchor_foot(
+    base_frames: list[dict],
+    role: str,
+    side: str,
+    com_pos: list[tuple[float, float]],
+    com_vel: list[tuple[float, float]],
+    com_acc: list[tuple[float, float]],
+    dt_frame: float,
+) -> dict:
+    """
+    Momentum-Aware Bi-Anchor Auto Pivot + Coulomb Stick-Slip Stance Planner.
+
+    For every planted stance segment [i0..i1]:
+      1. Bi-Anchor Auto Pivot ('ball' vs 'heel'):
+         - Demi-pointe / releve (heelY > 0.025 m) -> strictly 'ball' anchor.
+         - Otherwise project CoM onto sole axis (heel -> ball): forward weight -> 'ball',
+           rear weight -> 'heel', neutral band -> lower-drift anchor.
+      2. Coulomb Stick-Slip Friction Switching:
+         - Static Friction Regime (||v_CoM|| <= 0.65 m/s or not braking):
+           Zero-slip lock at touchdown anchor (ball or heel) while yaw pivots freely.
+         - Kinetic Braking Regime (||v_CoM|| > 0.65 m/s AND v_CoM . a_CoM < 0):
+           Allows controlled braking glide strictly along +v_CoM momentum direction
+           (zero lateral or reverse skating), decaying smoothly back to static lock.
+      3. C1 Swing Offset Decay:
+         - Any stance offset decays smoothly across the subsequent swing arc (zero lift-off pop).
+    """
+    M = len(base_frames)
+    raw_ball = []
+    raw_heel_mj = []
+    fyaws = []
+    planted = []
+    heel_y_raw = []
+    for i, fr in enumerate(base_frames):
+        d = fr[role]
+        fg = d["j"][f"footGeo{side}"]
+        pb = [float(fg["ball"][0]), float(fg["ball"][1]), float(fg["ball"][2])]
+        hy = float(fg["heel"][1])
+        fy = float(d["feet"].get(f"yaw{side}", d["yaw"]))
+        # Exact MJCF heel site location (-0.130 m behind ball along foot forward axis)
+        ph = [pb[0] - MJCF_BALL_TO_HEEL_M * math.cos(fy), max(0.018, hy), pb[2] - MJCF_BALL_TO_HEEL_M * math.sin(fy)]
+        raw_ball.append(pb)
+        raw_heel_mj.append(ph)
+        fyaws.append(fy)
+        heel_y_raw.append(hy)
+        planted.append(float(d["feet"][side][1]) < 0.0005)
+
+    # Segment contiguous planted stance intervals
+    segments = []
+    i = 0
+    while i < M:
+        if planted[i]:
+            j = i
+            while j + 1 < M and planted[j + 1]:
+                j += 1
+            segments.append((i, j))
+            i = j + 1
+        else:
+            i += 1
+
+    target_ball = [p[:] for p in raw_ball]
+    target_heel = [p[:] for p in raw_heel_mj]
+    anchor_type = ["ball"] * M  # 'ball' | 'heel'
+    regime = ["swing"] * M      # 'swing' | 'stick' | 'brake_slide'
+    stance_offsets = {}         # i1 -> (ox, oz) accumulated ball offset at stance end
+
+    stats = {
+        "ball_pivot_frames": 0,
+        "heel_pivot_frames": 0,
+        "brake_slide_frames": 0,
+    }
+
+    for seg_idx, (i0, i1) in enumerate(segments):
+        # 1. Bi-Anchor Auto Pivot selection for this stance segment
+        max_hy = max(heel_y_raw[k] for k in range(i0, i1 + 1))
+        if max_hy > 0.025 or i1 == i0:
+            anc = "ball"
+        else:
+            # Mean longitudinal CoM projection relative to foot midpoint along sole axis
+            proj_sum = 0.0
+            for k in range(i0, i1 + 1):
+                mx = 0.5 * (raw_ball[k][0] + raw_heel_mj[k][0])
+                mz = 0.5 * (raw_ball[k][2] + raw_heel_mj[k][2])
+                ux, uz = math.cos(fyaws[k]), math.sin(fyaws[k])
+                proj_sum += (com_pos[k][0] - mx) * ux + (com_pos[k][1] - mz) * uz
+            s_com = proj_sum / (i1 - i0 + 1)
+
+            drift_b = sum(
+                math.hypot(raw_ball[k][0] - raw_ball[k - 1][0], raw_ball[k][2] - raw_ball[k - 1][2])
+                for k in range(i0 + 1, i1 + 1)
+            )
+            drift_h = sum(
+                math.hypot(raw_heel_mj[k][0] - raw_heel_mj[k - 1][0], raw_heel_mj[k][2] - raw_heel_mj[k - 1][2])
+                for k in range(i0 + 1, i1 + 1)
+            )
+            # Also measure JS baseline ankle/heel pivot stillness (since JS rig heel sits at ankle)
+            drift_js_h = sum(
+                math.hypot(
+                    float(base_frames[k][role]["j"][f"footGeo{side}"]["heel"][0]) - float(base_frames[k - 1][role]["j"][f"footGeo{side}"]["heel"][0]),
+                    float(base_frames[k][role]["j"][f"footGeo{side}"]["heel"][2]) - float(base_frames[k - 1][role]["j"][f"footGeo{side}"]["heel"][2]),
+                )
+                for k in range(i0 + 1, i1 + 1)
+            )
+            eff_h_drift = min(drift_h, drift_js_h)
+
+            # Check whether this stance actually rotates/pivots (stationary flat steps stay ball-anchored)
+            yaw_span = sum(
+                abs(((fyaws[k] - fyaws[k - 1] + math.pi) % (2.0 * math.pi)) - math.pi)
+                for k in range(i0 + 1, i1 + 1)
+            )
+            if yaw_span < 10.0 * DEG and drift_b < 0.015:
+                anc = "ball"
+            elif s_com < -0.015 and eff_h_drift <= drift_b + 0.015:
+                anc = "heel"
+            elif s_com > 0.030:
+                anc = "ball"
+            else:
+                # Neutral weight band: pick heel when heel is clearly the stationary pivot point
+                anc = "heel" if (eff_h_drift < drift_b * 0.65 and drift_b > 0.015) else "ball"
+
+        # 2. Coulomb Stick-Slip integration along [i0..i1]
+        raw_anc = raw_ball if anc == "ball" else raw_heel_mj
+        cur_x, cur_z = raw_anc[i0][0], raw_anc[i0][2]
+        anchor_type[i0] = anc
+        regime[i0] = "stick"
+        if anc == "ball":
+            stats["ball_pivot_frames"] += 1
+        else:
+            stats["heel_pivot_frames"] += 1
+
+        for k in range(i0 + 1, i1 + 1):
+            anchor_type[k] = anc
+            dx_base = raw_anc[k][0] - raw_anc[k - 1][0]
+            dz_base = raw_anc[k][2] - raw_anc[k - 1][2]
+            vx, vz = com_vel[k]
+            ax, az = com_acc[k]
+            spd = math.hypot(vx, vz)
+            if spd > 1e-4:
+                dhx, dhz = vx / spd, vz / spd
+                a_brake = -(vx * ax + vz * az) / spd  # positive when decelerating (v . a < 0)
+            else:
+                dhx, dhz = 0.0, 0.0
+                a_brake = 0.0
+
+            # Coulomb friction regime gate (suede/leather on hardwood floor)
+            # Triggered only at high horizontal momentum (> 0.65 m/s) during active deceleration
+            g_v = _smoothstep((spd - 0.62) / 0.32)
+            g_a = _smoothstep((a_brake - 0.70) / 1.60)
+            g_slip = g_v * g_a
+
+            if g_slip >= 0.08:
+                # Kinetic Friction Braking Zone: allow controlled braking glide strictly along +v_CoM
+                proj_fwd = max(0.0, dx_base * dhx + dz_base * dhz)
+                # Physically bounded kinetic-friction slide speed (decays smoothly to 0 as speed/decel drops)
+                v_slide_cap = min(0.50 * spd, 0.36) * g_slip
+                if proj_fwd > 1e-5:
+                    step_d = min(proj_fwd, v_slide_cap * dt_frame)
+                else:
+                    # Subtle natural braking follow-through when flung into an abrupt stop
+                    step_d = 0.16 * v_slide_cap * dt_frame
+                cur_x += step_d * dhx
+                cur_z += step_d * dhz
+                regime[k] = "brake_slide"
+                stats["brake_slide_frames"] += 1
+            else:
+                # Static Friction Zone: zero-slip lock (0.00 cm skating)
+                # Safety guard: if baseline diverges > 14 cm (e.g. an unlifted transition), soft-track to avoid hyper-stretch
+                err_x, err_z = raw_anc[k][0] - cur_x, raw_anc[k][2] - cur_z
+                err_d = math.hypot(err_x, err_z)
+                if err_d > 0.14:
+                    pull = (err_d - 0.14) / err_d
+                    cur_x += err_x * pull
+                    cur_z += err_z * pull
+                regime[k] = "stick"
+
+            if anc == "ball":
+                stats["ball_pivot_frames"] += 1
+            else:
+                stats["heel_pivot_frames"] += 1
+
+            # Update both ball and heel targets consistently with foot yaw
+            fy = fyaws[k]
+            cf, sf = math.cos(fy), math.sin(fy)
+            if anc == "ball":
+                target_ball[k] = [cur_x, raw_ball[k][1], cur_z]
+                target_heel[k] = [cur_x - MJCF_BALL_TO_HEEL_M * cf, raw_heel_mj[k][1], cur_z - MJCF_BALL_TO_HEEL_M * sf]
+            else:
+                target_heel[k] = [cur_x, raw_heel_mj[k][1], cur_z]
+                target_ball[k] = [cur_x + MJCF_BALL_TO_HEEL_M * cf, raw_ball[k][1], cur_z + MJCF_BALL_TO_HEEL_M * sf]
+
+        # Record ball offset at end of stance so subsequent swing arc blends smoothly back to baseline
+        stance_offsets[i1] = (target_ball[i1][0] - raw_ball[i1][0], target_ball[i1][2] - raw_ball[i1][2])
+
+    # 3. C1 Swing-phase offset decay between stance segments (prevents lift-off or touchdown snaps)
+    for seg_idx, (i0, i1) in enumerate(segments):
+        ox, oz = stance_offsets.get(i1, (0.0, 0.0))
+        if abs(ox) < 1e-5 and abs(oz) < 1e-5:
+            continue
+        next_start = segments[seg_idx + 1][0] if seg_idx + 1 < len(segments) else M
+        swing_len = next_start - (i1 + 1)
+        if swing_len <= 0:
+            continue
+        for s_k in range(i1 + 1, next_start):
+            t = (s_k - i1) / float(swing_len + 1)
+            decay = 1.0 - _smoothstep(t)
+            target_ball[s_k][0] = raw_ball[s_k][0] + ox * decay
+            target_ball[s_k][2] = raw_ball[s_k][2] + oz * decay
+            fy = fyaws[s_k]
+            target_heel[s_k][0] = target_ball[s_k][0] - MJCF_BALL_TO_HEEL_M * math.cos(fy)
+            target_heel[s_k][2] = target_ball[s_k][2] - MJCF_BALL_TO_HEEL_M * math.sin(fy)
+
+    # Anticipatory heel anchor blend: ramp w_heel -> 1.0 over 2 frames BEFORE touchdown so touchdown has zero switch slip!
+    w_heel = [0.0] * M
+    for i0, i1 in segments:
+        if anchor_type[i0] == "heel":
+            for k in range(i0, i1 + 1):
+                w_heel[k] = 1.0
+            if i0 - 1 >= 0 and not planted[i0 - 1]:
+                w_heel[i0 - 1] = max(w_heel[i0 - 1], 0.65)
+            if i0 - 2 >= 0 and not planted[i0 - 2]:
+                w_heel[i0 - 2] = max(w_heel[i0 - 2], 0.30)
+            if i1 + 1 < M and not planted[i1 + 1]:
+                w_heel[i1 + 1] = max(w_heel[i1 + 1], 0.50)
+
+    return {
+        "target_ball": target_ball,
+        "target_heel": target_heel,
+        "anchor_type": anchor_type,
+        "regime": regime,
+        "planted": planted,
+        "heel_y_raw": heel_y_raw,
+        "w_heel": w_heel,
+        "stats": stats,
+    }
 
 
 def r4(v: float) -> float:
@@ -218,6 +513,27 @@ def solve_single_move(mv: dict) -> dict:
                         best_a = max(best_a, ((6 - ahead) / 6.0) * 0.85)
                 smooth_w[pk][i] = best_a
 
+    # Precompute smooth CoM kinematics (v_CoM, a_CoM) & Momentum-Aware Bi-Anchor Stick-Slip foot plans
+    com_kin = {r: compute_com_kinematics_xz(base_frames, r, dt_frame) for r in ("L", "F")}
+    foot_plans = {
+        (r, s): plan_momentum_bi_anchor_foot(
+            base_frames, r, s, com_kin[r][0], com_kin[r][1], com_kin[r][2], dt_frame
+        )
+        for r in ("L", "F") for s in ("L", "R")
+    }
+    max_com_v = 0.0
+    max_brake_dec = 0.0
+    for r in ("L", "F"):
+        _, vel_r, acc_r = com_kin[r]
+        for (vx, vz), (ax, az) in zip(vel_r, acc_r):
+            spd = math.hypot(vx, vz)
+            if spd > max_com_v:
+                max_com_v = spd
+            if spd > 1e-4:
+                ab = -(vx * ax + vz * az) / spd
+                if ab > max_brake_dec:
+                    max_brake_dec = ab
+
     model = mujoco.MjModel.from_xml_string(move_xml)
     configuration = mink.Configuration(model)
     q0 = build_neutral_q(model, base_frames[0])
@@ -254,8 +570,13 @@ def solve_single_move(mv: dict) -> dict:
     # Whole-body Center-of-Mass horizontal balance task (mass-weighted L + F)
     com_task = mink.ComTask(cost=np.array([22.0, 22.0, 0.0]), lm_damping=1e-2)
 
-    foot_tasks = {
-        (r, s): mink.FrameTask(f"{r}_{s}_ball", "site", position_cost=50.0, orientation_cost=3.0, lm_damping=1e-2)
+    # Bi-Anchor Foot Tasks: ball_tasks + heel_tasks smoothly switched per CoM projection & Coulomb regime
+    ball_tasks = {
+        (r, s): mink.FrameTask(f"{r}_{s}_ball", "site", position_cost=50.0, orientation_cost=2.5, lm_damping=1e-2)
+        for r in ("L", "F") for s in ("L", "R")
+    }
+    heel_tasks = {
+        (r, s): mink.FrameTask(f"{r}_{s}_heel", "site", position_cost=0.0, orientation_cost=0.0, lm_damping=1e-2)
         for r in ("L", "F") for s in ("L", "R")
     }
     elbow_tasks = {
@@ -287,7 +608,8 @@ def solve_single_move(mv: dict) -> dict:
         *chest_tasks.values(),
         *head_tasks.values(),
         com_task,
-        *foot_tasks.values(),
+        *ball_tasks.values(),
+        *heel_tasks.values(),
         *elbow_tasks.values(),
         *hand_tasks.values(),
         *hold_tasks.values(),
@@ -315,16 +637,18 @@ def solve_single_move(mv: dict) -> dict:
             )
         return col_cache[active_set]
 
-    def clamp_xz_to_support(pos_js: list[float], d: dict, max_off: float = 0.085) -> list[float]:
-        """Keep pelvis horizontal target balanced within max_off (m) of active support foot/segment (demi-pointe aware)."""
-        gL = float(d["j"]["footGeoL"]["ball"][1]) < 0.028
-        gR = float(d["j"]["footGeoR"]["ball"][1]) < 0.028
+    def clamp_xz_to_support(pos_js: list[float], d: dict, r: str, frame_idx: int, max_off: float = 0.085) -> list[float]:
+        """Keep pelvis horizontal target balanced within max_off (m) of planned bi-anchor support segment."""
+        pL = foot_plans[(r, "L")]
+        pR = foot_plans[(r, "R")]
+        gL = pL["planted"][frame_idx] or float(d["j"]["footGeoL"]["ball"][1]) < 0.028
+        gR = pR["planted"][frame_idx] or float(d["j"]["footGeoR"]["ball"][1]) < 0.028
         if gL and not gR:
-            a, b = d["j"]["footGeoL"]["heel"], d["j"]["footGeoL"]["toe"]
+            a, b = pL["target_heel"][frame_idx], pL["target_ball"][frame_idx]
         elif gR and not gL:
-            a, b = d["j"]["footGeoR"]["heel"], d["j"]["footGeoR"]["toe"]
+            a, b = pR["target_heel"][frame_idx], pR["target_ball"][frame_idx]
         else:
-            a, b = d["j"]["footGeoL"]["ball"], d["j"]["footGeoR"]["ball"]
+            a, b = pL["target_ball"][frame_idx], pR["target_ball"][frame_idx]
         ax, az = float(a[0]), float(a[2])
         bx, bz = float(b[0]), float(b[2])
         px, pz = float(pos_js[0]), float(pos_js[2])
@@ -358,17 +682,39 @@ def solve_single_move(mv: dict) -> dict:
         bal_pelv = {}
         for r in ("L", "F"):
             d = fr[r]
-            p_bal = clamp_xz_to_support(d["j"]["pelvis"], d, max_off=0.085)
+            p_bal = clamp_xz_to_support(d["j"]["pelvis"], d, r, frame_idx, max_off=0.085)
             bal_pelv[r] = p_bal
             pelv_tasks[r].set_target(yaw_to_se3(p_bal, d["yaw"]))
             chest_tasks[r].set_target(yaw_to_se3(d["j"]["chest"], d["yaw"] + d.get("chestYawOff", 0.0)))
             head_tasks[r].set_target(yaw_to_se3(d["j"]["head"], d["yaw"] + d.get("headYawOff", 0.0)))
             for s in ("L", "R"):
+                plan = foot_plans[(r, s)]
                 fyaw = d["feet"].get(f"yaw{s}", d["yaw"])
-                ball_lift = max(0.0, float(d["j"][f"footGeo{s}"]["ball"][1]) - 0.018)
-                g_w = max(0.0, min(1.0, 1.0 - ball_lift / 0.018))
-                foot_tasks[(r, s)].set_position_cost(24.0 + 76.0 * g_w)
-                foot_tasks[(r, s)].set_target(yaw_to_se3(d["j"][f"footGeo{s}"]["ball"], fyaw))
+                p_ball = plan["target_ball"][frame_idx]
+                p_heel = plan["target_heel"][frame_idx]
+                is_planted = plan["planted"][frame_idx]
+                is_slide = plan["regime"][frame_idx] == "brake_slide"
+                is_demi = plan["heel_y_raw"][frame_idx] > 0.025
+                ball_lift = max(0.0, float(p_ball[1]) - 0.018)
+                g_w = 1.0 if is_planted else max(0.0, min(1.0, 1.0 - ball_lift / 0.018))
+                # Anisotropic position cost: tight late-swing convergence (56) -> firm static-friction floor lock (185)
+                c_xy = 56.0 + (64.0 if is_slide else 129.0) * g_w
+                c_z = 60.0 + 55.0 * g_w
+                c_pos = np.array([c_xy, c_xy, c_z])
+                # Anisotropic orientation cost: lock roll/pitch flat on floor for flat stance; relax pitch for demi-pointe releve
+                c_rp = 10.0 if (not is_planted or is_demi) else 38.0
+                c_ori = np.array([c_rp, c_rp, 2.5])
+                wh = plan["w_heel"][frame_idx]
+                wb = 1.0 - wh
+
+                ball_tasks[(r, s)].set_position_cost(c_pos * wb)
+                ball_tasks[(r, s)].set_orientation_cost(c_ori * wb)
+                ball_tasks[(r, s)].set_target(yaw_to_se3(p_ball, fyaw))
+
+                heel_tasks[(r, s)].set_position_cost(c_pos * wh)
+                heel_tasks[(r, s)].set_orientation_cost(c_ori * wh)
+                heel_tasks[(r, s)].set_target(yaw_to_se3(p_heel, fyaw))
+
                 is_held = f"{r}.{s}" in held_set
                 elbow_tasks[(r, s)].set_target(mink.SE3.from_translation(js_to_mj(d["j"][f"elb{s}"])))
                 hand_tasks[(r, s)].set_position_cost(13.0 if is_held else 2.8)
@@ -452,14 +798,34 @@ def solve_single_move(mv: dict) -> dict:
         s_fr = extract_frame_joints(model, configuration.data, fr)
         s_fr["u"] = fr["u"]
         s_fr["beat"] = fr["beat"]
+        # Attach per-frame bi-anchor & stick-slip friction state for Dashboard HUD
+        s_fr["footState"] = {
+            r: {
+                "aL": foot_plans[(r, "L")]["anchor_type"][i][0],   # 'b' | 'h'
+                "aR": foot_plans[(r, "R")]["anchor_type"][i][0],
+                "rL": foot_plans[(r, "L")]["regime"][i][0],        # 's' stick | 'b' brake | 'w' swing -> keep short
+                "rR": foot_plans[(r, "R")]["regime"][i][0],
+            }
+            for r in ("L", "F")
+        }
+        # Disambiguate 'swing' ('w') vs 'stick' ('k') vs 'brake_slide' ('b') cleanly
+        _reg_code = {"swing": "w", "stick": "k", "brake_slide": "b"}
+        for r in ("L", "F"):
+            s_fr["footState"][r]["rL"] = _reg_code[foot_plans[(r, "L")]["regime"][i]]
+            s_fr["footState"][r]["rR"] = _reg_code[foot_plans[(r, "R")]["regime"][i]]
         solved_frames.append(s_fr)
 
         # ---- Optimizer Loss / Residual Diagnostics for frame i ----
-        # 1. Foot tracking residual (cm)
+        # 1. Foot tracking residual against active bi-anchor target (cm)
         for r in ("L", "F"):
             for s in ("L", "R"):
-                p_tgt = fr[r]["j"][f"footGeo{s}"]["ball"]
-                p_sol = s_fr[r]["j"][f"footGeo{s}"]["ball"]
+                plan = foot_plans[(r, s)]
+                if plan["planted"][i] and plan["anchor_type"][i] == "heel":
+                    p_tgt = plan["target_heel"][i]
+                    p_sol = s_fr[r]["j"][f"footGeo{s}"]["heel"]
+                else:
+                    p_tgt = plan["target_ball"][i]
+                    p_sol = s_fr[r]["j"][f"footGeo{s}"]["ball"]
                 err = math.hypot(p_sol[0] - p_tgt[0], p_sol[2] - p_tgt[2]) * 100.0
                 foot_errs_cm.append(err)
             # 2. CoM overhang residual (cm)
@@ -544,14 +910,26 @@ def solve_single_move(mv: dict) -> dict:
         dom = max((c_foot, "⚠️ 腳步定義衝突"), (c_com, "⚠️ 重心偏移"), (c_hold, "⚠️ 牽手/站距衝突"), (c_sat, "⚠️ 約束緊繃"), key=lambda x: x[0])
         loss_tag = dom[1]
 
+    ball_piv = sum(foot_plans[k]["stats"]["ball_pivot_frames"] for k in foot_plans)
+    heel_piv = sum(foot_plans[k]["stats"]["heel_pivot_frames"] for k in foot_plans)
+    brk_sl = sum(foot_plans[k]["stats"]["brake_slide_frames"] for k in foot_plans)
+
     elapsed = time.perf_counter() - t0
     return {
         "id": mv["id"],
         "slot": mv["slot"],
+        "is8": bool(mv.get("is8", False)),
         "solve_time_s": round(elapsed, 2),
         "max_ke_J": round(max_ke, 1),
         "max_arm_torque_Nm": round(max_arm_torque, 1),
         "fallbacks": fallbacks,
+        "momentum": {
+            "max_com_v_mps": round(max_com_v, 2),
+            "max_brake_dec_mps2": round(max_brake_dec, 2),
+            "ball_pivot_frames": ball_piv,
+            "heel_pivot_frames": heel_piv,
+            "brake_slide_frames": brk_sl,
+        },
         "loss": {
             "total": loss_total,
             "foot": l_foot,
@@ -565,27 +943,49 @@ def solve_single_move(mv: dict) -> dict:
 
 
 def main():
-    t0 = time.perf_counter()
-    payload = json.loads(IN_JSON.read_text(encoding="utf-8"))
-    moves = payload["moves"]
-    xml = build_dual_dancer_mjcf()
-    workers = min(4, os.cpu_count() or 1)
-    print(f"Batch-solving {len(moves)} moves ({len(moves)*101} frames) with MuJoCo + Mink across {workers} workers...")
+    parser = argparse.ArgumentParser(description="Phase 5A Batch Whole-Body MuJoCo+Mink Solver (Momentum Bi-Anchor Stick-Slip)")
+    parser.add_argument("--in", dest="in_path", type=Path, default=IN_JSON, help="Input baselines JSON path")
+    parser.add_argument("--out", dest="out_path", type=Path, default=OUT_JSON, help="Output solved JSON path")
+    parser.add_argument("--moves", type=str, default=None, help="Optional comma-separated move IDs to solve")
+    parser.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1), help="Parallel worker count")
+    args = parser.parse_args()
 
-    with Pool(processes=workers, initializer=_init_worker, initargs=(xml,)) as pool:
-        results = pool.map(solve_single_move, moves)
+    t0 = time.perf_counter()
+    payload = json.loads(args.in_path.read_text(encoding="utf-8"))
+    moves = payload["moves"]
+    if args.moves:
+        want = set(x.strip() for x in args.moves.split(",") if x.strip())
+        moves = [m for m in moves if m["id"] in want]
+    xml = build_dual_dancer_mjcf()
+    workers = max(1, min(args.workers, len(moves)))
+    print(f"Batch-solving {len(moves)} moves ({len(moves)*101} frames) with MuJoCo + Mink (Momentum Bi-Anchor Stick-Slip) across {workers} workers...")
+
+    if workers == 1:
+        _init_worker(xml)
+        results = [solve_single_move(mv) for mv in moves]
+    else:
+        with Pool(processes=workers, initializer=_init_worker, initargs=(xml,)) as pool:
+            results = pool.map(solve_single_move, moves)
 
     total_s = time.perf_counter() - t0
     total_fb = sum(r["fallbacks"] for r in results)
-    max_ke = max(r["max_ke_J"] for r in results)
-    max_tq = max(r["max_arm_torque_Nm"] for r in results)
-    OUT_JSON.write_text(json.dumps({
-        "solver": "MuJoCo 4.2 + Mink 1.5 + DAQP (Apache-2.0 / MIT)",
+    max_ke = max(r["max_ke_J"] for r in results) if results else 0.0
+    max_tq = max(r["max_arm_torque_Nm"] for r in results) if results else 0.0
+    tot_ball = sum(r["momentum"]["ball_pivot_frames"] for r in results)
+    tot_heel = sum(r["momentum"]["heel_pivot_frames"] for r in results)
+    tot_brk = sum(r["momentum"]["brake_slide_frames"] for r in results)
+    args.out_path.parent.mkdir(parents=True, exist_ok=True)
+    args.out_path.write_text(json.dumps({
+        "solver": "MuJoCo 4.2 + Mink 1.5 + DAQP (Momentum Bi-Anchor Stick-Slip, Apache-2.0 / MIT)",
         "total_time_s": round(total_s, 2),
         "moves": results,
     }), encoding="utf-8")
-    print(f"DONE {len(results)} moves in {total_s:.2f}s | fallbacks={total_fb} | maxKE={max_ke:.1f} J | maxArmTorque={max_tq:.1f} N·m")
-    print(f"Saved: {OUT_JSON} ({OUT_JSON.stat().st_size / 1024 / 1024:.2f} MB)")
+    print(
+        f"DONE {len(results)} moves in {total_s:.2f}s | fallbacks={total_fb} | "
+        f"maxKE={max_ke:.1f} J | maxArmTorque={max_tq:.1f} N·m | "
+        f"anchors(ball={tot_ball}, heel={tot_heel}, brakeSlide={tot_brk})"
+    )
+    print(f"Saved: {args.out_path} ({args.out_path.stat().st_size / 1024 / 1024:.2f} MB)")
 
 
 if __name__ == "__main__":
