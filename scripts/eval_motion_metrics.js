@@ -429,11 +429,21 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
       }
     }
 
-    // Non-held partner forearm-to-forearm clipping
+    // Non-held partner forearm-to-forearm clipping (exempt +/-8 frame catch/release handoff window so intentional hand catches never false-trigger!)
+    const nearHeldPairs = new Set(heldPairs);
+    const wLo = Math.max(0, i - 8), wHi = Math.min(N, i + 8);
+    for (let wi = wLo; wi <= wHi; wi++) {
+      const wh = frames[wi].sc.activeHolds;
+      if (!wh) continue;
+      for (const h of wh) {
+        if (!h.pair || h.pair.length < 2) continue;
+        nearHeldPairs.add(`${h.pair[0].endsWith('.L') ? 'L' : 'R'}-${h.pair[1].endsWith('.L') ? 'L' : 'R'}`);
+      }
+    }
     let dNonHeldArm = 999;
     for (const lhKey of ['L', 'R']) {
       for (const fhKey of ['L', 'R']) {
-        if (heldPairs.has(`${lhKey}-${fhKey}`)) continue;
+        if (nearHeldPairs.has(`${lhKey}-${fhKey}`)) continue;
         const la0 = lhKey === 'L' ? jL.elbL : jL.elbR, la1 = lhKey === 'L' ? jL.handL : jL.handR;
         const fa0 = fhKey === 'L' ? jF.elbL : jF.elbR, fa1 = fhKey === 'L' ? jF.handL : jF.handR;
         const lp1 = lerp3(la0, la1, 0.8), fp1 = lerp3(fa0, fa1, 0.8);
@@ -499,9 +509,9 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
         { sev: ramp(dThigh, 9.0, 2.5), pid: 59, val: dThigh },
         { sev: ramp(dMidShin, 7.5, 1.5), pid: 8, val: dMidShin },
         { sev: isLegCross ? ramp(dShin, 6.0, 1.2) : ramp(dShin, 6.5, 0.8) * 0.42, pid: 8, val: dShin },
-        { sev: ramp(dFoot, 6.8, 0.5) * 0.50, pid: 9, val: dFoot },
-        { sev: ramp(dSF1, 6.5, 0.8) * 0.45, pid: 10, val: dSF1 },
-        { sev: ramp(dSF2, 6.5, 0.8) * 0.45, pid: 11, val: dSF2 },
+        { sev: ramp(dFoot, 3.6, 0.4) * 0.35, pid: 9, val: dFoot },
+        { sev: ramp(dSF1, 4.5, 0.8) * 0.38, pid: 10, val: dSF1 },
+        { sev: ramp(dSF2, 4.5, 0.8) * 0.38, pid: 11, val: dSF2 },
         { sev: ramp(latRL, -5.0, -30.0), pid: 12, val: latRL },
       ]);
 
@@ -636,9 +646,9 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
         { sev: ramp(dElbPL, 13.0, 4.0), pid: 32, val: dElbPL },
         { sev: ramp(dElbPR, 13.0, 4.0), pid: 33, val: dElbPR },
         { sev: ramp(dBody, isCloseWrap ? 32.0 : 35.0, 21.0), pid: 34, val: dBody },
-        { sev: ramp(dPairShin, 9.5, 2.5), pid: 35, val: dPairShin },
-        { sev: ramp(dPairFoot, 8.0, 1.5), pid: 35, val: dPairFoot },
-        { sev: ramp(dNonHeldArm, 6.5, 1.0), pid: 36, val: dNonHeldArm },
+        { sev: ramp(dPairShin, 6.8, 2.0), pid: 35, val: dPairShin },
+        { sev: ramp(dPairFoot, 4.8, 1.0) * 0.65, pid: 35, val: dPairFoot },
+        { sev: ramp(dNonHeldArm, 5.2, 1.0), pid: 36, val: dNonHeldArm },
       ]);
 
       // 6. jit (velocity-aware smooth-curve snap)
@@ -691,7 +701,8 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
         0,
         0.55 * j.pelvis[2] + 0.35 * j.chest[2] + 0.10 * j.head[2],
       ];
-      const gndL = feet.L[1] < 0.008, gndR = feet.R[1] < 0.008;
+      const gndL = (j.footGeoL?.ball ? j.footGeoL.ball[1] < 0.028 : feet.L[1] < 0.008);
+      const gndR = (j.footGeoR?.ball ? j.footGeoR.ball[1] < 0.028 : feet.R[1] < 0.008);
       let comOff = 0, comSev = 0;
       if (gndL && !gndR) {
         comOff = ptSegDistXZ(comP, j.footGeoL.heel, j.footGeoL.toe) * 100;

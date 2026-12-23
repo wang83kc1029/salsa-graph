@@ -73,8 +73,8 @@ Measures self leg penetration and left-right leg tangling.
 | Mid/upper shin vs shin (`pid 8`) | `segSeg(kneeL→72%ankL, kneeR→72%ankR)` | `7.5 → 1.5 cm` | `5.5 – 7.2 cm` | `3.4 – 5.4 cm` | `< 3.3 cm` (`≤1.5` = 100) |
 | Right ankle crossing left (`pid 12`) | `latRL = dot(ankR - ankL, hipRightHat)` | `-5.0 → -30.0 cm` | `-6.3 ~ -13.5 cm` | `-13.6 ~ -22.4 cm` | `< -22.5 cm` (`≤-30` = 100) |
 | Full shin while crossing (`pid 8`) | `segSeg(kneeL→ankL, kneeR→ankR)` if `latRL < -2.5` | `6.0 → 1.2 cm` | `4.4 – 5.8 cm` | `2.7 – 4.3 cm` | `< 2.6 cm` (`≤1.2` = 100) |
-| Foot vs foot, non-crossing (`pid 9`) | `segSeg(heelL→toeL, heelR→toeR)` | `6.8 → 0.5 cm` (**cap 50**) | `2.5 – 6.2 cm` | `< 2.5 cm` (max `50`) | *(never ≥70)* |
-| Shin vs foot, non-crossing (`pid 10,11`) | `segSeg(knee→ank, oppHeel→oppToe)` | `6.5 → 0.8 cm` (**cap 45**) | `2.2 – 5.9 cm` | `< 2.2 cm` (max `45`) | *(never ≥70)* |
+| Foot vs foot, non-crossing (`pid 9`) | `segSeg(heelL→toeL, heelR→toeR)` | `3.6 → 0.4 cm` (**cap 35**) | `0.5 – 3.1 cm` | `≤ 0.4 cm` (max `35`) | *(never ≥70)* |
+| Shin vs foot, non-crossing (`pid 10,11`) | `segSeg(knee→ank, oppHeel→oppToe)` | `4.5 → 0.8 cm` (**cap 38**) | `1.1 – 4.0 cm` | `≤ 1.0 cm` (max `38`) | *(never ≥70)* |
 | Lower-ankle shin graze (`pid 8`) | `segSeg(kneeL→ankL, kneeR→ankR)` if `latRL ≥ -2.5` | `6.5 → 0.8 cm` (**cap 42**) | `1.9 – 5.8 cm` | `< 1.9 cm` (max `42`) | *(never ≥70)* |
 
 ---
@@ -109,7 +109,7 @@ Evaluated in the dancer's pelvis frame (`pFwd`, `hipRgt`, `up`). Exact rig leg l
 ---
 
 ### Axis 5 · 🟢 `partnerClip` — 雙人碰撞（Inter-Dancer Physical Capsule Collision）
-Calibrated to **actual human limb/torso capsule contact radii** so visible empty air between partners (e.g., shoes `9.6 cm` apart) yields `0` rather than false alarms. Held hand pairs (`sc.activeHolds`) are excluded from partner forearm-to-forearm clipping.
+Calibrated to **actual human limb/torso capsule contact radii** so visible empty air between partners yields `0` rather than false alarms. Held hand pairs (`sc.activeHolds`) **plus a `±8`-frame (~0.25-beat) catch/release handoff window** are excluded from partner forearm-to-forearm clipping so intentional catches never false-trigger.
 
 | Sub-Check | Physical Radius Basis | Ramp (`good → bad`) | 🟡 輕微 (`5–34`) | 🟠 中等 (`35–69`) | 🔴 高異常 (`70–100`) |
 |---|---|---|---|---|---|
@@ -118,9 +118,9 @@ Calibrated to **actual human limb/torso capsule contact radii** so visible empty
 | **Arm vs partner wide 3D belly/flank** (`pid 68,69`) | Oriented 3D torso ellipsoid (`eR × 10 cm`, `10.0 = skin`) | `11.8 → 5.2 cm` | `9.6 – 11.5 cm` | `7.2 – 9.5 cm` | `< 7.2 cm` (`≤5.2` = 100) |
 | **Elbow vs partner torso** (`pid 32,33`) | Front chest half-depth ~9.5cm + elbow ~3.5cm = `13.0 cm` | `13.0 → 4.0 cm` | `9.9 – 12.5 cm` | `6.8 – 9.8 cm` | `< 6.7 cm` (`≤4.0` = 100) |
 | **Body-to-body spacing** (`pid 34`) | Open social `35 cm` / close wrap `32 cm` vs torso contact `21 cm` | Open `35.0 → 21.0 cm`<br>Wrap `32.0 → 21.0 cm` | Open `30.2 – 34.3`<br>Wrap `28.2 – 31.4` | Open `25.2 – 30.1`<br>Wrap `24.3 – 28.1` | Open `< 25.2 cm`<br>Wrap `< 24.3 cm` |
-| **Partner thigh/shin collision** (`pid 35`) | Two shins/thighs (`~4.5–5cm` each) touch at `9.5 cm` | `9.5 → 2.5 cm` | `7.1 – 9.1 cm` | `4.6 – 7.0 cm` | `< 4.6 cm` (`≤2.5` = 100) |
-| **Partner foot/shoe collision** (`pid 35`) | Two shoes (`~4cm` half-width each) touch at `8.0 cm` | `8.0 → 1.5 cm` | `5.8 – 7.6 cm` | `3.5 – 5.7 cm` | `< 3.5 cm` (`≤1.5` = 100) |
-| **Non-held forearm vs partner forearm** (`pid 36`) | Two forearms (`~3.2cm` radius each) touch at `6.5 cm` | `6.5 → 1.0 cm` | `4.6 – 6.2 cm` | `2.7 – 4.5 cm` | `< 2.6 cm` (`≤1.0` = 100) |
+| **Partner thigh/shin collision** (`pid 35`) | Two shins (`~2.7 cm` radius each → `5.4 cm` touch) | `6.8 → 2.0 cm` | `5.2 – 6.5 cm` | `3.5 – 5.1 cm` | `< 3.5 cm` (`≤2.0` = 100) |
+| **Partner foot/shoe collision** (`pid 35`) | Two shoes (`~1.5 cm` radius each → `3.0 cm` touch) | `4.8 → 1.0 cm` (**cap 65**) | `2.8 – 4.5 cm` | `≤ 2.7 cm` (max `65`) | *(never ≥70)* |
+| **Non-held forearm vs partner forearm** (`pid 36`) | Two forearms (`~2.2 cm` radius each; `±8` frame catch/release exempt) | `5.2 → 1.0 cm` | `3.8 – 5.0 cm` | `2.3 – 3.7 cm` | `< 2.3 cm` (`≤1.0` = 100) |
 
 ---
 

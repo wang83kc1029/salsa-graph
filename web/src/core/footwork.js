@@ -169,6 +169,7 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
   const isShadowRevFRT_F = isFRTPivot && startSt.position === 'shadow_rev';
   const isShadowRevFRT_L = role === 'L' && is123 && startSt.position === 'shadow_rev' && endSt.position === 'shadow_rev';
   const cblLaneZ = cblDir * Math.max(Math.abs(PB0[2]) + 0.13, 0.41);
+  const bSlotF = dancerBasis([b0.pos[0], 0, 0], (bEnd.pos[0] < b0.pos[0]) ? Math.PI : 0);
   const PA1 = isShadowRevFRT_F
     ? localToWorld(b0, 0.04, 0, 0.11)
     : isFRTPivot
@@ -176,9 +177,9 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
       : isFLTPivot
         ? localToWorld(b0, 0.08, 0, 0.11)
         : isFInsideTurnPivot
-          ? localToWorld(b0, pb0FwdCBL + cblTravel * 0.28, 0, 0.09)
+          ? localToWorld(bSlotF, pb0FwdCBL + cblTravel * 0.28, 0, 0.09)
           : isFCBLPivot
-            ? localToWorld(b0, pb0FwdCBL + cblTravel * 0.30, 0, 0.11)
+            ? localToWorld(bSlotF, pb0FwdCBL + cblTravel * 0.30, 0, 0.11)
             : isLStandardCBL
               ? [-cblDir * 0.11, 0, cblLaneZ]
               : isLTurnAwayPivot
@@ -204,9 +205,9 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
       : isFLTPivot
         ? localToWorld(b0, 0.27, 0, 0.15)
         : isFInsideTurnPivot
-          ? localToWorld(b0, pb0FwdCBL + cblTravel * 0.62, 0, -0.04)
+          ? localToWorld(bSlotF, pb0FwdCBL + cblTravel * ((opts.turnDeg || 0) > 0 ? 0.68 : 0.62), 0, (opts.turnDeg || 0) > 0 ? -0.08 : -0.04)
           : isFCBLPivot
-            ? localToWorld(b0, pb0FwdCBL + cblTravel * 0.66, 0, -0.11)
+            ? localToWorld(bSlotF, pb0FwdCBL + cblTravel * 0.66, 0, -0.11)
             : isLStandardCBL
               ? [cblDir * 0.11, 0, cblLaneZ + cblDir * 0.02]
               : isLInsideTurn
@@ -456,6 +457,10 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
     const a1End = isFInsideTurnPivot ? 0.140 : 0.125;
     const a3Start = isFInsideTurnPivot ? 0.375 : 0.385;
     const a1Yaw = isFInsideTurnPivot ? y1 : b0.yaw;
+    // Pin Beat 3 pivot strictly on ball-of-foot (BALL_OFF=0.075) so +180°/+540° spins have 0.00cm ball drift and exact PA2 finish at u=1!
+    const ballAEnd = [PA2[0] + Math.cos(yEnd) * BALL_OFF, 0, PA2[2] + Math.sin(yEnd) * BALL_OFF];
+    const yawA3Land = evalNominal(0.625).yaw;
+    const posA3Land = [ballAEnd[0] - Math.cos(yawA3Land) * BALL_OFF, 0, ballAEnd[2] - Math.sin(yawA3Land) * BALL_OFF];
     if (u <= 0.00) {
       posA = PA0; liftA = startLiftA; yawA = yA0;
     } else if (u < a1End) {
@@ -468,13 +473,13 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
       posA = PA1; yawA = a1Yaw;
     } else if (u < 0.625) {
       const t = (u - a3Start) / (0.625 - a3Start);
-      posA = V.lerp(PA1, PA2, smoothstep(t));
+      posA = V.lerp(PA1, posA3Land, smoothstep(t));
       liftA = arcLift(t, isFInsideTurnPivot ? 0.056 : 0.050);
-      yawA = angleLerp(a1Yaw, bCur.yaw, smoothstep(t));
+      yawA = angleLerp(a1Yaw, yawA3Land, smoothstep(t));
     } else {
-      // Right foot planted 100% at opposite end PA2 on Beat 3 (0.625), pivoting smoothly through Beat 3-4!
-      posA = PA2;
+      // Right foot planted on ballAEnd at Beat 3 (0.625), pivoting smoothly through Beat 3-4 with 0.00cm ball skating!
       yawA = bCur.yaw;
+      posA = [ballAEnd[0] - Math.cos(yawA) * BALL_OFF, 0, ballAEnd[2] - Math.sin(yawA) * BALL_OFF];
     }
   } else if (u <= 0.00) {
     posA = PA0; liftA = startLiftA; yawA = yA0;
@@ -575,8 +580,10 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
     }
   } else if (isOpenSlotSideBasic || isLInsideTurn) {
     const b2Start = isLInsideTurn ? 0.175 : 0.20;
-    const cStart = isLInsideTurn ? 0.625 : 0.54;
-    const cEnd = isLInsideTurn ? 0.850 : 0.78;
+    // Earlier right-foot release (0.48 -> 0.74) for Leader CBL/Inside Turn so right foot clears smoothly as body turns -90° -> -180° (eliminates -25cm crossed legs!)
+    const cStart = isLInsideTurn ? 0.48 : 0.54;
+    const cEnd = isLInsideTurn ? 0.74 : 0.78;
+    const ballB1L = [PB1[0] + Math.cos(y2) * BALL_OFF, 0, PB1[2] + Math.sin(y2) * BALL_OFF];
     if (u <= b2Start) {
       posB = PB0; yawB = yB0;
     } else if (u < 0.375) {
@@ -585,39 +592,66 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
       liftB = arcLift(t, 0.048);
       yawB = angleLerp(yB0, y2, smoothstep(t));
     } else if (u <= cStart) {
-      posB = PB1;
       yawB = isLInsideTurn ? bCur.yaw : y2;
+      posB = isLInsideTurn ? [ballB1L[0] - Math.cos(yawB) * BALL_OFF, 0, ballB1L[2] - Math.sin(yawB) * BALL_OFF] : PB1;
     } else if (u < cEnd) {
       const t = (u - cStart) / (cEnd - cStart);
-      posB = V.lerp(PB1, PBEnd, smoothstep(t));
-      liftB = arcLift(t, 0.028);
-      yawB = angleLerp(isLInsideTurn ? evalNominal(cStart).yaw : y2, yEnd, smoothstep(t));
+      const yStartC = isLInsideTurn ? evalNominal(cStart).yaw : y2;
+      const pStartC = isLInsideTurn ? [ballB1L[0] - Math.cos(yStartC) * BALL_OFF, 0, ballB1L[2] - Math.sin(yStartC) * BALL_OFF] : PB1;
+      posB = V.lerp(pStartC, PBEnd, smoothstep(t));
+      liftB = arcLift(t, 0.036);
+      yawB = angleLerp(yStartC, yEnd, smoothstep(t));
     } else {
       posB = PBEnd; yawB = yEnd;
     }
   } else if (isFInsideTurnPivot) {
+    // Ball-of-foot pivot on Beat 2 (PB1) prevents ball skating during +540° Outside Turn / -540° Inside Turn!
+    const isCWTurnF = (opts.turnDeg || 0) > 0;
+    const ballB1F = [PB1[0] + Math.cos(b2f.yaw) * BALL_OFF, 0, PB1[2] + Math.sin(b2f.yaw) * BALL_OFF];
+    const ballAEndF = [PA2[0] + Math.cos(yEnd) * BALL_OFF, 0, PA2[2] + Math.sin(yEnd) * BALL_OFF];
+    const relU = 0.625;
+    const pivU = 0.56;
+    const yB2Rel = evalNominal(pivU).yaw;
+    const posB2Rel = [ballB1F[0] - Math.cos(yB2Rel) * BALL_OFF, 0, ballB1F[2] - Math.sin(yB2Rel) * BALL_OFF];
     if (u <= 0.140) {
       posB = PB0; yawB = yB0;
     } else if (u < 0.375) {
-      // Natural compact Beat-2 stride across midline launching CCW spin
+      // Natural compact Beat-2 stride across midline launching spin
       const t = (u - 0.140) / 0.235;
       posB = V.lerp(PB0, PB1, smoothstep(t));
       liftB = arcLift(t, 0.054);
       yawB = angleLerp(yB0, b2f.yaw, smoothstep(t));
-    } else if (u <= 0.625) {
-      // Planted near midline pivoting through Beat 2 -> Beat 3 while R foot reaches opposite end PA2
-      posB = PB1;
-      yawB = u <= 0.52 ? bCur.yaw : evalNominal(0.52).yaw;
-    } else if (u < 0.840) {
-      // Beat 3.5-4: unweighted left foot brushes/collects neatly into Open pre_5 ready stance during R-foot pivot!
-      const t = (u - 0.625) / 0.215;
-      posB = V.lerp(PB1, PBEnd, smoothstep(t));
-      liftB = arcLift(t, 0.028);
-      yawB = angleLerp(evalNominal(0.52).yaw, yEnd, smoothstep(t));
+    } else if (u <= relU) {
+      // Planted on ballB1F near midline pivoting smoothly through Beat 2 -> Beat 3 with 0.00cm ball skating!
+      yawB = u <= pivU ? bCur.yaw : yB2Rel;
+      posB = [ballB1F[0] - Math.cos(yawB) * BALL_OFF, 0, ballB1F[2] - Math.sin(yawB) * BALL_OFF];
+    } else if (u < 0.880) {
+      // Beat 3-4: unweighted left foot orbits cleanly around planted Right leg (polar left-side orbit in dancerBasis(ballAEndF, bCur.yaw)!)
+      const t = (u - relU) / (0.880 - relU);
+      const w = smoothstep(t);
+      if (isCWTurnF) {
+        const bStartRel = dancerBasis(ballAEndF, evalNominal(relU).yaw);
+        const bEndFin = dancerBasis(ballAEndF, yEnd);
+        const sLoc = [V.dot(V.sub(posB2Rel, ballAEndF), bStartRel.fwd), 0, V.dot(V.sub(posB2Rel, ballAEndF), bStartRel.right)];
+        const eLoc = [V.dot(V.sub(PBEnd, ballAEndF), bEndFin.fwd), 0, V.dot(V.sub(PBEnd, ballAEndF), bEndFin.right)];
+        const loc = evalSplineKeys(t, [
+          [0.00, sLoc],
+          [0.28, [sLoc[0] * 0.35, 0, Math.min(-0.20, sLoc[2] - 0.08)]],
+          [0.64, [0.02, 0, -0.22]],
+          [1.00, eLoc],
+        ], 0.40);
+        posB = localToWorld(dancerBasis(ballAEndF, bCur.yaw), loc[0], 0, loc[2]);
+      } else {
+        posB = V.lerp(posB2Rel, PBEnd, w);
+      }
+      liftB = arcLift(t, 0.044);
+      yawB = angleLerp(yB2Rel, yEnd, w);
     } else {
       posB = PBEnd; yawB = yEnd;
     }
   } else if (isFCBLPivot) {
+    const isCWRevCBL = (opts.turnDeg || 0) > 0;
+    const relU = isCWRevCBL ? 0.54 : 0.64;
     if (u <= 0.135) {
       posB = PB0; yawB = yB0;
     } else if (u < 0.375) {
@@ -626,20 +660,37 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
       posB = V.lerp(PB0, PB1, smoothstep(t));
       liftB = arcLift(t, 0.050);
       yawB = angleLerp(yB0, b0.yaw, smoothstep(t));
-    } else if (u <= 0.64) {
+    } else if (u <= relU) {
       // Planted just past midline pushing F forward onto Beat 3 right foot PA2
       posB = PB1;
       yawB = u <= 0.48 ? b0.yaw : bCur.yaw;
     } else {
-      // Beat 3-4: unweighted left foot trails & collects lightly beside pivoting right foot (no 4th step; ready to step back on Beat 5!)
-      const t = clamp((u - 0.64) / 0.33, 0, 1);
+      // Beat 3-4: unweighted left foot trails & orbits cleanly on F's anatomical Left side around ballAEnd (zero shin crossing!)
+      const t = clamp((u - relU) / (0.97 - relU), 0, 1);
       const w = smoothstep(t);
-      const orbitPt = localToWorld(dancerBasis(pelvisPos, bCur.yaw), 0.04, 0, -0.13);
-      const wMid = smoothstep(clamp(t / 0.45, 0, 1));
-      const wEnd = smoothstep(clamp((t - 0.45) / 0.55, 0, 1));
-      posB = V.lerp(V.lerp(PB1, orbitPt, wMid), cblPoiseB, wEnd);
-      liftB = 0.032 * Math.sin(t * Math.PI) + 0.014 * w;
-      yawB = angleLerp(evalNominal(0.64).yaw, yEnd, w);
+      if (isCWRevCBL) {
+        const ballAEndF = [PA2[0] + Math.cos(yEnd) * BALL_OFF, 0, PA2[2] + Math.sin(yEnd) * BALL_OFF];
+        const bStartRel = dancerBasis(ballAEndF, evalNominal(relU).yaw);
+        const bEndFin = dancerBasis(ballAEndF, yEnd);
+        const sLoc = [V.dot(V.sub(PB1, ballAEndF), bStartRel.fwd), 0, V.dot(V.sub(PB1, ballAEndF), bStartRel.right)];
+        const eLoc = [V.dot(V.sub(cblPoiseB, ballAEndF), bEndFin.fwd), 0, V.dot(V.sub(cblPoiseB, ballAEndF), bEndFin.right)];
+        const loc = evalSplineKeys(t, [
+          [0.00, sLoc],
+          [0.32, [sLoc[0] * 0.35, 0, Math.min(-0.20, sLoc[2] - 0.08)]],
+          [0.68, [0.00, 0, -0.22]],
+          [1.00, eLoc],
+        ], 0.40);
+        posB = localToWorld(dancerBasis(ballAEndF, bCur.yaw), loc[0], 0, loc[2]);
+        liftB = 0.044 * Math.sin(t * Math.PI) + 0.014 * w;
+        yawB = angleLerp(evalNominal(relU).yaw, yEnd, w);
+      } else {
+        const orbitPt = localToWorld(dancerBasis(pelvisPos, bCur.yaw), 0.04, 0, -0.13);
+        const wMid = smoothstep(clamp(t / 0.45, 0, 1));
+        const wEnd = smoothstep(clamp((t - 0.45) / 0.55, 0, 1));
+        posB = V.lerp(V.lerp(PB1, orbitPt, wMid), cblPoiseB, wEnd);
+        liftB = 0.032 * Math.sin(t * Math.PI) + 0.014 * w;
+        yawB = angleLerp(evalNominal(relU).yaw, yEnd, w);
+      }
     }
   } else {
     const b2Start = isOpenSlotF123 ? 0.145 : 0.20;
@@ -794,7 +845,7 @@ function buildNominalBodyEvaluator(move, startSt, endSt, slotFlipped) {
     const st_ = smoother(mt);
     const pb = isPrepEnd ? smoothstep(clamp((t - 0.30) / 0.62, 0, 1)) : st_;
     if (isSlotSwap) {
-      const isInsideTurnStyle = style.startsWith('inside_turn');
+      const isInsideTurnStyle = style.startsWith('inside_turn') || style.startsWith('outside_turn') || style.startsWith('apache');
       if (role === 'L') {
         const isLStdCBL = motion.travel === 'cbl_right' && startSt.stance_prep === 'cbl_prep' && turns.L_deg < 0;
         const openIn = smoothstep(clamp(t / (isLStdCBL ? 0.135 : 0.15), 0, 1));

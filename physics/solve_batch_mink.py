@@ -94,17 +94,23 @@ def build_velocity_limits(model: mujoco.MjModel) -> dict[str, float]:
         if "elb" in name:
             vels[name] = 6.6
         elif "sh_" in name:
-            vels[name] = 6.2
+            vels[name] = 6.4
         elif "pro_sup" in name:
-            vels[name] = 7.5
+            vels[name] = 7.8
+        elif "waist_yaw" in name or "chest_yaw" in name:
+            vels[name] = 8.5
         elif "waist" in name or "chest" in name:
             vels[name] = 4.6
         elif "head" in name:
-            vels[name] = 6.8
+            vels[name] = 9.5
+        elif "hip_rot" in name:
+            vels[name] = 14.0
+        elif "ank_yaw" in name:
+            vels[name] = 11.5
         elif "knee" in name or "hip" in name:
-            vels[name] = 7.0
+            vels[name] = 7.4
         elif "ank" in name:
-            vels[name] = 6.8
+            vels[name] = 7.2
     return vels
 
 
@@ -179,7 +185,11 @@ def solve_single_move(mv: dict) -> dict:
 
     mid = mv["id"].lower()
     is_wrap = any(k in mid for k in ("behind_back", "wrap", "hammerlock", "sweetheart", "sombrero", "hc_", "shoulder_slide"))
-    move_xml = build_dual_dancer_mjcf(sh_ext_deg=-54.0 if is_wrap else -42.0)
+    is_lumbar_wrap = ("behind_back" in mid) or ("hammerlock" in mid)
+    move_xml = build_dual_dancer_mjcf(
+        sh_ext_deg=-62.0 if is_lumbar_wrap else (-54.0 if is_wrap else -42.0),
+        sh_abd_min_deg=-26.0 if is_lumbar_wrap else -10.0,
+    )
 
     # Pre-extract per-frame active hold pairs and compute smooth C1 hold weight ramps (eliminates 1-frame catch snaps!)
     all_pair_keys = (("L", "L"), ("L", "R"), ("R", "L"), ("R", "R"))
@@ -248,6 +258,10 @@ def solve_single_move(mv: dict) -> dict:
         (r, s): mink.FrameTask(f"{r}_{s}_ball", "site", position_cost=50.0, orientation_cost=3.0, lm_damping=1e-2)
         for r in ("L", "F") for s in ("L", "R")
     }
+    elbow_tasks = {
+        (r, s): mink.FrameTask(f"{r}_{s}_elb", "site", position_cost=2.2, orientation_cost=0.0, lm_damping=2e-2)
+        for r in ("L", "F") for s in ("L", "R")
+    }
     hand_tasks = {
         (r, s): mink.FrameTask(f"{r}_{s}_hand", "site", position_cost=5.0, orientation_cost=0.0, lm_damping=2e-2)
         for r in ("L", "F") for s in ("L", "R")
@@ -274,6 +288,7 @@ def solve_single_move(mv: dict) -> dict:
         *head_tasks.values(),
         com_task,
         *foot_tasks.values(),
+        *elbow_tasks.values(),
         *hand_tasks.values(),
         *hold_tasks.values(),
         posture_task,
@@ -301,9 +316,9 @@ def solve_single_move(mv: dict) -> dict:
         return col_cache[active_set]
 
     def clamp_xz_to_support(pos_js: list[float], d: dict, max_off: float = 0.085) -> list[float]:
-        """Keep pelvis horizontal target balanced within max_off (m) of active support foot/segment."""
-        gL = float(d["feet"]["L"][1]) < 0.008
-        gR = float(d["feet"]["R"][1]) < 0.008
+        """Keep pelvis horizontal target balanced within max_off (m) of active support foot/segment (demi-pointe aware)."""
+        gL = float(d["j"]["footGeoL"]["ball"][1]) < 0.028
+        gR = float(d["j"]["footGeoR"]["ball"][1]) < 0.028
         if gL and not gR:
             a, b = d["j"]["footGeoL"]["heel"], d["j"]["footGeoL"]["toe"]
         elif gR and not gL:
@@ -350,11 +365,12 @@ def solve_single_move(mv: dict) -> dict:
             head_tasks[r].set_target(yaw_to_se3(d["j"]["head"], d["yaw"] + d.get("headYawOff", 0.0)))
             for s in ("L", "R"):
                 fyaw = d["feet"].get(f"yaw{s}", d["yaw"])
-                lift = float(d["feet"][s][1])
-                g_w = max(0.0, min(1.0, 1.0 - lift / 0.018))
+                ball_lift = max(0.0, float(d["j"][f"footGeo{s}"]["ball"][1]) - 0.018)
+                g_w = max(0.0, min(1.0, 1.0 - ball_lift / 0.018))
                 foot_tasks[(r, s)].set_position_cost(24.0 + 76.0 * g_w)
                 foot_tasks[(r, s)].set_target(yaw_to_se3(d["j"][f"footGeo{s}"]["ball"], fyaw))
                 is_held = f"{r}.{s}" in held_set
+                elbow_tasks[(r, s)].set_target(mink.SE3.from_translation(js_to_mj(d["j"][f"elb{s}"])))
                 hand_tasks[(r, s)].set_position_cost(13.0 if is_held else 2.8)
                 hand_tasks[(r, s)].set_target(mink.SE3.from_translation(js_to_mj(d["j"][f"hand{s}"])))
 
@@ -453,8 +469,8 @@ def solve_single_move(mv: dict) -> dict:
                 0.0,
                 0.55 * sj["pelvis"][2] + 0.35 * sj["chest"][2] + 0.10 * sj["head"][2],
             ]
-            gL = float(fr[r]["feet"]["L"][1]) < 0.008
-            gR = float(fr[r]["feet"]["R"][1]) < 0.008
+            gL = float(fr[r]["j"]["footGeoL"]["ball"][1]) < 0.028
+            gR = float(fr[r]["j"]["footGeoR"]["ball"][1]) < 0.028
             if gL and not gR:
                 co = pt_seg_xz_cm(com_p, sj["footGeoL"]["heel"], sj["footGeoL"]["toe"])
             elif gR and not gL:

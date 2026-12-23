@@ -112,8 +112,8 @@ function getComboStepCarry(cid, stepIdx) {
       const isFRTPivot = !!((m.motion?.style?.startsWith('f_right_turn') || m.motion?.style === 'f_rt_shadow_rev_R') && turns.F_deg === 360);
       const isFLTPivot = !!(m.motion?.style?.startsWith('f_left_turn') && turns.F_deg === -360);
       const isFCBLPivot = !!(isSwap && Math.abs(turns.F_deg) === 180);
-      const isFInsideTurnPivot = !!(isSwap && m.motion?.style?.startsWith('inside_turn'));
-      const isLInsideTurn = !!(isSwap && m.motion?.style?.startsWith('inside_turn'));
+      const isFInsideTurnPivot = !!(isSwap && (m.motion?.style?.startsWith('inside_turn') || m.motion?.style?.startsWith('outside_turn') || m.motion?.style?.startsWith('apache')));
+      const isLInsideTurn = !!(isSwap && (m.motion?.style?.startsWith('inside_turn') || m.motion?.style?.startsWith('outside_turn')));
       const isLTurnAwayPivot = m.motion?.style === 'f_right_turn_LR_l_turn_away';
       const isOpenSlotSideBasic = (m.motion?.style === 'basic' && st.resolved_in.position === 'open_slot' && st.resolved_out.position === 'open_slot');
       const isLRightTurn270OpenSlot = m.motion?.style === 'l_right_turn_behind_back_LR_to_RR_270';
@@ -1019,8 +1019,8 @@ function evaluateStandardMove3D(move, startSt, endSt, slotFlipped, u, carry, tr,
   const isFRTPivot = !!((style.startsWith('f_right_turn') || style === 'f_rt_shadow_rev_R') && turns.F_deg === 360);
   const isFLTPivot = !!(style.startsWith('f_left_turn') && turns.F_deg === -360);
   const isFCBLPivot = !!(isSlotSwap && Math.abs(turns.F_deg) === 180);
-  const isFInsideTurnPivot = !!(isSlotSwap && style.startsWith('inside_turn'));
-  const isLInsideTurn = !!(isSlotSwap && style.startsWith('inside_turn'));
+  const isFInsideTurnPivot = !!(isSlotSwap && (style.startsWith('inside_turn') || style.startsWith('outside_turn') || style.startsWith('apache')));
+  const isLInsideTurn = !!(isSlotSwap && (style.startsWith('inside_turn') || style.startsWith('outside_turn')));
   const isLTurnAwayPivot = style === 'f_right_turn_LR_l_turn_away';
   const isOpenSlotSideBasic = (style === 'basic' && startSt.position === 'open_slot' && endSt.position === 'open_slot');
   const isLRightTurn270OpenSlot = style === 'l_right_turn_behind_back_LR_to_RR_270';

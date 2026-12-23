@@ -45,7 +45,7 @@ def mj_to_js(p) -> list[float]:
     return [float(p[0]), float(p[2]), -float(p[1])]
 
 
-def _dancer_xml(role: str, init_x: float, init_y: float, sh_ext_deg: float = -42.0) -> str:
+def _dancer_xml(role: str, init_x: float, init_y: float, sh_ext_deg: float = -42.0, sh_abd_min_deg: float = -10.0) -> str:
     a = ROLE_ANAT[role]
     M = a["mass"]
     pelv_z = a["hipY"] + 0.025
@@ -74,14 +74,14 @@ def _dancer_xml(role: str, init_x: float, init_y: float, sh_ext_deg: float = -42
             <inertial pos="0 0 {-uA*0.44:.4f}" mass="{M*0.028:.3f}" diaginertia="0.015 0.015 0.004"/>
             <site name="{p}_sh" pos="0 0 0" size="0.015"/>
             <joint name="{p}_sh_flex" type="hinge" axis="0 -1 0" range="{sh_ext_deg*DEG:.4f} {175*DEG:.4f}" damping="1.5"/>
-            <joint name="{p}_sh_abd"  type="hinge" axis="{abd_axis}" range="{-10*DEG:.4f} {165*DEG:.4f}" damping="1.5"/>
+            <joint name="{p}_sh_abd"  type="hinge" axis="{abd_axis}" range="{sh_abd_min_deg*DEG:.4f} {165*DEG:.4f}" damping="1.5"/>
             <joint name="{p}_sh_rot"  type="hinge" axis="{rot_axis}" range="{-85*DEG:.4f} {85*DEG:.4f}" damping="1.2"/>
             <geom name="{p}_uarm_col" type="capsule" fromto="0 0 -0.04 0 0 {-uA:.4f}" size="0.038" rgba="0.5 0.8 1 0.8"/>
             <body name="{p}_farm" pos="0 0 {-uA:.4f}">
               <inertial pos="0 0 {-fA*0.43:.4f}" mass="{M*0.022:.3f}" diaginertia="0.012 0.012 0.003"/>
               <site name="{p}_elb" pos="0 0 0" size="0.015"/>
-              <!-- 1-DOF anatomical elbow hinge: strictly positive flexion [8°, 142°] -> mathematically forbids backward fold & crunch -->
-              <joint name="{p}_elb_flex" type="hinge" axis="0 -1 0" range="{8*DEG:.4f} {142*DEG:.4f}" damping="1.0"/>
+              <!-- 1-DOF anatomical elbow hinge: strictly positive flexion [8°, 148°] (AAOS normal ROM) -> forbids backward fold & crunch -->
+              <joint name="{p}_elb_flex" type="hinge" axis="0 -1 0" range="{8*DEG:.4f} {148*DEG:.4f}" damping="1.0"/>
               <joint name="{p}_pro_sup"  type="hinge" axis="0 0 1"  range="{-85*DEG:.4f} {85*DEG:.4f}" damping="0.5"/>
               <geom name="{p}_farm_col" type="capsule" fromto="0 0 -0.02 0 0 {-fA:.4f}" size="0.035" rgba="0.6 0.85 1 0.8"/>
               <site name="{p}_hand" pos="0 0 {-fA:.4f}" size="0.020"/>
@@ -158,7 +158,7 @@ def _dancer_xml(role: str, init_x: float, init_y: float, sh_ext_deg: float = -42
     </body>"""
 
 
-def build_dual_dancer_mjcf(sh_ext_deg: float = -42.0) -> str:
+def build_dual_dancer_mjcf(sh_ext_deg: float = -42.0, sh_abd_min_deg: float = -10.0) -> str:
     return f"""<mujoco model="salsa_on2_dual_dancers">
   <compiler angle="radian" coordinate="local"/>
   <option timestep="0.005" gravity="0 0 -9.81"/>
@@ -167,8 +167,8 @@ def build_dual_dancer_mjcf(sh_ext_deg: float = -42.0) -> str:
   </default>
   <worldbody>
     <geom name="floor" type="plane" size="4 4 0.05" rgba="0.1 0.15 0.2 1"/>
-    {_dancer_xml('L', -0.40, 0.0, sh_ext_deg=sh_ext_deg)}
-    {_dancer_xml('F',  0.40, 0.0, sh_ext_deg=sh_ext_deg)}
+    {_dancer_xml('L', -0.40, 0.0, sh_ext_deg=sh_ext_deg, sh_abd_min_deg=sh_abd_min_deg)}
+    {_dancer_xml('F',  0.40, 0.0, sh_ext_deg=sh_ext_deg, sh_abd_min_deg=sh_abd_min_deg)}
   </worldbody>
 </mujoco>
 """
