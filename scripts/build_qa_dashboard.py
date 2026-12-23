@@ -237,7 +237,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <!-- 7-Axis Global Comparison Bar -->
     <section class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">全庫 58 動作 · 7 軸平均分數（JS Baseline → Phase 5A Mink）</h2>
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">全庫 58 動作 · 7 軸平均分數（點擊任一向度卡片即可由低→高排序）</h2>
         <span id="global-friction-summary" class="text-xs font-mono text-[var(--muted-foreground)]"></span>
       </div>
       <div id="axis-global-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2"></div>
@@ -246,38 +246,60 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <!-- Main Workspace: Move List + Inspector -->
     <section class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
       <!-- Left Move Browser -->
-      <aside class="xl:col-span-4 rounded-xl border border-[var(--border)] bg-[var(--card)] overflow-hidden flex flex-col">
+      <aside class="xl:col-span-5 rounded-xl border border-[var(--border)] bg-[var(--card)] overflow-hidden flex flex-col">
         <div class="p-3 border-b border-[var(--border)] space-y-2">
           <div class="flex gap-2">
             <input id="search-input" type="text" placeholder="搜尋動作名稱 / ID…"
               class="flex-1 min-w-0 px-2.5 py-1.5 text-xs rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
             <select id="sort-select" class="px-2 py-1.5 text-xs rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]">
-              <option value="score_asc">Mink 總分低→高</option>
-              <option value="score_desc">Mink 總分高→低</option>
-              <option value="gain_desc">進步幅度大→小</option>
-              <option value="brake_desc">煞車微滑幀數多→少</option>
-              <option value="heel_desc">腳跟軸轉幀數多→少</option>
-              <option value="loss_desc">Loss 高→低</option>
-              <option value="vcom_desc">最大動量速度 v_CoM</option>
+              <optgroup label="綜合排序">
+                <option value="score_asc">綜合總分 低→高</option>
+                <option value="score_desc">綜合總分 高→低</option>
+                <option value="gain_desc">進步幅度 大→小</option>
+                <option value="brake_desc">煞車微滑幀數 多→少</option>
+                <option value="heel_desc">腳跟軸轉幀數 多→少</option>
+                <option value="loss_desc">Loss 高→低</option>
+                <option value="vcom_desc">最大動量速度 v_CoM</option>
+              </optgroup>
+              <optgroup label="依單一向度 低→高">
+                <option value="ax_handSelf_asc">1.手自穿模 低→高</option>
+                <option value="ax_footSelf_asc">2.腳自穿模 低→高</option>
+                <option value="ax_handNat_asc">3.手自然度 低→高</option>
+                <option value="ax_footNat_asc">4.腳自然度 低→高</option>
+                <option value="ax_partnerClip_asc">5.雙人碰撞 低→高</option>
+                <option value="ax_jit_asc">6.閃爍跳針 低→高</option>
+                <option value="ax_balance_asc">7.重心平衡 低→高</option>
+              </optgroup>
             </select>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
-            <select id="family-select" class="px-2 py-1 text-xs rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] max-w-[160px]">
+            <select id="family-select" class="px-2 py-1 text-xs rounded-md border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] max-w-[150px]">
               <option value="all">全部家族 (13)</option>
             </select>
             <button data-chip="all" class="filter-chip px-2 py-1 text-xs rounded-md border font-medium transition">全部</button>
-            <button data-chip="brake" class="filter-chip px-2 py-1 text-xs rounded-md border font-medium transition">🟠 煞車微滑</button>
-            <button data-chip="heel" class="filter-chip px-2 py-1 text-xs rounded-md border font-medium transition">🔵 腳跟軸轉</button>
+            <button data-chip="brake" class="filter-chip px-2 py-1 text-xs rounded-md border font-medium transition">🟠 煞車</button>
+            <button data-chip="heel" class="filter-chip px-2 py-1 text-xs rounded-md border font-medium transition">🔵 腳跟</button>
             <button data-chip="improved" class="filter-chip px-2 py-1 text-xs rounded-md border font-medium transition">📈 +20↑</button>
-            <button data-chip="low" class="filter-chip px-2 py-1 text-xs rounded-md border font-medium transition">⚠️ &lt;70分</button>
+            <button data-chip="low" class="filter-chip px-2 py-1 text-xs rounded-md border font-medium transition">⚠️ &lt;70</button>
           </div>
-          <div id="list-count" class="text-xs text-[var(--muted-foreground)] font-mono"></div>
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span id="list-count" class="text-[var(--muted-foreground)] font-mono"></span>
+            <div class="inline-flex items-center gap-1">
+              <span class="text-[var(--muted-foreground)]">列表分數:</span>
+              <div class="inline-flex rounded-md border border-[var(--border)] overflow-hidden">
+                <button data-lside="mink" class="lside-btn px-2 py-0.5 font-medium">Mink</button>
+                <button data-lside="base" class="lside-btn px-2 py-0.5 font-medium">JS</button>
+              </div>
+            </div>
+          </div>
         </div>
+        <!-- Sticky 8-Column Clickable Axis Sort Header -->
+        <div id="list-axis-header" class="grid grid-cols-8 gap-1 px-2.5 py-1.5 bg-[var(--background)] border-b border-[var(--border)] text-xs font-medium"></div>
         <div id="move-list" class="divide-y divide-[var(--border)] max-h-[680px] overflow-y-auto scroll-thin"></div>
       </aside>
 
       <!-- Right 3D Stage + Waveforms + Diagnostics -->
-      <main class="xl:col-span-8 space-y-3 min-w-0">
+      <main class="xl:col-span-7 space-y-3 min-w-0">
         <!-- Selected Move Title & Controls -->
         <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 space-y-3">
           <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
@@ -309,11 +331,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             </div>
 
             <div class="relative rounded-lg border border-[var(--primary)] bg-[var(--background)] overflow-hidden">
-              <div class="absolute top-2 left-2 z-10 flex items-center gap-1.5 px-2 py-0.5 rounded bg-[var(--card)]/90 border border-[var(--primary)] text-xs font-semibold">
-                <span>Phase 5A · MuJoCo + Mink</span>
-                <span id="badge-mink-score" class="font-mono"></span>
+              <div class="absolute top-2 left-2 right-2 z-10 flex flex-wrap items-center justify-between gap-1 pointer-events-none">
+                <div class="flex items-center gap-1.5 px-2 py-0.5 rounded bg-[var(--card)]/90 border border-[var(--primary)] text-xs font-semibold">
+                  <span>Phase 5A · Mink</span>
+                  <span id="badge-mink-score" class="font-mono"></span>
+                </div>
+                <div id="hud-mink-foot" class="text-xs font-mono px-2 py-0.5 rounded bg-[var(--card)]/90 border border-[var(--border)] truncate max-w-full"></div>
               </div>
-              <div id="hud-mink-foot" class="absolute top-2 right-2 z-10 text-xs font-mono px-2 py-0.5 rounded bg-[var(--card)]/90 border border-[var(--border)]"></div>
               <div id="hud-mink-top" class="absolute bottom-2 left-2 right-2 z-10 text-xs font-mono px-2 py-1 rounded bg-[var(--card)]/85 border border-[var(--border)] truncate"></div>
               <canvas id="cv-mink" class="w-full h-[300px] sm:h-[340px] block cursor-grab active:cursor-grabbing"></canvas>
             </div>
@@ -394,13 +418,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   const TRAJ_GZ_B64 = "/*__TRAJ_GZ_B64__*/";
 
   const AXIS_META = {
-    handSelf:    { label: '1.手自穿模', color: '#a855f7' },
-    footSelf:    { label: '2.腳自穿模', color: '#ef4444' },
-    handNat:     { label: '3.手自然度', color: '#3b82f6' },
-    footNat:     { label: '4.腳自然度', color: '#f97316' },
-    partnerClip: { label: '5.雙人碰撞', color: '#22c55e' },
-    jit:         { label: '6.閃爍跳針', color: '#eab308' },
-    balance:     { label: '7.重心平衡', color: '#14b8a6' },
+    handSelf:    { label: '1.手自穿模', short: '手穿', color: '#a855f7' },
+    footSelf:    { label: '2.腳自穿模', short: '腳穿', color: '#ef4444' },
+    handNat:     { label: '3.手自然度', short: '手自', color: '#3b82f6' },
+    footNat:     { label: '4.腳自然度', short: '腳自', color: '#f97316' },
+    partnerClip: { label: '5.雙人碰撞', short: '雙碰', color: '#22c55e' },
+    jit:         { label: '6.閃爍跳針', short: '跳針', color: '#eab308' },
+    balance:     { label: '7.重心平衡', short: '平衡', color: '#14b8a6' },
   };
   const HOLD_PAIRS = [['L.L','F.L'], ['L.L','F.R'], ['L.R','F.L'], ['L.R','F.R']];
 
@@ -423,6 +447,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     family: 'all',
     search: '',
     sort: 'score_asc',
+    listSide: 'mink',
     playing: true,
     speed: 0.5,
     u: 0,
@@ -438,6 +463,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (sc >= 85) return 'text-[var(--success)]';
     if (sc >= 65) return 'text-[var(--warning)]';
     return 'text-[var(--error)]';
+  }
+  function cellBadgeClass(sc) {
+    if (sc < 40) return 'bg-[var(--error)]/18 text-[var(--error)] font-bold';
+    if (sc < 70) return 'bg-[var(--warning)]/16 text-[var(--warning)] font-semibold';
+    if (sc >= 85) return 'bg-[var(--success)]/12 text-[var(--success)]';
+    return 'bg-[var(--background)] text-[var(--foreground)]';
   }
   function deltaTone(d) {
     if (d > 1.5) return 'text-[var(--success)]';
@@ -845,11 +876,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     document.getElementById('axis-global-grid').innerHTML = ui.meta.axes.map(ax => {
       const bv = avg('base', ax), mv = avg('mink', ax), d = mv - bv;
+      const isSorted = ui.sort === `ax_${ax}_asc` || ui.sort === `ax_${ax}_desc`;
+      const arrow = ui.sort === `ax_${ax}_asc` ? '▲' : (ui.sort === `ax_${ax}_desc` ? '▼' : '');
       return `
-        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-2">
-          <div class="flex items-center gap-1.5 text-xs">
-            <span class="w-2 h-2 rounded-full shrink-0" style="background:${AXIS_META[ax].color}"></span>
-            <span class="font-medium truncate">${AXIS_META[ax].label}</span>
+        <button data-global-ax="${ax}" title="點擊依「${AXIS_META[ax].label}」低→高排序並隔離波形"
+          class="global-ax-btn text-left rounded-lg border px-2.5 py-2 transition cursor-pointer ${
+            isSorted ? 'border-[var(--primary)] bg-[var(--primary)]/10 ring-1 ring-[var(--primary)]'
+                     : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]'
+          }">
+          <div class="flex items-center justify-between gap-1 text-xs">
+            <span class="flex items-center gap-1.5 min-w-0">
+              <span class="w-2 h-2 rounded-full shrink-0" style="background:${AXIS_META[ax].color}"></span>
+              <span class="font-medium truncate">${AXIS_META[ax].label}</span>
+            </span>
+            <span class="font-mono text-[var(--primary)] shrink-0">${arrow}</span>
           </div>
           <div class="flex items-baseline justify-between mt-1 font-mono tabular-nums">
             <span class="text-sm font-bold ${scoreTone(mv)}">${mv.toFixed(1)}</span>
@@ -858,9 +898,36 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div class="h-1.5 w-full rounded-full bg-[var(--border)] mt-1 overflow-hidden">
             <div class="h-full rounded-full" style="width:${mv}%;background:${AXIS_META[ax].color}"></div>
           </div>
-        </div>
+        </button>
       `;
     }).join('');
+    document.querySelectorAll('.global-ax-btn').forEach(btn => {
+      btn.addEventListener('click', () => toggleAxisSort(btn.dataset.globalAx));
+    });
+  }
+
+  function activeSortAxisKey() {
+    if (ui.sort === 'score_asc' || ui.sort === 'score_desc') return 'overall';
+    const m = /^ax_(.+)_(asc|desc)$/.exec(ui.sort);
+    return m ? m[1] : null;
+  }
+
+  function toggleAxisSort(key) {
+    if (key === 'overall') {
+      ui.sort = ui.sort === 'score_asc' ? 'score_desc' : 'score_asc';
+      ui.isolateAxis = null;
+    } else {
+      const asc = `ax_${key}_asc`, desc = `ax_${key}_desc`;
+      ui.sort = ui.sort === asc ? desc : asc;
+      ui.isolateAxis = key;
+    }
+    const sel = document.getElementById('sort-select');
+    if ([...sel.options].some(o => o.value === ui.sort)) sel.value = ui.sort;
+    else if (key !== 'overall') sel.value = `ax_${key}_asc`;
+    syncAxisChipsUI();
+    renderGlobalStats();
+    applyFilterAndRenderList();
+    renderWaveforms(null);
   }
 
   function populateFamilies() {
@@ -870,7 +937,33 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       fams.map(f => `<option value="${f}">${f}</option>`).join('');
   }
 
+  function renderListAxisHeader() {
+    const hdr = document.getElementById('list-axis-header');
+    const cols = [{ key: 'overall', short: '總分', color: null }].concat(
+      ui.meta.axes.map(ax => ({ key: ax, short: AXIS_META[ax].short, color: AXIS_META[ax].color }))
+    );
+    hdr.innerHTML = cols.map(c => {
+      const isAsc = (c.key === 'overall' ? ui.sort === 'score_asc' : ui.sort === `ax_${c.key}_asc`);
+      const isDesc = (c.key === 'overall' ? ui.sort === 'score_desc' : ui.sort === `ax_${c.key}_desc`);
+      const active = isAsc || isDesc;
+      const arrow = isAsc ? '▲' : (isDesc ? '▼' : '');
+      const dotHtml = c.color ? `<span class="inline-block w-1.5 h-1.5 rounded-full mr-0.5 align-middle" style="background:${c.color}"></span>` : '';
+      const tip = c.key === 'overall' ? '依綜合總分排序' : `依「${AXIS_META[c.key].label}」低→高排序`;
+      return `
+        <button data-sort-col="${c.key}" title="${tip}"
+          class="sort-col-btn px-0.5 py-1 rounded text-center truncate transition cursor-pointer ${
+            active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold'
+                   : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)]'
+          }">${dotHtml}${c.short}${arrow}</button>
+      `;
+    }).join('');
+    hdr.querySelectorAll('.sort-col-btn').forEach(b => {
+      b.addEventListener('click', () => toggleAxisSort(b.dataset.sortCol));
+    });
+  }
+
   function applyFilterAndRenderList() {
+    const sideKey = ui.listSide; // 'mink' | 'base'
     const q = ui.search.trim().toLowerCase();
     let arr = ui.meta.moves.filter(m => {
       if (ui.family !== 'all' && m.family !== ui.family) return false;
@@ -878,19 +971,29 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (ui.chip === 'brake' && !(m.solver.momentum?.brake_slide_frames > 0)) return false;
       if (ui.chip === 'heel' && !(m.solver.momentum?.heel_pivot_frames > 0)) return false;
       if (ui.chip === 'improved' && (m.mink.scores.overall - m.base.scores.overall) < 20) return false;
-      if (ui.chip === 'low' && m.mink.scores.overall >= 70) return false;
+      if (ui.chip === 'low' && m[sideKey].scores.overall >= 70) return false;
       return true;
     });
+    const axMatch = /^ax_(.+)_(asc|desc)$/.exec(ui.sort);
     const sorters = {
-      score_asc:  (a, b) => a.mink.scores.overall - b.mink.scores.overall,
-      score_desc: (a, b) => b.mink.scores.overall - a.mink.scores.overall,
+      score_asc:  (a, b) => a[sideKey].scores.overall - b[sideKey].scores.overall,
+      score_desc: (a, b) => b[sideKey].scores.overall - a[sideKey].scores.overall,
       gain_desc:  (a, b) => (b.mink.scores.overall - b.base.scores.overall) - (a.mink.scores.overall - a.base.scores.overall),
       brake_desc: (a, b) => (b.solver.momentum?.brake_slide_frames || 0) - (a.solver.momentum?.brake_slide_frames || 0),
       heel_desc:  (a, b) => (b.solver.momentum?.heel_pivot_frames || 0) - (a.solver.momentum?.heel_pivot_frames || 0),
       loss_desc:  (a, b) => (b.solver.loss?.total || 0) - (a.solver.loss?.total || 0),
       vcom_desc:  (a, b) => (b.solver.momentum?.max_com_v_mps || 0) - (a.solver.momentum?.max_com_v_mps || 0),
     };
-    arr.sort(sorters[ui.sort] || sorters.score_asc);
+    if (axMatch) {
+      const [, axKey, dir] = axMatch;
+      arr.sort((a, b) => {
+        const diff = a[sideKey].scores[axKey] - b[sideKey].scores[axKey];
+        if (Math.abs(diff) > 1e-6) return dir === 'asc' ? diff : -diff;
+        return a[sideKey].scores.overall - b[sideKey].scores.overall;
+      });
+    } else {
+      arr.sort(sorters[ui.sort] || sorters.score_asc);
+    }
     ui.filtered = arr;
 
     document.getElementById('list-count').textContent = `顯示 ${arr.length} / ${ui.meta.moves.length} 動作`;
@@ -901,29 +1004,48 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
            : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]'
       }`;
     });
+    document.querySelectorAll('.lside-btn').forEach(btn => {
+      const on = btn.dataset.lside === ui.listSide;
+      btn.className = `lside-btn px-2 py-0.5 font-medium ${
+        on ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+           : 'bg-[var(--background)] text-[var(--muted-foreground)]'
+      }`;
+    });
+    renderListAxisHeader();
 
+    const activeCol = activeSortAxisKey();
     const listEl = document.getElementById('move-list');
     listEl.innerHTML = arr.map(m => {
       const sel = m.id === ui.selectedId;
+      const scObj = m[sideKey].scores;
       const bs = m.base.scores.overall, ms = m.mink.scores.overall, d = ms - bs;
       const mom = m.solver.momentum || {};
-      const brkBadge = mom.brake_slide_frames > 0 ? `<span class="px-1.5 py-0.2 rounded bg-[var(--warning)]/15 text-[var(--warning)]">🟠${mom.brake_slide_frames}</span>` : '';
-      const heelBadge = mom.heel_pivot_frames > 0 ? `<span class="px-1.5 py-0.2 rounded bg-[var(--primary)]/15 text-[var(--primary)]">🔵${mom.heel_pivot_frames}</span>` : '';
+      const brkBadge = mom.brake_slide_frames > 0 ? `<span class="px-1 rounded bg-[var(--warning)]/15 text-[var(--warning)]">🟠${mom.brake_slide_frames}</span>` : '';
+      const heelBadge = mom.heel_pivot_frames > 0 ? `<span class="px-1 rounded bg-[var(--primary)]/15 text-[var(--primary)]">🔵${mom.heel_pivot_frames}</span>` : '';
+      const ovRing = activeCol === 'overall' ? 'ring-1 ring-[var(--primary)]' : '';
+      const overallCell = `<span title="綜合總分: JS ${bs.toFixed(1)} → Mink ${ms.toFixed(1)} (${fmtDelta(d)})" class="py-0.5 rounded text-center font-mono text-xs tabular-nums ${cellBadgeClass(scObj.overall)} ${ovRing}">${Math.round(scObj.overall)}</span>`;
+      const axisCells = ui.meta.axes.map(ax => {
+        const v = scObj[ax];
+        const bv = m.base.scores[ax], mv = m.mink.scores[ax];
+        const ring = activeCol === ax ? 'ring-1 ring-[var(--primary)]' : '';
+        return `<span title="${AXIS_META[ax].label}: JS ${bv.toFixed(1)} → Mink ${mv.toFixed(1)} (${fmtDelta(mv - bv)})" class="py-0.5 rounded text-center font-mono text-xs tabular-nums ${cellBadgeClass(v)} ${ring}">${Math.round(v)}</span>`;
+      }).join('');
       return `
-        <button data-id="${m.id}" class="mv-row w-full text-left px-3 py-2 transition hover:bg-[var(--background)] ${sel ? 'bg-[var(--primary)]/12 border-l-4 border-l-[var(--primary)]' : ''}">
+        <button data-id="${m.id}" class="mv-row w-full text-left px-2.5 py-2 transition hover:bg-[var(--background)] ${sel ? 'bg-[var(--primary)]/12 border-l-4 border-l-[var(--primary)]' : ''}">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-semibold truncate">${m.name}</span>
-            <span class="font-mono text-xs tabular-nums shrink-0">
-              <span class="text-[var(--muted-foreground)]">${bs.toFixed(0)}→</span>
-              <span class="font-bold ${scoreTone(ms)}">${ms.toFixed(0)}</span>
-              <span class="${deltaTone(d)}">(${d>=0?'+':''}${d.toFixed(0)})</span>
-            </span>
+            <div class="min-w-0 flex items-baseline gap-1.5">
+              <span class="text-xs font-semibold truncate">${m.name}</span>
+              <span class="text-xs text-[var(--muted-foreground)] font-mono truncate hidden sm:inline">${m.id}</span>
+            </div>
+            <div class="flex items-center gap-1 font-mono text-xs tabular-nums shrink-0">
+              ${brkBadge}${heelBadge}
+              <span class="${deltaTone(d)}">${d>=0?'+':''}${d.toFixed(0)}</span>
+            </div>
           </div>
-          <div class="flex items-center justify-between gap-2 mt-0.5 text-xs text-[var(--muted-foreground)] font-mono">
-            <span class="truncate">${m.id}</span>
-            <span class="flex items-center gap-1 shrink-0">${brkBadge}${heelBadge}</span>
+          <div class="grid grid-cols-8 gap-1 mt-1.5">
+            ${overallCell}${axisCells}
           </div>
-          <div class="text-xs text-[var(--muted-foreground)] truncate mt-0.5">${m.mink.topIssue}</div>
+          <div class="text-xs text-[var(--muted-foreground)] truncate mt-1">${m[sideKey].topIssue}</div>
         </button>
       `;
     }).join('');
@@ -1046,9 +1168,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   function bindControls() {
     document.getElementById('search-input').addEventListener('input', e => { ui.search = e.target.value; applyFilterAndRenderList(); });
-    document.getElementById('sort-select').addEventListener('change', e => { ui.sort = e.target.value; applyFilterAndRenderList(); });
+    document.getElementById('sort-select').addEventListener('change', e => {
+      ui.sort = e.target.value;
+      const m = /^ax_(.+)_(asc|desc)$/.exec(ui.sort);
+      ui.isolateAxis = m ? m[1] : null;
+      syncAxisChipsUI();
+      renderGlobalStats();
+      applyFilterAndRenderList();
+      renderWaveforms(null);
+    });
     document.getElementById('family-select').addEventListener('change', e => { ui.family = e.target.value; applyFilterAndRenderList(); });
     document.querySelectorAll('.filter-chip').forEach(b => b.addEventListener('click', () => { ui.chip = b.dataset.chip; applyFilterAndRenderList(); }));
+    document.querySelectorAll('.lside-btn').forEach(b => b.addEventListener('click', () => {
+      ui.listSide = b.dataset.lside;
+      ui.waveMode = ui.listSide;
+      syncWaveModeUI();
+      applyFilterAndRenderList();
+      renderWaveforms(null);
+    }));
 
     document.getElementById('btn-play').addEventListener('click', () => {
       ui.playing = !ui.playing;
@@ -1057,10 +1194,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     document.getElementById('btn-peak').addEventListener('click', () => {
       if (!ui.selectedId) return;
       const m = ui.meta.moves[ui.moveIndexMap.get(ui.selectedId)];
-      const pk = (ui.waveMode === 'mink' ? m.mink : m.base).pkAll;
+      const side = ui.waveMode === 'mink' ? m.mink : m.base;
+      let targetU = side.pkAll.u;
+      if (ui.isolateAxis) {
+        const wL = side.waveL[ui.isolateAxis].sev;
+        const wF = side.waveF[ui.isolateAxis].sev;
+        let bestK = 0, bestV = -1;
+        for (let k = 0; k <= 40; k++) {
+          const v = Math.max(wL[k], wF[k]);
+          if (v > bestV) { bestV = v; bestK = k; }
+        }
+        targetU = bestK / 40;
+      }
       ui.playing = false;
       document.getElementById('btn-play').textContent = '▶ 播放';
-      ui.u = pk.u;
+      ui.u = targetU;
       renderFrame(); renderWaveforms(null);
     });
     document.querySelectorAll('.spd-btn').forEach(b => {
