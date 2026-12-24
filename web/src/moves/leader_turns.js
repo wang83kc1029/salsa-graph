@@ -517,7 +517,8 @@ function evaluateLeaderTurnHands(ctx) {
       contacts = u > 0.34 ? [{ hand: 'F.R', target: 'L.L_shoulder_front', pos: rrPos }] : [];
     } else {
       // Smooth continuous C1 release & upper-back slide across u=0.44..1.00 (L.R tucks low-inward clear of F.torso & F.R!)
-      const fSlideOut = clampSingle1021(V.lerp(lBackR, tEnd.hands['F.R'], 0.55), 'F', 1);
+      const rawSlideOut = V.lerp(lBackR, tEnd.hands['F.R'], 0.55);
+      const fSlideOut = clampSingle1021(reCatchRR ? rawSlideOut : pushOutTorsoXZ(L, rawSlideOut, 0.26), 'F', 1);
       const lRRecatchArc = clampSingle1021(localToWorld(L, 0.27, 1.07, 0.17), 'L', 1);
       hands['L.R'] = clampSingle1021(evalSplineKeys(u, endSt.hands === 'RR/LL' ? [
         [0.44, lLSh],

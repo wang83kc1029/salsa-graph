@@ -37,7 +37,10 @@ const LOCAL_ANCHORS = {
 };
 
 function anchorWorld(anchor, L, F, ownerRole, sideSign) {
-  if (anchor === 'free_low')  return localToWorld(ownerRole==='L'?L:F, 0.12, 0.90, sideSign*0.26);
+  if (anchor === 'free_low') {
+    const isL = ownerRole === 'L';
+    return localToWorld(isL ? L : F, isL ? 0.28 : 0.26, isL ? 1.00 : 0.99, sideSign * (isL ? 0.26 : 0.24));
+  }
   if (anchor === 'free_mid')  return localToWorld(ownerRole==='L'?L:F, 0.22, 1.15, sideSign*0.24);
   if (anchor === 'free_high') return localToWorld(ownerRole==='L'?L:F, 0.14, 1.54, sideSign*0.25);
   if (anchor.startsWith('between_')) {

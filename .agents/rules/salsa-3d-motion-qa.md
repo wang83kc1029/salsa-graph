@@ -16,11 +16,15 @@ Use the exact constants of the 3D rig so every calculation matches what renders 
   - `+X` = slot axis (`L` starts at `x = 0`, `F` starts at `x = +d0`; e.g. `open = 0.66m`, `shadow_rev = 0.56m`, `hammerlock = 0.40m`).
   - `+Y` = vertical (`y = 0` is the dance floor).
   - `+Z` = lateral (`L.right = +Z`, `F.right = -Z` when facing each other along the slot).
-- **Half-Bar Normalized Time `u ∈ [0, 1]`** (`1-2-3-[4]` or `5-6-7-[8]`):
-  - `u ≈ 0.24–0.25`: Beat 1 / 5 landing
-  - `u ≈ 0.48–0.50`: Beat 2 / 6 break / prep landing
-  - `u ≈ 0.62–0.75`: Beat 3 / 7 landing / peak spin
-  - `u ≈ 0.86–1.00`: Beat 4 / 8 weight-transfer pause & poise (NEVER a 4th/8th step!)
+- **Canonical Bar-Beat Timeline (`t ∈ [0, 8]`, normalized `u ∈ [0, 1]`) — MANDATORY FOR ALL MOVES, AUDIO, METRICS & UI**:
+  - Every musical beat **`1, 2, 3, (4), 5, 6, 7, (8)`** lands at half-integer bar time **`t = 0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5`** (`t = k - 0.5`), matching the Salsa Rhythm Machine (`audio_and_app.js`: `8&, 1..4` / `4&, 5..8`), `evaluatePinnedFootwork`, and 3D beat pills (`renderer_3d.js`).
+  - **4-beat `123` half-bar** plays **`t ∈ [0, 4]`** (`t = 4u`; `u = 0` is `8& / pre-1`, `u = 1` is `4& / pre-5`):
+    - Beat 1 lands at **`t = 0.5`** (`u = 0.125`), Beat 2 at **`t = 1.5`** (`u = 0.375`), Beat 3 at **`t = 2.5`** (`u = 0.625`), Beat `(4)` pause at **`t = 3.5`** (`u = 0.875`).
+  - **4-beat `567` half-bar** plays **`t ∈ [4, 8]`** (`t = 4 + 4u`; `u = 0` is `4& / pre-5`, `u = 1` is next `8& / pre-1`):
+    - Beat 5 lands at **`t = 4.5`** (`u = 0.125`), Beat 6 at **`t = 5.5`** (`u = 0.375`), Beat 7 at **`t = 6.5`** (`u = 0.625`), Beat `(8)` pause at **`t = 7.5`** (`u = 0.875`).
+  - **8-beat `123567` full-bar** plays **`t ∈ [0, 8]`** (`t = 8u`; `u = 0` is `8& / pre-1`, `u = 1` is next `8& / pre-1`):
+    - Beats `1, 2, 3, (4), 5, 6, 7, (8)` land at **`t = 0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5`** (`u = 0.0625, 0.1875, 0.3125, 0.4375, 0.5625, 0.6875, 0.8125, 0.9375`).
+  - **Invariant**: Every custom move evaluator MUST keep step landings centered near `0.5, 1.5, 2.5` (`+4` for 5-6-7) and NEVER take a 4th/8th step on `t = 3.5 / 7.5`.
 - **Body & Limb Geometry (`getRoleAnat` — Winter / de Leva 1996 L/F Proportions)**:
   - **Leader (`L`)**: `hipY = 0.925m`, `waistY = 1.135m`, `chestY = 1.365m`, `shY = 1.380m`, `neckY = 1.480m`, `headY = 1.630m`, `headR = 0.112m`, `shHalf = 0.198m`, `hipHalf = 0.106m`, `torsoR = 0.102m`, `waistR = 0.086m`, `upperArm = 0.328m`, `forearm = 0.316m`, `legSeg = 0.443m`, `ankleY = 0.052m`.
   - **Follower (`F`)**: `hipY = 0.916m`, `waistY = 1.118m`, `chestY = 1.348m`, `shY = 1.358m`, `neckY = 1.458m`, `headY = 1.598m`, `headR = 0.108m`, `shHalf = 0.168m`, `hipHalf = 0.114m`, `torsoR = 0.086m`, `waistR = 0.070m`, `upperArm = 0.325m`, `forearm = 0.315m`, `legSeg = 0.438m`, `ankleY = 0.052m`.

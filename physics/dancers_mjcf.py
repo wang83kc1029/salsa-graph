@@ -75,7 +75,7 @@ def _dancer_xml(role: str, init_x: float, init_y: float, sh_ext_deg: float = -42
             <site name="{p}_sh" pos="0 0 0" size="0.015"/>
             <joint name="{p}_sh_flex" type="hinge" axis="0 -1 0" range="{sh_ext_deg*DEG:.4f} {175*DEG:.4f}" damping="1.5"/>
             <joint name="{p}_sh_abd"  type="hinge" axis="{abd_axis}" range="{sh_abd_min_deg*DEG:.4f} {165*DEG:.4f}" damping="1.5"/>
-            <joint name="{p}_sh_rot"  type="hinge" axis="{rot_axis}" range="{-85*DEG:.4f} {85*DEG:.4f}" damping="1.2"/>
+            <joint name="{p}_sh_rot"  type="hinge" axis="{rot_axis}" range="{-95*DEG:.4f} {95*DEG:.4f}" damping="1.2"/>
             <geom name="{p}_uarm_col" type="capsule" fromto="0 0 -0.04 0 0 {-uA:.4f}" size="0.038" rgba="0.5 0.8 1 0.8"/>
             <body name="{p}_farm" pos="0 0 {-uA:.4f}">
               <inertial pos="0 0 {-fA*0.43:.4f}" mass="{M*0.022:.3f}" diaginertia="0.012 0.012 0.003"/>
@@ -111,10 +111,10 @@ def _dancer_xml(role: str, init_x: float, init_y: float, sh_ext_deg: float = -42
               <site name="{p}_ankle" pos="0 0 0" size="0.015"/>
               <joint name="{p}_ank_pitch" type="hinge" axis="0 1 0" range="{-24*DEG:.4f} {34*DEG:.4f}" damping="0.8"/>
               <joint name="{p}_ank_yaw"   type="hinge" axis="0 0 1" range="{-28*DEG:.4f} {28*DEG:.4f}" damping="0.8"/>
-              <geom name="{p}_foot_col" type="capsule" fromto="-0.04 0 -0.025 0.13 0 -0.025" size="0.015" rgba="0.9 0.8 0.4 0.8"/>
-              <site name="{p}_heel" pos="-0.055 0 {-a['ankleY']:.4f}" size="0.012"/>
+              <geom name="{p}_foot_col" type="capsule" fromto="-0.020 0 -0.025 {0.096 if role == 'F' else 0.105:.3f} 0 -0.025" size="0.015" rgba="0.9 0.8 0.4 0.8"/>
+              <site name="{p}_heel" pos="-0.020 0 {-a['ankleY']:.4f}" size="0.012"/>
               <site name="{p}_ball" pos="0.075 0 {-a['ankleY']:.4f}" size="0.012"/>
-              <site name="{p}_toe"  pos="0.135 0 {-a['ankleY']:.4f}" size="0.012"/>
+              <site name="{p}_toe"  pos="{0.096 if role == 'F' else 0.105:.3f} 0 {-a['ankleY']:.4f}" size="0.012"/>
             </body>
           </body>
         </body>"""

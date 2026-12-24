@@ -152,7 +152,7 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
   const y1 = isLRTPivot ? (b0.yaw + 20 * DEG) : ((isPivotSpin || isFCBLPivot || isOpenSlotSideBasic) ? b0.yaw : b1.yaw);
   const y2 = isLRTPivot
     ? (b0.yaw + 45 * DEG)
-    : isFRTPivot ? (b0.yaw + 38 * DEG) : (isFLTPivot ? (b0.yaw + 20 * DEG) : ((isLTurnAwayPivot || isFCBLPivot || isOpenSlotSideBasic) ? b0.yaw : b2f.yaw));
+    : isFRTPivot ? (b0.yaw + 38 * DEG) : (isFLTPivot ? (b0.yaw + 10 * DEG) : ((isLTurnAwayPivot || isFCBLPivot || isOpenSlotSideBasic) ? b0.yaw : b2f.yaw));
   const yEnd = bEnd.yaw;
 
   // Ball-of-foot (腳球) pivot geometry: shoe spans -3.5cm heel to +10.5cm toe around ankle;
@@ -189,7 +189,7 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
                   : isLShadowRevExit180
                     ? localToWorld(b0, 0.14, 0, 0.16)
                     : isShadowRevFRT_L
-                      ? localToWorld(b0, -0.05, 0, -0.11)
+                      ? localToWorld(b0, -0.03, 0, -0.11)
                       : isLRTPivot
                         ? [ballA[0] - Math.cos(y1) * BALL_OFF, 0, ballA[2] - Math.sin(y1) * BALL_OFF]
                         : isFOverhead360
@@ -203,7 +203,7 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
     : isFRTPivot
       ? localToWorld(bEnd, 0.24, 0, 0.07)
       : isFLTPivot
-        ? localToWorld(b0, 0.27, 0, 0.15)
+        ? localToWorld(b0, 0.24, 0, -0.06)
         : isFInsideTurnPivot
           ? localToWorld(bSlotF, pb0FwdCBL + cblTravel * ((opts.turnDeg || 0) > 0 ? 0.68 : 0.62), 0, (opts.turnDeg || 0) > 0 ? -0.08 : -0.04)
           : isFCBLPivot
@@ -223,7 +223,7 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
                         : isLShadowRevExit180
                           ? localToWorld(bEnd, 0.04, 0, -0.11)
                           : isShadowRevFRT_L
-                            ? localToWorld(b0, -0.11, 0, 0.11)
+                            ? localToWorld(b0, -0.15, 0, -0.04)
                             : isLMirrorLT
                               ? localToWorld(b0, 0.30, 0, -0.18)
                               : (isLPizzaOverhead && role === 'L')
@@ -256,11 +256,11 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
             ? V.lerp(PA1, PB1, 0.44)
             : (isLPizzaOverhead && role === 'L')
               ? V.lerp(PA1, PB1, 0.86)
-              : V.lerp(PA1, PB1, isFRTPivot ? 0.56 : (isFPivot ? 0.66 : (isFRTLeader ? 0.58 : 0.62)));
+              : V.lerp(PA1, PB1, isFRTPivot ? 0.56 : (isFPivot ? 0.56 : (isFRTLeader ? 0.58 : 0.62)));
   const C3 = isFRTPivot
     ? [PA2[0] + Math.cos(y1) * 0.015, 0, PA2[2] * 0.86 + bEnd.pos[2] * 0.14]
-    : isFPivot
-      ? V.lerp(PB1, ballA, 0.35)
+    : isFLTPivot
+      ? [PA2[0] + Math.cos(y1) * 0.030, 0, PA2[2] * 0.88 + bEnd.pos[2] * 0.12]
       : isFInsideTurnPivot
         ? V.lerp(PB1, PA2, 0.58)
         : isFCBLPivot
@@ -298,8 +298,8 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
     [0.00, C0],
     [0.14, C1],
     [0.38, C2],
-    [0.56, C3],
-    [0.80, V.lerp(PA2, CEnd, 0.55)],
+    [0.54, C3],
+    [0.82, C3],
     [1.00, CEnd],
   ] : isFInsideTurnPivot ? [
     [0.00, C0],
@@ -407,10 +407,10 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
       yawA = angleLerp(yA0, y1, smoothstep(t));
     } else if (u <= p3Start) {
       posA = PA1; yawA = y1;
-    } else if (isFRTPivot && step3Dist < 0.02) {
+    } else if (isFPivot && step3Dist < 0.02) {
       // Pure ball-of-foot (腳球) 360° pivot: ballA stays 100% pinned on the floor while heel rises ~2.4cm and orbits around ballA!
-      const t = clamp((u - 0.50) / 0.12, 0, 1);
-      yawA = u < 0.62 ? angleLerp(y1, bCur.yaw, smoothstep(t)) : bCur.yaw;
+      const t = clamp((u - p3Start) / (p3End - p3Start), 0, 1);
+      yawA = u < p3End ? angleLerp(y1, bCur.yaw, smoothstep(t)) : bCur.yaw;
       posA = [ballA[0] - Math.cos(yawA) * BALL_OFF, 0, ballA[2] - Math.sin(yawA) * BALL_OFF];
       heelLiftA = 0.024 * spinReleveEnv;
       liftA = heelLiftA;
@@ -505,8 +505,8 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
 
   let posB, liftB = 0, yawB;
   if (isPivotSpin) {
-    const liftStart = isLTurnAwayPivot ? 0.64 : (isFRTPivot ? 0.56 : 0.54);
-    const liftEnd = isLTurnAwayPivot ? 0.94 : (isFRTPivot ? 0.96 : 0.91);
+    const liftStart = isLTurnAwayPivot ? 0.64 : (isFRTPivot ? 0.56 : 0.50);
+    const liftEnd = isLTurnAwayPivot ? 0.94 : (isFRTPivot ? 0.96 : 0.92);
     const targetPBEnd = isFRTPivot ? frtPoiseB : PBEnd;
     if (u <= 0.20) {
       posB = PB0; yawB = yB0;
@@ -516,21 +516,38 @@ function evaluatePinnedFootwork(evalNominal, role, startSt, endSt, u, preset, op
       liftB = arcLift(t, 0.048);
       yawB = angleLerp(yB0, y2, smoothstep(t));
     } else if (u <= liftStart) {
-      // Planted at Beat 2 prep (F 2-o'clock / L right side-step) pushing off into Beat 2.5->3 pivot
+      // Planted at Beat 2 prep (F 2-o'clock / Basic-midline check / L right side-step) pushing off into Beat 2.5->3 pivot
       posB = PB1; yawB = y2;
     } else if (u < liftEnd) {
-      // Unweighted free foot lifts & collects tightly beside the pivoting ankle to minimize rotational inertia!
       const t = (u - liftStart) / (liftEnd - liftStart);
-      const wIn = smoothstep(clamp(t / 0.28, 0, 1));
-      const wOut = smoothstep(clamp((t - 0.68) / 0.32, 0, 1));
-      const orbitPt = isLTurnAwayPivot
-        ? localToWorld(dancerBasis(pelvisPos, bCur.yaw), -0.06, 0, 0.14)
-        : isFRTPivot
-          ? localToWorld(dancerBasis(ballA, bCur.yaw), -0.04, 0, -0.105)
-          : localToWorld(dancerBasis(pelvisPos, bCur.yaw), 0.06, 0, -0.13);
-      posB = V.lerp(V.lerp(PB1, orbitPt, wIn), targetPBEnd, wOut);
-      liftB = isFRTPivot ? (0.032 * (Math.sin(t * Math.PI) ** 1.4)) : (0.044 * Math.sin(t * Math.PI));
-      yawB = angleLerp(y2, yEnd, smoothstep(t));
+      if (isFLTPivot) {
+        // True ballA-centered outer-left orbit (mirrors isLRTPivot): keeps unweighted L foot smoothly orbiting
+        // on F's outer-left side at >=15-18cm clearance around pinned Right ballA (0% shin crossing, 0.000cm seams!).
+        const bLift = dancerBasis(ballA, evalNominal(liftStart).yaw);
+        const bFin = dancerBasis(ballA, evalNominal(liftEnd).yaw);
+        const startLoc = [V.dot(V.sub(PB1, ballA), bLift.fwd), 0, V.dot(V.sub(PB1, ballA), bLift.right)];
+        const endLoc = [V.dot(V.sub(targetPBEnd, ballA), bFin.fwd), 0, V.dot(V.sub(targetPBEnd, ballA), bFin.right)];
+        const loc = evalSplineKeys(t, [
+          [0.00, startLoc],
+          [0.28, [ 0.06, 0, -0.155]],
+          [0.60, [-0.03, 0, -0.175]],
+          [0.85, [endLoc[0] * 0.85, 0, Math.min(-0.17, endLoc[2] * 0.94)]],
+          [1.00, endLoc],
+        ], 0.40);
+        posB = localToWorld(dancerBasis(ballA, bCur.yaw), loc[0], 0, loc[2]);
+        liftB = 0.036 * (Math.sin(t * Math.PI) ** 1.3);
+        yawB = t < 0.16 ? angleLerp(y2, bCur.yaw, smoothstep(t / 0.16)) : bCur.yaw;
+      } else {
+        // Unweighted free foot lifts & collects tightly beside the pivoting ankle to minimize rotational inertia!
+        const wIn = smoothstep(clamp(t / 0.28, 0, 1));
+        const wOut = smoothstep(clamp((t - 0.68) / 0.32, 0, 1));
+        const orbitPt = isLTurnAwayPivot
+          ? localToWorld(dancerBasis(pelvisPos, bCur.yaw), -0.06, 0, 0.14)
+          : localToWorld(dancerBasis(ballA, bCur.yaw), -0.04, 0, -0.105);
+        posB = V.lerp(V.lerp(PB1, orbitPt, wIn), targetPBEnd, wOut);
+        liftB = isFRTPivot ? (0.032 * (Math.sin(t * Math.PI) ** 1.4)) : (0.044 * Math.sin(t * Math.PI));
+        yawB = angleLerp(y2, yEnd, smoothstep(t));
+      }
     } else {
       posB = targetPBEnd; yawB = yEnd;
     }
@@ -956,6 +973,10 @@ function buildNominalBodyEvaluator(move, startSt, endSt, slotFlipped) {
           } else {
             extraSlideYawL = (style === 'f_right_turn_L' ? 14 : (isCloseEnd ? -18 : -14)) * DEG * reachW;
           }
+        } else if (style === 'f_rt_shadow_rev_R') {
+          // Reverse Shadow R-R lead: open L's torso smoothly ~+22° CW (right shoulder toward F behind him) as weight settles onto back-left R foot, squaring cleanly by Beat 4 for 0.000cm IMG_2071 seam!
+          const wSR = Math.sin(Math.PI * smoothstep(clamp(t / 0.96, 0, 1))) ** 0.85;
+          extraSlideYawL = 22 * DEG * wSR;
         } else if (isFLT) {
           // Beat 2 (0.375..0.48): stay back & angle +20° CW parallel check with F; Beat 2.5->3 (0.50..0.90): follow through into leading shoulder!
           extraApproachL = 0;
@@ -1087,19 +1108,12 @@ function buildNominalBodyEvaluator(move, startSt, endSt, slotFlipped) {
           const spinBell = 0.45 * smoother(spinS) + 0.55 * smoothstep(spinS);
           fProg = clamp(0.105 * smoother(prepS) + 0.895 * spinBell, 0, 1);
         } else if (style.startsWith('f_left_turn') && turns.F_deg === -360) {
-          // (8) 1 2 3 (4): Beat 2 (0.375..0.475) winds +20° CW into check -> Beat 2.5 (0.500) spring rebounds -> Beat 3 (0.625) passes -180° under L's overhead hand -> Beat 4 (0.875-0.90) finishes -360°!
-          fProg = clamp(evalSplineKeys(t, [
-            [0.000, 0.000],
-            [0.125, 0.000],
-            [0.375, -0.042],
-            [0.475, -0.0556],
-            [0.500, -0.035],
-            [0.625, 0.415],
-            [0.750, 0.805],
-            [0.875, 0.985],
-            [0.910, 1.000],
-            [1.000, 1.000],
-          ], 0.42), -0.08, 1);
+          // Analytic C2 elastic check wind-up (+18° CW into L's Beat-2 forward block) -> progressive reaction push-off
+          // -> unimodal bell peaking smoothly on Beat 3 (~631°/s, max |α| ~1,796°/s², zero mid-spin velocity dip!)
+          const windS = clamp((t - 0.10) / 0.34, 0, 1);
+          const spinS = clamp((t - 0.36) / 0.60, 0, 1);
+          const spinBell = 0.55 * smoother(spinS) + 0.45 * smoothstep(spinS);
+          fProg = clamp(-0.050 * smoother(windS) + 1.050 * spinBell, -0.08, 1);
         }
         const yaw = baseYawF + posYawF0 + fYaw0 + ((turns.F_deg * DEG) + (fYaw1 - fYaw0)) * fProg + extraYawF;
         return dancerBasis([dirSign * dist, 0, 0], yaw);

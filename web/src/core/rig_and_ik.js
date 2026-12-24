@@ -400,9 +400,10 @@ function buildDancerGeometry(basis, role, hands, feet, pal, opts = {}) {
     const heelY = Math.max(0.020, leg.end[1] - 0.032);
     const ballY = Math.max(0.018, 0.018 + fSpec.baseGroundY - 0.008 * airW);
     const toeY  = Math.max(0.015, 0.016 + fSpec.baseGroundY - 0.018 * airW);
+    const toeOff = role === 'F' ? 0.096 : 0.105;
     const heel = [leg.end[0], heelY, leg.end[2]];
     const ball = [leg.end[0] + fwdF[0] * 0.075, ballY, leg.end[2] + fwdF[2] * 0.075];
-    const toe  = [leg.end[0] + fwdF[0] * 0.125, toeY,  leg.end[2] + fwdF[2] * 0.125];
+    const toe  = [leg.end[0] + fwdF[0] * toeOff, toeY, leg.end[2] + fwdF[2] * toeOff];
     seg(leg.end, heel, 0.024, shoeCol);
     seg(leg.end, ball, 0.026, shoeCol);
     seg(heel, ball, 0.024, shoeCol);

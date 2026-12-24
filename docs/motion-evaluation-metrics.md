@@ -8,11 +8,14 @@
 
 ### 1.1 Sampling & Per-Role Decomposition
 - **Evaluation Engine**: Runs directly on headless [`web/src/core/`](../web/src/core/) + [`web/src/moves/`](../web/src/moves/) (`evaluateStandardMove3D` / full-bar evaluators → `computePhase3Dynamics` → `buildDancerGeometry`).
-- **Temporal Resolution**: Every move is evaluated at **$N = 100$ uniform steps** ($\Delta u = 0.01$; ~60 FPS equivalent for a 4-beat half-bar, preventing fast 1-frame IK pops from slipping between frames).
-- **Per-Role Isolation**: All 7 axes are evaluated independently for **Leader (`L`)** and **Follower (`F`)** at each frame, recording for every frame and axis:
+- **Canonical Bar-Beat Timeline (`t ∈ [0, 8]`)**:
+  - Every move starts/ends on the upbeat midpoint between beats (`t = 0` = `8& / pre-1`, `t = 4` = `4& / pre-5`, `t = 8` = next `8& / pre-1`), so half-bar `123` spans **`t ∈ [0, 4]`** (`t = 4u`), half-bar `567` spans **`t ∈ [4, 8]`** (`t = 4 + 4u`), and full-bar `123567` spans **`t ∈ [0, 8]`** (`t = 8u`).
+  - Musical beats **`1, 2, 3, (4), 5, 6, 7, (8)`** land precisely at **`t = 0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5`** (`t = k - 0.5`).
+- **Temporal Resolution**: Every move is evaluated at **$N = 100$ uniform steps** ($\Delta u = 0.01$; $\Delta t = 0.04$ beat for 4-beat half-bars and $\Delta t = 0.08$ beat for 8-beat full-bars, ~60 FPS equivalent, preventing fast 1-frame IK pops from slipping between frames).
+- **Per-Role Isolation**: All axes are evaluated independently for **Leader (`L`)** and **Follower (`F`)** at each frame, recording for every frame and axis:
   1. `sev ∈ [0, 100]` — Peak anomaly severity across all sub-checks in that axis (`0` = completely clean, `100` = severe failure).
-  2. `pid ∈ [0..71]` — Exact culprit body-part / joint ID that triggered the peak.
-  3. `val` — Physical measurement at the culprit (cm, degrees, reach ratio, cm/beat, or fold intensity %).
+  2. `pid ∈ [0..77]` — Exact culprit body-part / joint ID that triggered the peak.
+  3. `val` — Physical measurement at the culprit (cm, degrees, reach ratio, cm/beat, G, °/s², or fold intensity %).
 - **Waveform Pooling**: For UI waveforms (41 bins across $u \in [0, 1]$), each bin takes the **max severity** within its local window (`[k-0.5, k+0.5]`) and preserves the exact `pid` and `val` of that peak frame so spikes are never diluted by averaging.
 
 ### 1.2 Severity Tiers (Per-Frame Anomaly Scale `0–100`)
@@ -79,7 +82,7 @@ Measures self leg penetration and left-right leg tangling.
 
 ---
 
-### Axis 3 · 🔵 `handNat` — 手自然度（Upper-Limb Ergonomics, Facing-Aware Shoulder/Elbow ROM & Hold Integrity）
+### Axis 3 · 🔵 `handNat` — 手不自然（Upper-Limb Ergonomics, Facing-Aware Shoulder/Elbow ROM & Hold Integrity）
 Evaluated in the dancer's **live torso-facing coordinate frame** (`fwdC` aligned with shoulder-line normal & pelvis yaw, `shRgt` pointing left→right shoulder, `up = +Y`). Exact anatomical rig arm lengths: `0.640 m` (F), `0.644 m` (L).
 
 | Sub-Check | Definition | Ramp (`good → bad`) | 🟡 輕微 (`5–34`) | 🟠 中等 (`35–69`) | 🔴 高異常 (`70–100`) |
@@ -93,12 +96,12 @@ Evaluated in the dancer's **live torso-facing coordinate frame** (`fwdC` aligned
 
 ---
 
-### Axis 4 · 🟠 `footNat` — 腳自然度（Lower-Limb Joint ROM & Footwork Physics）
+### Axis 4 · 🟠 `footNat` — 腳不自然（Lower-Limb Joint ROM & Footwork Physics）
 Evaluated in the dancer's pelvis frame (`pFwd`, `hipRgt`, `up`). Exact rig leg lengths: `2 × 0.438 m` (F), `2 × 0.443 m` (L).
 
 | Sub-Check | Definition | Ramp (`good → bad`) | 🟡 輕微 (`5–34`) | 🟠 中等 (`35–69`) | 🔴 高異常 (`70–100`) |
 |---|---|---|---|---|---|
-| **Planted foot skating** (`pid 19,20`) | Ball-of-foot XZ drift (`cm/beat`) when strictly planted (`lift < 0.2 mm` on both consecutive frames). | `8 → 42 cm/beat` | `10 – 19 cm/拍` | `20 – 31 cm/拍` | `≥ 32 cm/拍` (`≥42` = 100) |
+| **Planted foot skating** (`pid 19,20`) | 3-tier physical check (`lift < 0.2 mm`): `min(slip_ball, slip_heel)` (both valid ball & heel pivots = `0`); up to `75%` Coulomb relief for momentum-aligned braking slides (`v_CoM > 0.65 m/s`, `a_brake > 1.2 m/s²`, `cos > 0.70`, `v_foot ≤ 0.55 v_CoM`); full penalty on unphysical skating. | `8 → 42 cm/beat` | `10 – 19 cm/拍` | `20 – 31 cm/拍` | `≥ 32 cm/拍` (`≥42` = 100) |
 | **Foot-vs-pelvis yaw twist** (`pid 21,22`) | `|wrapDeg(footYaw - pelvisYaw)|`. | `58° → 130°` | `62° – 82°` | `83° – 107°` | `≥ 108°` (`≥130°` = 100) |
 | **Ankle shin-to-sole 3D angle** (`pid 55,56`) | `∠((knee - ankle), (toe - heel))` (`90°` = flat standing). | `<66° → 44°` or `>138° → 162°` | `59°–65°` / `140°–146°` | `51°–58°` / `147°–154°` | `< 51°` or `> 155°` |
 | **Hip-thigh ROM** (`pid 49–54`) | Back extension / inward adduction / outward abduction in pelvis frame. | Back `25°→50°`<br>Inw `22°→45°`<br>Out `32°→58°` | Back `26°–33°`<br>Inw `23°–29°`<br>Out `33°–40°` | Back `34°–42°`<br>Inw `30°–37°`<br>Out `41°–49°` | Back `> 42°`<br>Inw `> 38°`<br>Out `> 50°` |
@@ -139,7 +142,7 @@ Measured at $\Delta u = 0.01$ (`speedScale = 1.0` for 4-beat moves, `0.65` for 8
 
 ---
 
-### Axis 7 · 🟩 `balance` — 重心平衡（Center-of-Mass Support & Upright Salsa Posture）
+### Axis 7 · 🟩 `balance` — 重心失衡（Center-of-Mass Overhang & Torso Tilt）
 Evaluates whether the dancer's upper-body mass stays balanced over the active support base and maintains an upright Salsa torso axis (no leaning, slouching, or falling off the support foot during spins).
 
 | Sub-Check | Definition | Ramp (`good → bad`) | 🟡 輕微 (`5–34`) | 🟠 中等 (`35–69`) | 🔴 高異常 (`70–100`) |
@@ -149,7 +152,22 @@ Evaluates whether the dancer's upper-body mass stays balanced over the active su
 
 ---
 
-## 3. Canonical Culprit Body-Part Registry (`PART_DEFS`, 72 IDs)
+### Axis 8 · 🩷 `accel` — 加速異常（Newtonian Force, Momentum & Acceleration Realism）
+Evaluates whether whole-body and limb momentum changes obey realistic human forces, rotational torque limits ($\tau_z = I_{zz}\alpha_z$), and ground reaction friction over a matched physical time window (`~33 ms`: `step=2` on 4-beat `1.7s` moves, `step=1` on 8-beat `3.2s` moves), cleanly separated from single-frame IK snaps (`6. 閃爍跳針`).
+
+| Sub-Check | Definition | Ramp (`good → bad`) | 🟡 輕微 (`5–34`) | 🟠 中等 (`35–69`) | 🔴 高異常 (`70–100`) |
+|---|---|---|---|---|---|
+| **Pelvis rotational accel** (`pid 72`) | Unwrapped pelvis yaw 2nd derivative $|\alpha_{\text{pelv}}|$ ($\propto$ floor+hand torque) | `2500 → 10000 °/s²` | `2875 – 5050 °/s²` | `5125 – 7675 °/s²` | `> 7750 °/s²` (`≥10000` = 100) |
+| **Pelvis spin overspeed** (`pid 73`) | Peak unwrapped pelvis yaw angular speed $|\omega_{\text{pelv}}|$ (capped at `65`) | `700 → 1050 °/s` (`×0.65`) | `727 – 883 °/s` | `888 – 1050 °/s` | *(capped at 65)* |
+| **Chest torsional accel** (`pid 74`) | World chest yaw (from 3D `shL→shR`) 2nd derivative $|\alpha_{\text{chest}}|$ | `3500 → 12000 °/s²` | `3925 – 6390 °/s²` | `6475 – 9365 °/s²` | `> 9450 °/s²` (`≥12000` = 100) |
+| **CoM linear force** (`pid 75`) | Upper-body 3D CoM acceleration $|\vec{a}_{\text{CoM}}| / g$ (equivalent GRF/partner force) | `1.5 → 6.0 G` | `1.7 – 3.0 G` | `3.1 – 4.6 G` | `> 4.7 G` (`≥6.0 G` = 100) |
+| **Airborne impulse violation** (`pid 76`) | Horizontal CoM acceleration when BOTH feet are off the floor (`!gndL && !gndR`) | `0.45 → 2.2 G` | `0.54 – 1.05 G` | `1.06 – 1.66 G` | `> 1.68 G` |
+| **Hand whip acceleration** (`pid 77`) | Max L/R hand 3D acceleration $|\vec{a}_{\text{hand}}| / g$ | `8.5 → 22.0 G` | `9.2 – 13.1 G` | `13.2 – 17.8 G` | `> 18.0 G` |
+| **Foot/ankle whip acceleration** (`pid 78`) | Max L/R ankle 3D acceleration $|\vec{a}_{\text{ankle}}| / g$ | `7.5 → 18.0 G` | `8.0 – 11.1 G` | `11.2 – 14.7 G` | `> 14.9 G` |
+
+---
+
+## 3. Canonical Culprit Body-Part Registry (`PART_DEFS`, 79 IDs)
 
 | Axis | IDs | Labels & Units |
 |---|---|---|
@@ -161,6 +179,7 @@ Evaluates whether the dancer's upper-body mass stays balanced over the active su
 | **5. `partnerClip`** | `28–36`, `68–69` | 左/右臂掃到舞伴頭 (`cm`), 左/右前臂穿舞伴胸/頸 (`cm`), 左/右臂穿過舞伴腰腹 (`cm`, 寬體 3D 橢圓), 左/右手肘頂舞伴軀幹 (`cm`), 男女軀幹過近對撞 (`cm`), 腿/腳與舞伴碰撞 (`cm`), 非牽手手臂與舞伴互穿 (`cm`) |
 | **6. `jit`** | `37–46` | 左/右手肘翻轉跳針 (`cm`), 左/右手掌抖動/跳針 (`cm`), 左/右手掌單幀瞬移 (`cm`), 左/右腳踝單幀瞬移 (`cm`), 左/右膝蓋翻轉跳針 (`cm`) |
 | **7. `balance`** | `70–71` | 軀幹過度歪斜/前傾 (`°`), 重心偏離支撐腳失衡 (`cm`) |
+| **8. `accel`** | `72–78` | 骨盆旋轉急衝/急煞 (`°/s²`), 旋轉速度過快 (`°/s`), 胸口扭轉急抽 (`°/s²`), 質心受力急推/急煞 (`G`), 雙腳離地憑空加速 (`G`), 手掌甩鞭過猛 (`G`), 腳步急甩受力異常 (`G`) |
 
 ---
 

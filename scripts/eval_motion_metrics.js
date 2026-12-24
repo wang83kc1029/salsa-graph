@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 /**
- * Salsa On2 3D Motion Evaluation Tool (6-Axis Biomechanical Diagnostics)
+ * Salsa On2 3D Motion Evaluation Tool (8-Axis Biomechanical & Newtonian Diagnostics)
  *
  * Canonical implementation of `docs/motion-evaluation-metrics.md`.
  * Evaluates Leader (L) and Follower (F) independently at N=100 (Δu=0.01) across:
- *   1. handSelf    — Self upper-body clipping (head/neck/upper-chest vs waist-graze tiers)
+ *   1. handSelf    — Self upper-body clipping (head/neck/upper-chest/wide-3D-torso vs waist-graze tiers)
  *   2. footSelf    — Self lower-body clipping & leg tangling (thigh/mid-shin/crossing vs foot-brush tiers)
  *   3. handNat     — Upper-limb ergonomics, facing-aware shoulder inward/back & behind-back elbow fold
- *   4. footNat     — Lower-limb joint ROM (hip, knee, ankle 3D sole angle, foot twist, skating)
+ *   4. footNat     — Lower-limb joint ROM (hip, knee, ankle 3D sole angle, foot twist, momentum-aware skating)
  *   5. partnerClip — Inter-dancer capsule collision (calibrated to real physical limb/torso radii)
  *   6. jit         — Velocity-aware 2nd-order snap & single-frame teleport detection
+ *   7. balance     — Center-of-Mass support overhang & upright torso pitch/roll tilt
+ *   8. accel       — Newtonian force, momentum & acceleration realism (~33 ms 2nd-order derivatives)
  *
  * Usage:
  *   node scripts/eval_motion_metrics.js --scope all
@@ -29,18 +31,19 @@ const { execSync } = require('child_process');
 const REPO_ROOT = path.resolve(__dirname, '..');
 const PAL_DUMMY = { skin: '', torso: '', limb: '', head: '', pants: '', accent: '' };
 
-const AXES = ['handSelf', 'footSelf', 'handNat', 'footNat', 'partnerClip', 'jit', 'balance'];
+const AXES = ['handSelf', 'footSelf', 'handNat', 'footNat', 'partnerClip', 'jit', 'balance', 'accel'];
 const AXIS_LABELS = {
   handSelf: '1.手自穿模',
   footSelf: '2.腳自穿模',
-  handNat: '3.手自然度',
-  footNat: '4.腳自然度',
+  handNat: '3.手不自然',
+  footNat: '4.腳不自然',
   partnerClip: '5.雙人碰撞',
   jit: '6.閃爍跳針',
-  balance: '7.重心平衡',
+  balance: '7.重心失衡',
+  accel: '8.加速異常',
 };
 
-// 72 Canonical Culprit Body-Part Definitions (ID -> [label, format])
+// 79 Canonical Culprit Body-Part Definitions (ID -> [label, format])
 const PART_DEFS = [
   ['正常無異常', 'none'],            // 0
   // --- 0: handSelf ---
@@ -123,6 +126,14 @@ const PART_DEFS = [
   ['右臂穿過舞伴腰腹', 'cm02'],      // 69 (partnerClip)
   ['軀幹過度歪斜/前傾', 'deg'],      // 70 (balance)
   ['重心偏離支撐腳失衡', 'cm02'],    // 71 (balance)
+  // --- 7: accel (Newtonian Force, Momentum & Acceleration Realism) ---
+  ['骨盆旋轉急衝/急煞', 'angA'],     // 72 (accel)
+  ['旋轉速度過快', 'angV'],          // 73 (accel)
+  ['胸口扭轉急抽', 'angA'],          // 74 (accel)
+  ['質心受力急推/急煞', 'g01'],      // 75 (accel)
+  ['雙腳離地憑空加速', 'g01'],       // 76 (accel)
+  ['手掌甩鞭過猛', 'g01'],           // 77 (accel)
+  ['腳步急甩受力異常', 'g01'],       // 78 (accel)
 ];
 
 function encodeRaw(val, fmt) {
@@ -134,6 +145,9 @@ function encodeRaw(val, fmt) {
   if (fmt === 'slip') return Math.max(0, Math.min(255, Math.round(val)));
   if (fmt === 'reach') return Math.max(0, Math.min(255, Math.round((val - 0.70) / 0.002)));
   if (fmt === 'snap') return Math.max(0, Math.min(255, Math.round(val / 0.1)));
+  if (fmt === 'angA') return Math.max(0, Math.min(255, Math.round(val / 100)));
+  if (fmt === 'angV') return Math.max(0, Math.min(255, Math.round(val / 5)));
+  if (fmt === 'g01') return Math.max(0, Math.min(255, Math.round(val / 0.1)));
   return 0;
 }
 
@@ -146,6 +160,9 @@ function formatPartShort(pid, val) {
   if (fmt === 'slip') return `${name} ${Math.round(val)}cm/拍`;
   if (fmt === 'reach') return `${name} ${val.toFixed(2)}`;
   if (fmt === 'snap') return `${name} ${val.toFixed(1)}cm`;
+  if (fmt === 'angA') return `${name} ${Math.round(val)}°/s²`;
+  if (fmt === 'angV') return `${name} ${Math.round(val)}°/s`;
+  if (fmt === 'g01') return `${name} ${val.toFixed(1)}G`;
   return name;
 }
 
@@ -364,7 +381,10 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
   const ev = makeMoveEval(ctx, GD, id, startSt, endSt);
   const cacheKey = `eval6|${id}|${startSt.position}|${startSt.hands}|${endSt.position}|${endSt.hands}`;
   const is8 = !!(m.motion?.full_bar || m.mid_state);
-  const totalBeats = is8 ? 7 : 3;
+  // Canonical bar-beat timeline: 123 plays t in [0,4], 567 plays t in [4,8], 123567 plays t in [0,8],
+  // with musical beats 1,2,3,(4),5,6,7,(8) landing precisely at t = 0.5, 1.5, ..., 7.5.
+  const totalBeats = is8 ? 8 : 4;
+  const baseT = (!is8 && startSt.beat === 5) ? 4 : 0;
   const startBeat = is8 ? 1 : (startSt.beat === 5 ? 5 : 1);
   const isCloseWrap = /wrap|hammerlock|sweetheart|shadow|sombrero|side_L|side_R/i.test(id + ' ' + startSt.position + ' ' + endSt.position);
   const duBeat = totalBeats / N;
@@ -382,13 +402,90 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
     const gF = ctx.buildDancerGeometry(sc.F, 'F', sc.hands, sc.feetF, PAL_DUMMY, {
       armPoleOverrides: sc.armPoleOverrides, headYawOffset: sc.fHeadYawOff || 0, chestYawOffset: sc.fChestYawOff || 0, partnerPos: sc.L.pos, spinProg: sc.spinProgF || 0, dyn: p3.dynF,
     });
-    frames.push({ u, beat: startBeat + u * totalBeats, sc, gL, gF });
+    frames.push({ u, beat: baseT + u * totalBeats, sc, gL, gF });
   }
 
-  const makeRoleRaw = () => ({ handSelf: [], footSelf: [], handNat: [], footNat: [], partnerClip: [], jit: [], balance: [], tot: [] });
+  // Precompute upper-body horizontal CoM velocity & braking deceleration (m/s, m/s^2) + ~33ms Newtonian 2nd-order dynamics
+  const dtSec = (is8 ? 3.55 : 1.80) / N;
+  const dynStep = is8 ? 1 : 2; // ~32ms (8-beat) vs ~34ms (4-beat) matched physical window
+  const hDyn = dynStep * dtSec;
+  const comKin = { L: [], F: [] };
+  const dynKin = { L: [], F: [] };
+  for (const who of ['L', 'F']) {
+    const c3 = frames.map(f => {
+      const j = (who === 'L' ? f.gL : f.gF).joints;
+      return [
+        0.55 * j.pelvis[0] + 0.35 * j.chest[0] + 0.10 * j.head[0],
+        0.55 * j.pelvis[1] + 0.35 * j.chest[1] + 0.10 * j.head[1],
+        0.55 * j.pelvis[2] + 0.35 * j.chest[2] + 0.10 * j.head[2],
+      ];
+    });
+    const cXZ = c3.map(p => [p[0], p[2]]);
+    const vXZ = cXZ.map((_, idx) => {
+      const i0 = Math.max(0, idx - 2), i1 = Math.min(N, idx + 2);
+      const sp = Math.max(1, i1 - i0) * dtSec;
+      return [(cXZ[i1][0] - cXZ[i0][0]) / sp, (cXZ[i1][1] - cXZ[i0][1]) / sp];
+    });
+    for (let idx = 0; idx <= N; idx++) {
+      const i0 = Math.max(0, idx - 2), i1 = Math.min(N, idx + 2);
+      const sp = Math.max(1, i1 - i0) * dtSec;
+      const ax = (vXZ[i1][0] - vXZ[i0][0]) / sp;
+      const az = (vXZ[i1][1] - vXZ[i0][1]) / sp;
+      const [vx, vz] = vXZ[idx];
+      const spd = Math.hypot(vx, vz);
+      const brake = spd > 1e-4 ? Math.max(0, -(vx * ax + vz * az) / spd) : 0;
+      comKin[who].push({ vx, vz, spd, brake });
+    }
+
+    // Continuous unwrapped pelvis & chest world yaw (chest yaw measured directly from 3D shL -> shR)
+    const py = [], cy = [];
+    for (let idx = 0; idx <= N; idx++) {
+      const f = frames[idx];
+      const d = who === 'L' ? f.sc.L : f.sc.F;
+      const j = (who === 'L' ? f.gL : f.gF).joints;
+      let y = d.yaw;
+      const srX = j.shR[0] - j.shL[0], srZ = j.shR[2] - j.shL[2];
+      let c = Math.hypot(srX, srZ) > 1e-4 ? Math.atan2(-srX, srZ) : y;
+      if (idx > 0) {
+        while (y - py[idx - 1] > Math.PI) y -= 2 * Math.PI;
+        while (y - py[idx - 1] < -Math.PI) y += 2 * Math.PI;
+        while (c - cy[idx - 1] > Math.PI) c -= 2 * Math.PI;
+        while (c - cy[idx - 1] < -Math.PI) c += 2 * Math.PI;
+      }
+      py.push(y); cy.push(c);
+    }
+    const hL = frames.map(f => (who === 'L' ? f.gL : f.gF).joints.handL);
+    const hR = frames.map(f => (who === 'L' ? f.gL : f.gF).joints.handR);
+    const aL = frames.map(f => (who === 'L' ? f.gL : f.gF).joints.ankleL);
+    const aR = frames.map(f => (who === 'L' ? f.gL : f.gF).joints.ankleR);
+    const ptAccG = (arr, idx, st, h) => {
+      const p0 = arr[idx - st], p1 = arr[idx], p2 = arr[idx + st];
+      const ax = (p2[0] - 2 * p1[0] + p0[0]) / (h * h);
+      const ay = (p2[1] - 2 * p1[1] + p0[1]) / (h * h);
+      const az = (p2[2] - 2 * p1[2] + p0[2]) / (h * h);
+      return { g: Math.hypot(ax, ay, az) / 9.81, gXZ: Math.hypot(ax, az) / 9.81 };
+    };
+    for (let idx = 0; idx <= N; idx++) {
+      if (idx === 0 || idx === N) {
+        dynKin[who].push({ wPelv: 0, aPelv: 0, aChest: 0, comG: 0, comHorizG: 0, handG: 0, footG: 0 });
+        continue;
+      }
+      const st = (idx >= dynStep && idx <= N - dynStep) ? dynStep : 1;
+      const h = st * dtSec;
+      const wPelv = Math.abs((py[idx + st] - py[idx - st]) / (2 * h)) * 180 / Math.PI;
+      const aPelv = Math.abs((py[idx + st] - 2 * py[idx] + py[idx - st]) / (h * h)) * 180 / Math.PI;
+      const aChest = Math.abs((cy[idx + st] - 2 * cy[idx] + cy[idx - st]) / (h * h)) * 180 / Math.PI;
+      const comA = ptAccG(c3, idx, st, h);
+      const handG = Math.max(ptAccG(hL, idx, st, h).g, ptAccG(hR, idx, st, h).g);
+      const footG = Math.max(ptAccG(aL, idx, st, h).g, ptAccG(aR, idx, st, h).g);
+      dynKin[who].push({ wPelv, aPelv, aChest, comG: comA.g, comHorizG: comA.gXZ, handG, footG });
+    }
+  }
+
+  const makeRoleRaw = () => ({ handSelf: [], footSelf: [], handNat: [], footNat: [], partnerClip: [], jit: [], balance: [], accel: [], tot: [] });
   const rawL = makeRoleRaw(), rawF = makeRoleRaw(), rawBoth = makeRoleRaw();
   let topGlobal = { sev: 0, who: '', pid: 0, val: 0, beat: 0 };
-  const phys = { sl: 999, cr: 999, sp: 0, hd: 999, ob: 0, sn: 0, pl: 999, bal: 0, tilt: 0 };
+  const phys = { sl: 999, cr: 999, sp: 0, hd: 999, ob: 0, sn: 0, pl: 999, bal: 0, tilt: 0, angA: 0, comG: 0 };
 
   for (let i = 0; i <= N; i++) {
     const { sc, gL, gF, beat } = frames[i];
@@ -429,9 +526,9 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
       }
     }
 
-    // Non-held partner forearm-to-forearm clipping (exempt +/-8 frame catch/release handoff window so intentional hand catches never false-trigger!)
+    // Non-held partner forearm-to-forearm clipping (exempt +/-12 frame ~0.20s catch/release handoff window so natural hand separation never false-triggers!)
     const nearHeldPairs = new Set(heldPairs);
-    const wLo = Math.max(0, i - 8), wHi = Math.min(N, i + 8);
+    const wLo = Math.max(0, i - 12), wHi = Math.min(N, i + 12);
     for (let wi = wLo; wi <= wHi; wi++) {
       const wh = frames[wi].sc.activeHolds;
       if (!wh) continue;
@@ -565,11 +662,34 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
         { sev: anR.sevFold, pid: 63, val: anR.foldPct },
       ]);
 
-      // 4. footNat
+      // 4. footNat (3-tier slip: valid ball OR heel pivot = 0; momentum-aligned braking slide gets Coulomb relief; unphysical skating penalized 100%)
+      const ck = comKin[who][i];
+      const calcFootSlip = (fgNow, fgPrev, liftNow, liftPrev) => {
+        if (!(liftNow < 0.0002 && liftPrev < 0.0002)) return 0;
+        const dBall = distXZ(fgNow.ball, fgPrev.ball);
+        const dHeel = distXZ(fgNow.heel, fgPrev.heel);
+        const useHeel = dHeel < dBall;
+        const pNow = useHeel ? fgNow.heel : fgNow.ball;
+        const pPrev = useHeel ? fgPrev.heel : fgPrev.ball;
+        const dMin = useHeel ? dHeel : dBall;
+        const slipRaw = dMin * 100 / duBeat;
+        if (slipRaw <= 8.0) return slipRaw;
+        const vfx = (pNow[0] - pPrev[0]) / dtSec;
+        const vfz = (pNow[2] - pPrev[2]) / dtSec;
+        const vfSpd = Math.hypot(vfx, vfz);
+        if (ck.spd > 0.65 && ck.brake > 1.2 && vfSpd > 1e-4 && vfSpd <= 0.55 * ck.spd) {
+          const align = (vfx * ck.vx + vfz * ck.vz) / (vfSpd * ck.spd);
+          if (align > 0.70) {
+            const relief = clamp01((ck.spd - 0.65) / 0.55) * clamp01((ck.brake - 1.2) / 2.5) * clamp01((align - 0.70) / 0.25) * 0.75;
+            return slipRaw * (1 - relief);
+          }
+        }
+        return slipRaw;
+      };
       let slipL = 0, slipR = 0;
       if (prevG && prevFeet) {
-        if (feet.L[1] < 0.0002 && prevFeet.L[1] < 0.0002) slipL = distXZ(j.footGeoL.ball, prevG.joints.footGeoL.ball) * 100 / duBeat;
-        if (feet.R[1] < 0.0002 && prevFeet.R[1] < 0.0002) slipR = distXZ(j.footGeoR.ball, prevG.joints.footGeoR.ball) * 100 / duBeat;
+        slipL = calcFootSlip(j.footGeoL, prevG.joints.footGeoL, feet.L[1], prevFeet.L[1]);
+        slipR = calcFootSlip(j.footGeoR, prevG.joints.footGeoR, feet.R[1], prevFeet.R[1]);
       }
       phys.sp = Math.max(phys.sp, slipL, slipR);
       const twL = feet.yawL !== undefined ? Math.abs(wrapAngleDeg(feet.yawL - dancer.yaw)) : 0;
@@ -701,8 +821,8 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
         0,
         0.55 * j.pelvis[2] + 0.35 * j.chest[2] + 0.10 * j.head[2],
       ];
-      const gndL = (j.footGeoL?.ball ? j.footGeoL.ball[1] < 0.028 : feet.L[1] < 0.008);
-      const gndR = (j.footGeoR?.ball ? j.footGeoR.ball[1] < 0.028 : feet.R[1] < 0.008);
+      const gndL = j.footGeoL?.ball ? (Math.min(j.footGeoL.ball[1], j.footGeoL.heel[1]) < 0.028) : feet.L[1] < 0.008;
+      const gndR = j.footGeoR?.ball ? (Math.min(j.footGeoR.ball[1], j.footGeoR.heel[1]) < 0.028) : feet.R[1] < 0.008;
       let comOff = 0, comSev = 0;
       if (gndL && !gndR) {
         comOff = ptSegDistXZ(comP, j.footGeoL.heel, j.footGeoL.toe) * 100;
@@ -711,7 +831,9 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
         comOff = ptSegDistXZ(comP, j.footGeoR.heel, j.footGeoR.toe) * 100;
         comSev = ramp(comOff, 14.5, 27.5);
       } else {
-        comOff = ptSegDistXZ(comP, j.footGeoL.ball, j.footGeoR.ball) * 100;
+        const cL = (j.footGeoL.heel[1] < j.footGeoL.ball[1] - 0.006) ? j.footGeoL.heel : j.footGeoL.ball;
+        const cR = (j.footGeoR.heel[1] < j.footGeoR.ball[1] - 0.006) ? j.footGeoR.heel : j.footGeoR.ball;
+        comOff = ptSegDistXZ(comP, cL, cR) * 100;
         comSev = ramp(comOff, 11.5, 24.5);
       }
       phys.bal = Math.max(phys.bal, comOff);
@@ -721,7 +843,22 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
         { sev: comSev, pid: 71, val: comOff },
       ]);
 
-      const res = { handSelf: cHandSelf, footSelf: cFootSelf, handNat: cHandNat, footNat: cFootNat, partnerClip: cPartner, jit: cJit, balance: cBalance };
+      // 8. accel (Newtonian force, momentum & acceleration realism over ~33ms window)
+      const dk = dynKin[who][i];
+      const isAirborne = !gndL && !gndR;
+      phys.angA = Math.max(phys.angA, dk.aPelv);
+      phys.comG = Math.max(phys.comG, dk.comG);
+      const cAccel = pickMax([
+        { sev: ramp(dk.aPelv, 2500, 10000), pid: 72, val: dk.aPelv },
+        { sev: ramp(dk.wPelv, 700, 1050) * 0.65, pid: 73, val: dk.wPelv },
+        { sev: ramp(dk.aChest, 3500, 12000), pid: 74, val: dk.aChest },
+        { sev: ramp(dk.comG, 1.5, 6.0), pid: 75, val: dk.comG },
+        { sev: isAirborne ? ramp(dk.comHorizG, 0.45, 2.2) : 0, pid: 76, val: dk.comHorizG },
+        { sev: ramp(dk.handG, 8.5, 22.0), pid: 77, val: dk.handG },
+        { sev: ramp(dk.footG, 7.5, 18.0), pid: 78, val: dk.footG },
+      ]);
+
+      const res = { handSelf: cHandSelf, footSelf: cFootSelf, handNat: cHandNat, footNat: cFootNat, partnerClip: cPartner, jit: cJit, balance: cBalance, accel: cAccel };
       let mx = 0;
       for (const k of AXES) {
         if (res[k].sev > mx) mx = res[k].sev;
@@ -782,7 +919,7 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
   };
   const scores = {};
   for (const k of AXES) scores[k] = dimScore(rawBoth[k]);
-  const wAvg = 0.15 * scores.handSelf + 0.17 * scores.footSelf + 0.13 * scores.handNat + 0.14 * scores.footNat + 0.16 * scores.partnerClip + 0.13 * scores.jit + 0.12 * scores.balance;
+  const wAvg = 0.14 * scores.handSelf + 0.15 * scores.footSelf + 0.12 * scores.handNat + 0.12 * scores.footNat + 0.14 * scores.partnerClip + 0.11 * scores.jit + 0.11 * scores.balance + 0.11 * scores.accel;
   const minDim = Math.min(...AXES.map(k => scores[k]));
   scores.overall = +(0.62 * wAvg + 0.38 * minDim).toFixed(1);
 
@@ -791,8 +928,13 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
     for (let i = 1; i <= N; i++) if (arr[i] > arr[idx]) idx = i;
     return { u: +(idx / N).toFixed(3), b: +frames[idx].beat.toFixed(1), v: Math.round(arr[idx]) };
   };
+  const fmtBeatTag = (t) => {
+    const k = Math.round(t + 0.5);
+    const beatHint = (k >= 1 && k <= 8 && Math.abs(t - (k - 0.5)) <= 0.25) ? `(B${k})` : '';
+    return `t=${t.toFixed(1)}${beatHint}`;
+  };
   const pkAll = findPeak(rawBoth.tot), pkL = findPeak(rawL.tot), pkF = findPeak(rawF.tot);
-  const topIssue = topGlobal.sev < 12 ? '✓ 七向度全達標' : `${topGlobal.who} ${formatPartShort(topGlobal.pid, topGlobal.val)} @B${topGlobal.beat.toFixed(1)}`;
+  const topIssue = topGlobal.sev < 12 ? '✓ 八向度全達標' : `${topGlobal.who} ${formatPartShort(topGlobal.pid, topGlobal.val)} @${fmtBeatTag(topGlobal.beat)}`;
 
   return {
     id, family: m.family, name: m.name,
@@ -805,6 +947,7 @@ function evaluateMoveMetrics(ctx, GD, id, startSt, endSt, opts = {}) {
       sp: Math.round(phys.sp), hd: +phys.hd.toFixed(1),
       ob: +phys.ob.toFixed(1), sn: +phys.sn.toFixed(1), pl: +phys.pl.toFixed(1),
       bal: +phys.bal.toFixed(1), tilt: +phys.tilt.toFixed(1),
+      angA: Math.round(phys.angA), comG: +phys.comG.toFixed(1),
     },
   };
 }
@@ -879,21 +1022,21 @@ function main() {
       console.log(`  ${lbl}: ${bStr}${after.scores[k].toFixed(1)}${dStr}`);
     }
     console.log(`  Top Issue : ${after.topIssue}`);
-    console.log(`  Peaks     : L @B${after.pkL.b} (sev=${after.pkL.v}) | F @B${after.pkF.b} (sev=${after.pkF.v})`);
-    console.log(`  Physics   : selfLeg=${after.phys.sl}cm cross=${after.phys.cr}cm pairLeg=${after.phys.pl}cm head=${after.phys.hd}cm orb=${after.phys.ob}cm snap=${after.phys.sn}cm`);
+    console.log(`  Peaks     : L @t=${after.pkL.b} (sev=${after.pkL.v}) | F @t=${after.pkF.b} (sev=${after.pkF.v})`);
+    console.log(`  Physics   : selfLeg=${after.phys.sl}cm cross=${after.phys.cr}cm pairLeg=${after.phys.pl}cm head=${after.phys.hd}cm orb=${after.phys.ob}cm snap=${after.phys.sn}cm bal=${after.phys.bal}cm tilt=${after.phys.tilt}° angA=${after.phys.angA}°/s² comG=${after.phys.comG}G`);
     // Per-role significant bins (sev >= 35)
     for (const [roleLbl, wave] of [['Leader (L)', after.waveL], ['Follower (F)', after.waveF]]) {
       const hits = [];
-      const totalB = after.beats === '123567' ? 7 : 3;
-      const startB = after.beats === '567' ? 5 : 1;
+      const totalB = after.beats === '123567' ? 8 : 4;
+      const baseT = after.beats === '567' ? 4 : 0;
       for (let b = 0; b <= 40; b++) {
         if (wave.tot[b] < 35) continue;
-        const beat = (startB + (b / 40) * totalB).toFixed(2);
+        const tVal = (baseT + (b / 40) * totalB).toFixed(2);
         const parts = [];
         for (const k of AXES) {
           if (wave[k].sev[b] >= 35) parts.push(`${AXIS_LABELS[k]}=${wave[k].sev[b]}(${PART_DEFS[wave[k].pid[b]][0]})`);
         }
-        hits.push(`    B${beat}: ${parts.join(', ')}`);
+        hits.push(`    t=${tVal}: ${parts.join(', ')}`);
       }
       console.log(`\n  ${roleLbl} medium/high anomaly bins (sev >= 35): ${hits.length ? '' : 'none ✓'}`);
       for (const h of hits) console.log(h);
@@ -908,13 +1051,13 @@ function main() {
       console.log(`BEFORE avg: ${bHdr} (ref=${opts.diff})`);
     }
     const sorted = [...results].sort((a, b) => a.after.scores.overall - b.after.scores.overall);
-    console.log(`\nMove                              |  All | hSlf | fSlf | hNat | fNat | pClp |  Jit |  Bal | Top Issue`);
-    console.log('-'.repeat(122));
+    console.log(`\nMove                              |  All | hSlf | fSlf | hNat | fNat | pClp |  Jit |  Bal |  Acc | Top Issue`);
+    console.log('-'.repeat(129));
     for (const r of sorted) {
       const s = r.after.scores;
       const d = r.before ? `(${(s.overall - r.before.scores.overall) >= 0 ? '+' : ''}${(s.overall - r.before.scores.overall).toFixed(0)})` : '';
       console.log(
-        `${r.id.slice(0, 33).padEnd(33)} | ${pad(s.overall.toFixed(0), 4)} | ${pad(s.handSelf.toFixed(0), 4)} | ${pad(s.footSelf.toFixed(0), 4)} | ${pad(s.handNat.toFixed(0), 4)} | ${pad(s.footNat.toFixed(0), 4)} | ${pad(s.partnerClip.toFixed(0), 4)} | ${pad(s.jit.toFixed(0), 4)} | ${pad(s.balance.toFixed(0), 4)} | ${d ? d.padEnd(6) + ' ' : ''}${r.after.topIssue}`
+        `${r.id.slice(0, 33).padEnd(33)} | ${pad(s.overall.toFixed(0), 4)} | ${pad(s.handSelf.toFixed(0), 4)} | ${pad(s.footSelf.toFixed(0), 4)} | ${pad(s.handNat.toFixed(0), 4)} | ${pad(s.footNat.toFixed(0), 4)} | ${pad(s.partnerClip.toFixed(0), 4)} | ${pad(s.jit.toFixed(0), 4)} | ${pad(s.balance.toFixed(0), 4)} | ${pad(s.accel.toFixed(0), 4)} | ${d ? d.padEnd(6) + ' ' : ''}${r.after.topIssue}`
       );
     }
   }

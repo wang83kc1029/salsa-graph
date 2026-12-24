@@ -154,191 +154,248 @@ function evaluateFullBarOpenSlotToSideLWrap(u, startSt, endSt, slotFlipped, tr, 
   const fLEnd = staticFeetForRole(bLEnd, 'L', 1, endSt.stance_prep, endSt.position);
   const fFEnd = staticFeetForRole(bFEnd, 'F', 1, endSt.stance_prep, endSt.position);
 
-  // ---- LEADER (L): smooth continuous flow synced to F's turn (no robotic stop-and-go!) ----
+  // ---- LEADER (L): authentic canonical 0-8 (beats at 0.5, 1.5, 2.5, 4.5, 5.5, 6.5) IMG_0868.MOV timing ----
+  // t=0 pre-1 -> B1(L@0.55) -> B2(R@1.50) + full 148cm eagle-wing HOLD (t=1.52..2.16) -> B3(L@2.64) -> B5(R@4.52) back -> B6(L@5.52) back-left -> B7(R@6.52) forward sync!
   const lYawDeltaDeg = evalSplineKeys(u, [
     [0.0000,   0],
-    [0.0625,   2],
-    [0.1875,  12],
-    [0.3125,   0],
-    [0.4375, -14],
-    [0.5625, -38],
-    [0.6875, -78],
-    [0.8125, -90],
+    [0.0680,   2],
+    [0.1880,   4],
+    [0.2700,   4],
+    [0.3400,  -8],
+    [0.4400, -18],
+    [0.5650, -34],
+    [0.6900, -76],
+    [0.8150, -90],
     [1.0000, -90],
   ], 0.45);
   const lYaw = bLStart.yaw + lYawDeltaDeg * DEG;
 
   const L_L0 = fLStart.L;
   const L_R0 = fLStart.R;
-  const L_R2 = localToWorld(bLStart, 0.00, 0, 0.25);
-  const L_L3 = localToWorld(bLStart, 0.00, 0, 0.10);
-  const L_R5 = fLEnd.R;
+  // Beat 1 crisp left step + Beat 2 right step centered directly behind F (Shadow) + Beat 3 left step + Beat 5 back + Beat 6 back-left (fLEnd.L) + Beat 7 forward (fLEnd.R)!
+  const L_L1 = localToWorld(bLStart, -0.06, 0,  0.04);
+  const L_R2 = localToWorld(bLStart, -0.12, 0,  0.42);
+  const L_L3 = localToWorld(bLStart, -0.27, 0,  0.34);
+  const L_R5 = localToWorld(bLStart, -0.13, 0,  0.70);
   const L_L6 = fLEnd.L;
+  const L_R7 = fLEnd.R;
 
   const startLiftLL = carry?.L?.liftL || 0;
   let posLL, liftLL = 0, yawLL;
   if (u <= 0.0000) {
     posLL = L_L0; liftLL = startLiftLL; yawLL = bLStart.yaw;
-  } else if (u < 0.0625) {
-    const t = u / 0.0625;
-    posLL = L_L0; liftLL = startLiftLL * (1 - smoothstep(t)) + arcLift(t, 0.022); yawLL = bLStart.yaw;
-  } else if (u <= 0.2100) {
-    posLL = L_L0; yawLL = bLStart.yaw;
-  } else if (u < 0.3125) {
-    const t = (u - 0.2100) / 0.1025;
-    posLL = V.lerp(L_L0, L_L3, smoother(t));
-    liftLL = arcLift(t, 0.028);
-    yawLL = angleLerp(bLStart.yaw, bLStart.yaw - 6 * DEG, smoother(t));
-  } else if (u <= 0.5300) {
-    posLL = L_L3; yawLL = lYaw;
-  } else if (u < 0.6875) {
-    const t = (u - 0.5300) / 0.1575;
-    posLL = V.lerp(L_L3, L_L6, smoother(t));
+  } else if (u < 0.0680) {
+    // Beat 1 (lands t=0.54): clear Left-foot step!
+    const t = u / 0.0680;
+    posLL = V.lerp(L_L0, L_L1, smoother(t));
+    liftLL = startLiftLL * (1 - smoothstep(t)) + arcLift(t, 0.032);
+    yawLL = bLStart.yaw;
+  } else if (u <= 0.2550) {
+    // Planted throughout Beat 2 wing-open hold (t=1.50..2.12)!
+    posLL = L_L1; yawLL = bLStart.yaw;
+  } else if (u < 0.3350) {
+    // Beat 3 (lands t=2.68): clear Left-foot step right after the Beat 2 hold!
+    const t = (u - 0.2550) / 0.0800;
+    posLL = V.lerp(L_L1, L_L3, smoother(t));
+    liftLL = arcLift(t, 0.032);
+    yawLL = angleLerp(bLStart.yaw, bLStart.yaw - 10 * DEG, smoother(t));
+  } else if (u <= 0.5950) {
+    posLL = L_L3; yawLL = angleLerp(bLStart.yaw - 10 * DEG, bLStart.yaw - 26 * DEG, smoother(clamp((u - 0.335) / 0.260, 0, 1)));
+  } else if (u < 0.6950) {
+    // Beat 6 (lands t=5.56): step back-left behind Beat 5 (L_R5) into fLEnd.L to align beside F!
+    const t = (u - 0.5950) / 0.1000;
+    const baseP = V.lerp(L_L3, L_L6, smoother(t));
+    const bow = Math.sin(t * Math.PI);
+    posLL = [baseP[0] - bLStart.fwd[0] * (0.04 * bow), 0, baseP[2] - bLStart.fwd[2] * (0.04 * bow)];
     liftLL = arcLift(t, 0.036);
-    yawLL = angleLerp(bLStart.yaw - 30 * DEG, bLEnd.yaw, smoother(t));
+    yawLL = angleLerp(bLStart.yaw - 26 * DEG, bLEnd.yaw, smoother(t));
   } else {
     posLL = L_L6; yawLL = bLEnd.yaw;
   }
 
   let posLR, liftLR = 0, yawLR;
-  if (u <= 0.0900) {
+  if (u <= 0.0880) {
     posLR = L_R0; yawLR = bLStart.yaw;
-  } else if (u < 0.1875) {
-    const t = (u - 0.0900) / 0.0975;
+  } else if (u < 0.1880) {
+    // Beat 2 (lands t=1.50): Right-foot step cleanly behind F into Shadow alignment!
+    const t = (u - 0.0880) / 0.1000;
     posLR = V.lerp(L_R0, L_R2, smoother(t));
-    liftLR = arcLift(t, 0.032);
+    liftLR = arcLift(t, 0.034);
     yawLR = bLStart.yaw;
-  } else if (u <= 0.3800) {
-    // Beat 3 does NOT collect right foot back left; stays planted at L_R2 ready to flow right into Beat 5!
+  } else if (u <= 0.4550) {
+    // Planted firmly through Beat 2 hold (t=1.50..2.12) and Beat 3-4!
     posLR = L_R2; yawLR = bLStart.yaw;
-  } else if (u < 0.5625) {
-    // Smooth, unhurried glide right toward F's side across Beat 4 -> Beat 5 synced to F's spin!
-    const t = (u - 0.3800) / 0.1825;
+  } else if (u < 0.5600) {
+    // Beat 5 (lands t=4.48): genuine back-right step to L_R5 (landing cleanly before Beat 6 L_L lifts at u=0.595)!
+    const t = (u - 0.4550) / 0.1050;
     posLR = V.lerp(L_R2, L_R5, smoother(t));
     liftLR = arcLift(t, 0.034);
-    yawLR = angleLerp(bLStart.yaw, bLStart.yaw - 38 * DEG, smoother(t));
-  } else if (u <= 0.7100) {
-    // Smooth continuous pivot on R foot through Beat 6!
+    yawLR = angleLerp(bLStart.yaw, bLStart.yaw - 34 * DEG, smoother(t));
+  } else if (u <= 0.7150) {
+    // Smooth pivot on R foot through Beat 6 as L turns -90° CCW beside F!
     posLR = L_R5; yawLR = lYaw;
-  } else if (u < 0.8125) {
-    const t = (u - 0.7100) / 0.1025;
-    posLR = L_R5;
-    liftLR = arcLift(t, 0.022);
+  } else if (u < 0.8180) {
+    // Beat 7 (lands t=6.54): genuine FORWARD right-foot step into fLEnd.R simultaneously with F's Beat 7 forward left step!
+    const t = (u - 0.7150) / 0.1030;
+    posLR = V.lerp(L_R5, L_R7, smoother(t));
+    liftLR = arcLift(t, 0.030);
     yawLR = angleLerp(bLStart.yaw - 82 * DEG, bLEnd.yaw, smoother(t));
   } else {
-    posLR = L_R5; yawLR = bLEnd.yaw;
+    posLR = L_R7; yawLR = bLEnd.yaw;
   }
 
+  // Honest grounded pelvis weight transfer with distinct Beat 2 Shadow-check hold plateau (t=1.60..2.16 directly behind F)!
+  // Stay centered over grounded Beat-3 Left foot (L_L3) until Beat-5 Right foot (L_R5) lands at u=0.560, then transfer in double-support!
   const lCEnd = computeSettlePelvis(fLEnd.R, fLEnd.L, bLEnd);
-  const lMid44 = V.lerp(L_L3, L_R5, 0.44);
-  const lMid56 = V.lerp(L_L3, L_R5, 0.78);
   const lPelvis = evalSplineKeys(u, [
     [0.0000, bLStart.pos],
-    [0.0700, V.lerp(bLStart.pos, L_L0, 0.10)],
-    [0.1950, V.lerp(bLStart.pos, L_R2, 0.52)],
-    [0.3200, V.lerp(L_L3, L_R2, 0.55)],
-    [0.4450, [lMid44[0] - bLStart.fwd[0] * 0.09 + bLStart.right[0] * 0.135, 0, lMid44[2] - bLStart.fwd[2] * 0.09 + bLStart.right[2] * 0.135]],
-    [0.5625, [lMid56[0] - bLStart.fwd[0] * 0.09 + bLStart.right[0] * 0.135, 0, lMid56[2] - bLStart.fwd[2] * 0.09 + bLStart.right[2] * 0.135]],
-    [0.6900, V.lerp(L_R5, L_L6, 0.46)],
-    [0.8200, V.lerp(V.lerp(L_R5, L_L6, 0.46), lCEnd, 0.86)],
+    [0.0720, V.lerp(L_R0, L_L1, 0.68)],
+    [0.1400, V.lerp(L_L1, L_R2, 0.16)],
+    [0.2050, V.lerp(L_L1, L_R2, 0.78)],
+    [0.2700, V.lerp(L_L1, L_R2, 0.78)],
+    [0.3500, V.lerp(L_R2, L_L3, 0.72)],
+    [0.4550, V.lerp(L_L3, L_R5, 0.10)],
+    [0.5450, V.lerp(L_L3, L_R5, 0.24)],
+    [0.5980, V.lerp(L_L3, L_R5, 0.78)],
+    [0.6550, V.lerp(L_R5, L_L6, 0.30)],
+    [0.7150, V.lerp(L_R5, L_L6, 0.62)],
+    [0.8180, V.lerp(L_L6, L_R7, 0.68)],
+    [0.9100, V.lerp(V.lerp(L_L6, L_R7, 0.68), lCEnd, 0.86)],
     [1.0000, lCEnd],
-  ], 0.48);
+  ], 0.44);
   lPelvis[1] = 0;
 
-  // ---- FOLLOWER (F): smooth 360° CCW turn completing back to original forward RIGHT ON Beat 6! ----
-  const fYawDeltaDeg = evalSplineKeys(u, [
+  // ---- FOLLOWER (F): canonical 0-8 (beats at 0.5, 1.5, 2.5, 4.5, 5.5, 6.5) with Beat 2 eagle-wing HOLD -> 450° CCW -> Beat 7 forward sync! ----
+  const fYawAt = (uu) => bFStart.yaw + evalSplineKeys(uu, [
     [0.0000,    0],
-    [0.0625,    0],
-    [0.1875,   14],
-    [0.2250,    4],
-    [0.3125, -100],
-    [0.4375, -195],
-    [0.5625, -292],
-    [0.6875, -356],
-    [0.7250, -360],
+    [0.0700,    6],
+    [0.1450,   44],
+    [0.1950,   56],
+    [0.2700,   56],
+    [0.3350,  -20],
+    [0.4350, -142],
+    [0.5400, -268],
+    [0.6300, -338],
+    [0.7100, -357],
+    [0.8000, -360],
     [1.0000, -360],
-  ], 0.45);
-  const fYaw = bFStart.yaw + fYawDeltaDeg * DEG;
+  ], 0.44) * DEG;
+  const fYaw = fYawAt(u);
+
+  // Beat 2 head/chest isolation held cleanly across Beat 2 pause (t=1.56..2.16):
+  const openBell = clamp(evalSplineKeys(u, [
+    [0.0000, 0.00],
+    [0.0800, 0.14],
+    [0.1550, 0.86],
+    [0.1950, 1.00],
+    [0.2700, 1.00],
+    [0.3100, 0.48],
+    [0.3550, 0.00],
+    [1.0000, 0.00],
+  ], 0.44), 0, 1);
+  const fChestYawOff = (16 * DEG) * openBell;
+  const fHeadYawOff = (-52 * DEG) * openBell;
 
   const F_L0 = fFStart.L;
   const F_R0 = fFStart.R;
   const F_R1 = localToWorld(bFStart, 0.22, 0,  0.11);
-  const F_L2 = localToWorld(bFStart, 0.40, 0, -0.11);
-  const F_R3 = localToWorld(bFStart, 0.14, 0,  0.05);
-  const F_L5 = localToWorld(bFEnd,  -0.14, 0, -0.07);
+  const F_L2 = localToWorld(bFStart, 0.34, 0, -0.05);
+  const BALL_OFF = 0.075;
+  const ballFR3 = localToWorld(bFStart, 0.12, 0, 0.10);
+  const yawFR3Start = fYawAt(0.3250);
+  const F_R3 = [ballFR3[0] - Math.cos(yawFR3Start) * BALL_OFF, 0, ballFR3[2] - Math.sin(yawFR3Start) * BALL_OFF];
+  const yawFR3End = fYawAt(0.5950);
+  const posFR3End = [ballFR3[0] - Math.cos(yawFR3End) * BALL_OFF, 0, ballFR3[2] - Math.sin(yawFR3End) * BALL_OFF];
   const F_R6 = fFEnd.R;
   const F_L7 = fFEnd.L;
+  const F_L5 = [F_L7[0] - bFEnd.fwd[0] * 0.07 - bFEnd.right[0] * (-0.02), 0, F_L7[2] - bFEnd.fwd[2] * 0.07 - bFEnd.right[2] * (-0.02)];
 
   const fC0 = computeSettlePelvis(F_L0, F_R0, bFStart);
   const fCEnd = computeSettlePelvis(F_L7, F_R6, bFEnd);
   const fPelvis = evalSplineKeys(u, [
     [0.0000, fC0],
-    [0.0700, V.lerp(F_L0, F_R1, 0.62)],
+    [0.0700, V.lerp(F_L0, F_R1, 0.65)],
     [0.1950, V.lerp(F_R1, F_L2, 0.64)],
-    [0.3200, V.lerp(F_L2, F_R3, 0.78)],
-    [0.4500, F_R3],
-    [0.5650, V.lerp(F_R3, F_L5, 0.72)],
-    [0.6900, V.lerp(F_L5, F_R6, 0.56)],
-    [0.8200, V.lerp(F_R6, F_L7, 0.78)],
+    [0.2700, V.lerp(F_R1, F_L2, 0.64)],
+    [0.3350, V.lerp(F_L2, ballFR3, 0.80)],
+    [0.4550, ballFR3],
+    [0.5850, V.lerp(ballFR3, F_L5, 0.64)],
+    [0.7000, V.lerp(F_L5, F_R6, 0.42)],
+    [0.8180, V.lerp(F_R6, F_L7, 0.78)],
     [1.0000, fCEnd],
-  ], 0.45);
+  ], 0.44);
   fPelvis[1] = 0;
 
   let posFR, liftFR = 0, yawFR;
   if (u <= 0.0000) {
     posFR = F_R0; yawFR = bFStart.yaw;
-  } else if (u < 0.0625) {
-    const t = u / 0.0625;
+  } else if (u < 0.0700) {
+    // Beat 1 (lands t=0.56): Forward Right-foot step!
+    const t = u / 0.0700;
     posFR = V.lerp(F_R0, F_R1, smoother(t));
-    liftFR = arcLift(t, 0.042);
-    yawFR = bFStart.yaw;
-  } else if (u <= 0.2250) {
-    posFR = F_R1; yawFR = bFStart.yaw;
-  } else if (u < 0.3125) {
-    const t = (u - 0.2250) / 0.0875;
+    liftFR = arcLift(t, 0.040);
+    yawFR = angleLerp(bFStart.yaw, bFStart.yaw + 8 * DEG, smoother(t));
+  } else if (u <= 0.2550) {
+    // Trailing foot stays planted through Beat 2 hold!
+    posFR = F_R1; yawFR = angleLerp(bFStart.yaw + 8 * DEG, bFStart.yaw + 26 * DEG, smoother(clamp((u - 0.070) / 0.12, 0, 1)));
+  } else if (u < 0.3250) {
+    // Beat 3 (lands t=2.60): step onto Right pivot ballFR3!
+    const t = (u - 0.2550) / 0.0700;
     posFR = V.lerp(F_R1, F_R3, smoother(t));
     liftFR = arcLift(t, 0.036);
-    yawFR = angleLerp(bFStart.yaw, fYaw, smoother(t));
-  } else if (u <= 0.5700) {
-    // Beat 3-4 right-foot pivot carrying smooth CCW turn!
-    posFR = F_R3; yawFR = fYaw;
-  } else if (u < 0.6875) {
-    // Beat 6 small step finishing turn right into original forward!
-    const t = (u - 0.5700) / 0.1175;
-    posFR = V.lerp(F_R3, F_R6, smoother(t));
+    yawFR = angleLerp(bFStart.yaw + 26 * DEG, yawFR3Start, smoother(t));
+  } else if (u <= 0.5950) {
+    // Beat 3-5 pure ball-of-foot (腳球) right-foot CCW pivot (0.00cm ball drift)!
+    yawFR = fYaw;
+    posFR = [ballFR3[0] - Math.cos(yawFR) * BALL_OFF, 0, ballFR3[2] - Math.sin(yawFR) * BALL_OFF];
+  } else if (u < 0.7000) {
+    // Beat 6 (lands t=5.60): finishing CCW turn into original forward with clean world-right bow avoiding planted F_L5!
+    const t = (u - 0.5950) / 0.1050;
+    const baseP = V.lerp(posFR3End, F_R6, smoother(t));
+    const bow = Math.sin(t * Math.PI);
+    posFR = [baseP[0] + bFEnd.right[0] * (0.095 * bow), 0, baseP[2] + bFEnd.right[2] * (0.095 * bow)];
     liftFR = arcLift(t, 0.038);
-    yawFR = angleLerp(bFStart.yaw - 285 * DEG, bFEnd.yaw, smoother(t));
+    yawFR = angleLerp(yawFR3End, bFEnd.yaw, smoother(t));
   } else {
     posFR = F_R6; yawFR = bFEnd.yaw;
   }
 
   let posFL, liftFL = 0, yawFL;
-  if (u <= 0.0720) {
+  if (u <= 0.0880) {
     posFL = F_L0; yawFL = bFStart.yaw;
-  } else if (u < 0.1875) {
-    const t = (u - 0.0720) / 0.1155;
+  } else if (u < 0.1880) {
+    // Beat 2 (lands t=1.50): Forward Left-foot step into Shadow Check!
+    const t = (u - 0.0880) / 0.1000;
     posFL = V.lerp(F_L0, F_L2, smoother(t));
-    liftFL = arcLift(t, 0.044);
-    yawFL = angleLerp(bFStart.yaw, bFStart.yaw + 14 * DEG, smoother(t));
-  } else if (u <= 0.2600) {
-    posFL = F_L2; yawFL = bFStart.yaw + 14 * DEG;
-  } else if (u < 0.5625) {
-    // Beat 3-4: free left foot glides smoothly past pivoting right foot and steps onto Beat 5 checkpoint!
-    const t = (u - 0.2600) / 0.3025;
-    const midOrbit = localToWorld(dancerBasis(fPelvis, fYaw), 0.04, 0, -0.13);
-    const w1 = smoothstep(clamp(t / 0.45, 0, 1));
-    const w2 = smoothstep(clamp((t - 0.45) / 0.55, 0, 1));
-    posFL = V.lerp(V.lerp(F_L2, midOrbit, w1), F_L5, w2);
-    liftFL = 0.038 * Math.sin(t * Math.PI);
-    yawFL = angleLerp(bFStart.yaw + 14 * DEG, bFStart.yaw - 270 * DEG, smoother(t));
+    liftFL = arcLift(t, 0.042);
+    yawFL = angleLerp(bFStart.yaw, bFStart.yaw + 28 * DEG, smoother(t));
+  } else if (u <= 0.3250) {
+    // Planted firmly through Beat 2 hold (t=1.50..2.16) until F.R lands on Beat 3!
+    posFL = F_L2; yawFL = bFStart.yaw + 28 * DEG;
+  } else if (u < 0.5850) {
+    // Beat 3-5 (lands t=4.68): true ballFR3-centered outer-left co-rotating orbit (ZERO crossover!)
+    const t = (u - 0.3250) / 0.2600;
+    const bLiftF = dancerBasis(ballFR3, fYawAt(0.3250));
+    const bEndF = dancerBasis(ballFR3, fYawAt(0.5850));
+    const startLocF = [V.dot(V.sub(F_L2, ballFR3), bLiftF.fwd), 0, V.dot(V.sub(F_L2, ballFR3), bLiftF.right)];
+    const endLocF = [V.dot(V.sub(F_L5, ballFR3), bEndF.fwd), 0, V.dot(V.sub(F_L5, ballFR3), bEndF.right)];
+    const locF = evalSplineKeys(t, [
+      [0.00, startLocF],
+      [0.32, [ 0.06, 0, -0.180]],
+      [0.68, [ 0.01, 0, -0.190]],
+      [1.00, endLocF],
+    ], 0.40);
+    posFL = localToWorld(dancerBasis(ballFR3, fYaw), locF[0], 0, locF[2]);
+    liftFL = 0.038 * (Math.sin(t * Math.PI) ** 1.25);
+    yawFL = t < 0.18 ? angleLerp(bFStart.yaw + 28 * DEG, fYaw, smoothstep(t / 0.18)) : fYaw;
   } else if (u <= 0.7100) {
     posFL = F_L5; yawFL = fYaw;
-  } else if (u < 0.8125) {
-    // Beat 7 lands squarely facing original forward (-360° ≡ 180°)!
-    const t = (u - 0.7100) / 0.1025;
+  } else if (u < 0.8180) {
+    // Beat 7 (lands t=6.54): genuine FORWARD left-foot step in sync with L's Beat 7 right-foot forward step!
+    const t = (u - 0.7100) / 0.1080;
     posFL = V.lerp(F_L5, F_L7, smoother(t));
-    liftFL = arcLift(t, 0.038);
-    yawFL = angleLerp(bFStart.yaw - 350 * DEG, bFEnd.yaw, smoother(t));
+    liftFL = arcLift(t, 0.036);
+    yawFL = angleLerp(fYawAt(0.7100), bFEnd.yaw, smoother(t));
   } else {
     posFL = F_L7; yawFL = bFEnd.yaw;
   }
@@ -348,26 +405,26 @@ function evaluateFullBarOpenSlotToSideLWrap(u, startSt, endSt, slotFlipped, tr, 
     return d >= 1 ? 0 : 0.5 * (1 + Math.cos(d * Math.PI));
   };
   const bounceL = -0.008 * (
-    0.7 * softBounce(u, 0.070, 0.065) +
-    0.9 * softBounce(u, 0.195, 0.075) +
-    0.7 * softBounce(u, 0.320, 0.075) +
-    0.8 * softBounce(u, 0.568, 0.080) +
-    0.9 * softBounce(u, 0.695, 0.080) +
-    0.7 * softBounce(u, 0.820, 0.080)
+    0.7 * softBounce(u, 0.068, 0.060) +
+    0.9 * softBounce(u, 0.195, 0.070) +
+    0.7 * softBounce(u, 0.335, 0.070) +
+    0.8 * softBounce(u, 0.565, 0.075) +
+    0.9 * softBounce(u, 0.692, 0.075) +
+    0.7 * softBounce(u, 0.818, 0.075)
   );
   const bounceF = -0.010 * (
-    0.8 * softBounce(u, 0.068, 0.060) +
+    0.8 * softBounce(u, 0.070, 0.055) +
     1.0 * softBounce(u, 0.195, 0.065) +
-    0.85 * softBounce(u, 0.320, 0.070) +
-    0.8 * softBounce(u, 0.568, 0.065) +
-    0.9 * softBounce(u, 0.695, 0.065) +
-    0.85 * softBounce(u, 0.820, 0.070)
+    0.85 * softBounce(u, 0.330, 0.065) +
+    0.8 * softBounce(u, 0.585, 0.065) +
+    0.9 * softBounce(u, 0.700, 0.065) +
+    0.85 * softBounce(u, 0.818, 0.065)
   );
   const wsL = evalSplineKeys(u, [
-    [0.00, 0], [0.19, 0.016], [0.35, 0.004], [0.56, 0.020], [0.69, -0.006], [0.83, 0.018], [1.00, 0.018],
+    [0.00, 0], [0.20, 0.016], [0.27, 0.016], [0.35, 0.004], [0.57, 0.020], [0.70, -0.010], [0.82, 0.018], [1.00, 0.018],
   ], 0.48);
   const wsF = evalSplineKeys(u, [
-    [0.00, -0.026], [0.07, 0.022], [0.19, -0.026], [0.34, 0.014], [0.57, -0.020], [0.69, 0.016], [0.83, -0.026], [1.00, -0.026],
+    [0.00, -0.026], [0.07, 0.022], [0.20, -0.026], [0.27, -0.026], [0.35, 0.014], [0.58, -0.020], [0.70, 0.016], [0.82, -0.026], [1.00, -0.026],
   ], 0.45);
 
   const L = dancerBasis(lPelvis, lYaw);
@@ -375,78 +432,85 @@ function evaluateFullBarOpenSlotToSideLWrap(u, startSt, endSt, slotFlipped, tr, 
   const feetL = { L: [posLL[0], liftLL, posLL[2]], R: [posLR[0], liftLR, posLR[2]], yawL: yawLL, yawR: yawLR, pelvisDip: bounceL, weightSide: wsL };
   const feetF = { L: [posFL[0], liftFL, posFL[2]], R: [posFR[0], liftFR, posFR[2]], yawL: yawFL, yawR: yawFR, pelvisDip: bounceF, weightSide: wsF };
 
-  // ---- HANDS: R-R front circular arc -> 360° CCW overhead halo (synced to F's Beat-6 finish!) -> nape drape to F right shoulder; L-L Beat 2 check -> release -> Beat 7 chest catch ----
+  // ---- HANDS (authentic IMG_0868.MOV with dramatic ~1.48m Beat 2 Eagle-Wing Hold on canonical 0-8 beat grid!): ----
   const tStart = computeHandTargets(startSt.hands, L, F, startSt.hand_high || 'none', startSt.position);
   const tEnd = computeHandTargets(endSt.hands, L, F, endSt.hand_high || 'none', endSt.position);
   const dipLNow = computeDancerDip(L, feetL), dipFNow = computeDancerDip(F, feetF);
-  const clampRR = (pt, minY = -99) => clampHandPairClavicle(L, F, dipLNow, dipFNow, pt, 1, 1, 0.625, minY);
+  const clampRR = (pt, minY = -99) => clampHandPairClavicle(L, F, dipLNow, dipFNow, pt, 1, 1, 0.634, minY, 0.016);
+  const clampLL = (pt) => clampHandPairClavicle(L, F, dipLNow, dipFNow, pt, -1, -1, 0.634, -99, 0.016);
 
   const rrStart = tStart.hands['L.R'];
   const rrEnd = tEnd.hands['L.R'];
   const fHeadTop = 1.598 + dipFNow * 0.75 + 0.108;
-  const rrFrontUp = localToWorld(bFStart, 0.24, 1.52, -0.24);
-  const rrSpinStart = [F.pos[0] + bFStart.fwd[0] * 0.08 - bFStart.right[0] * 0.14, fHeadTop + 0.168, F.pos[2] + bFStart.fwd[2] * 0.08 - bFStart.right[2] * 0.14];
-  const haloPoint = (ht) => {
-    const ang = -Math.PI * 1.88 * smoother(clamp(ht, 0, 1));
-    const rad = 0.225;
-    const drapeW = smoother(clamp((ht - 0.76) / 0.24, 0, 1));
-    const y = (fHeadTop + 0.170) - 0.10 * drapeW;
-    return [
-      F.pos[0] + bFStart.fwd[0] * (rad * Math.cos(ang)) + bFStart.right[0] * (rad * Math.sin(ang)),
-      y,
-      F.pos[2] + bFStart.fwd[2] * (rad * Math.cos(ang)) + bFStart.right[2] * (rad * Math.sin(ang)),
-    ];
-  };
-  const rrPreArc = evalSplineKeys(u, [
-    [0.000, rrStart],
-    [0.085, rrFrontUp],
-    [0.165, [F.pos[0] + bFStart.fwd[0] * 0.18 - bFStart.right[0] * 0.20, fHeadTop + 0.145, F.pos[2] + bFStart.fwd[2] * 0.18 - bFStart.right[2] * 0.20]],
-    [0.240, rrSpinStart],
-  ], 0.44);
-  const wInHalo = smoother(clamp((u - 0.150) / 0.110, 0, 1));
-  const wOutHalo = smoother(clamp((u - 0.560) / 0.280, 0, 1));
-  const haloPt = haloPoint(clamp((u - 0.180) / 0.460, 0, 1));
-  const drapeArch = Math.sin(Math.PI * clamp((u - 0.560) / 0.280, 0, 1)) ** 2;
-  let rrRaw = V.lerp(V.lerp(rrPreArc, haloPt, wInHalo), rrEnd, wOutHalo);
-  rrRaw = [
-    rrRaw[0] - bFEnd.fwd[0] * (0.07 * drapeArch) + L.right[0] * (0.09 * drapeArch),
-    rrRaw[1] + 0.11 * drapeArch,
-    rrRaw[2] - bFEnd.fwd[2] * (0.07 * drapeArch) + L.right[2] * (0.09 * drapeArch),
+
+  const fPt = (fwdOff, y, rightOff) => [
+    F.pos[0] + bFStart.fwd[0] * fwdOff + bFStart.right[0] * rightOff,
+    y,
+    F.pos[2] + bFStart.fwd[2] * fwdOff + bFStart.right[2] * rightOff,
   ];
-  const haloKeep = wInHalo * (1 - wOutHalo);
-  const minRRY = rrRaw[1] + Math.max(0, (fHeadTop + 0.148) - rrRaw[1]) * (haloKeep * haloKeep);
+  const rrB1Rise   = fPt( 0.34, 1.62, -0.14);                // B1 (t=0.55): L.R forward-up past shoulder, F.R forward-diagonal up
+  const rrB1Over   = fPt(-0.06, fHeadTop + 0.086,  0.04);    // B1& (t=1.05): brief pass over F's head from front to behind
+  const rrB2Wing   = fPt(-0.76, 1.46, -0.14);                // B2 HOLD (t=1.52..2.16): full right wing extended straight back!
+  const rrB3EarR   = fPt(-0.18, fHeadTop + 0.045,  0.12);    // B3 (t=2.60): L.R pulls smoothly past F's right ear
+  const rrB3Forehd = fPt( 0.05, fHeadTop + 0.110, -0.14);    // B3& (t=3.05): smooth compact arc clearing F's forehead sphere
+  const rrB4ShL    = fPt(-0.10, 1.47, -0.21);                // B4 (t=3.65): drops smoothly to shoulder height on L's right
+  const rrB5Glide  = fPt(-0.06, 1.44,  0.08);                // B5 (t=4.45): tracks right alongside F's turning right shoulder
+  const rrB6Wrap   = [F.pos[0] + bFEnd.fwd[0] * 0.04 + bFEnd.right[0] * 0.26, 1.43, F.pos[2] + bFEnd.fwd[2] * 0.04 + bFEnd.right[2] * 0.26]; // B6 (t=5.45): clear outside F's right shoulder
+  const rrB7Outer  = [rrEnd[0] + bFEnd.right[0] * 0.08, 1.35, rrEnd[2] + bFEnd.right[2] * 0.08]; // B6& (t=6.20): outside F's ribs until Beat 7 forward step
+
+  const rrRaw = evalSplineKeys(u, [
+    [0.000, rrStart],
+    [0.070, rrB1Rise],
+    [0.130, rrB1Over],
+    [0.195, rrB2Wing],
+    [0.270, rrB2Wing],
+    [0.325, rrB3EarR],
+    [0.382, rrB3Forehd],
+    [0.458, rrB4ShL],
+    [0.558, rrB5Glide],
+    [0.680, rrB6Wrap],
+    [0.775, rrB7Outer],
+    [0.865, rrEnd],
+    [1.000, rrEnd],
+  ], 0.44);
+
+  // Brief skull-clearance floor ONLY during the two actual head-crossing moments (t=1.05 & t=3.05):
+  const pass1W = softBounce(u, 0.130, 0.045);
+  const pass2W = softBounce(u, 0.382, 0.060);
+  const headFloorW = Math.max(pass1W, pass2W);
+  const minRRY = rrRaw[1] + Math.max(0, (fHeadTop + 0.088) - rrRaw[1]) * (headFloorW * headFloorW);
   const rrPos = clampRR(rrRaw, minRRY);
 
-  // L.L & F.L: Beat 2 waist side-check -> release right after Beat 2 -> Beat 7 chest catch!
-  const checkPt = V.lerp(localToWorld(F, 0.22, 1.04, -0.18), localToWorld(L, 0.22, 1.04, -0.02), 0.38);
+  // L.L & F.L: Beat 2 FULL WING forward extension (opposite rrB2Wing -> ~1.48m straight diagonal line for BOTH L & F!) -> Beat 3 push-off -> Beat 7 front catch!
+  const checkPt = clampLL(fPt(0.75, 1.18, -0.14));
   const freeLL = anchorWorld('free_low', L, F, 'L', -1);
-  const freeFL = localToWorld(F, 0.22, 1.12, -0.22);
+  const freeFL = localToWorld(F, 0.20, 1.12, -0.20);
   const checkW = clamp(evalSplineKeys(u, [
-    [0.000, 0.00], [0.090, 0.12], [0.165, 0.96], [0.205, 1.00], [0.245, 0.65], [0.330, 0.00], [1.000, 0.00],
+    [0.000, 0.00], [0.080, 0.28], [0.155, 0.96], [0.195, 1.00], [0.270, 1.00], [0.310, 0.56], [0.370, 0.00], [1.000, 0.00],
   ], 0.42), 0, 1);
-  const catchW = smoother(clamp((u - 0.640) / 0.175, 0, 1));
-  const llPos = u < 0.480
+  const catchW = smoother(clamp((u - 0.660) / 0.155, 0, 1));
+  const llPos = u < 0.500
     ? V.lerp(V.lerp(tStart.hands['L.L'], freeLL, smoothstep(clamp(u / 0.34, 0, 1))), checkPt, checkW)
     : V.lerp(freeLL, tEnd.hands['L.L'], catchW);
-  const flPos = u < 0.480
-    ? V.lerp(V.lerp(tStart.hands['F.L'], freeFL, smoothstep(clamp((u - 0.22) / 0.18, 0, 1))), checkPt, checkW)
+  const flPos = u < 0.500
+    ? V.lerp(V.lerp(tStart.hands['F.L'], freeFL, smoothstep(clamp((u - 0.24) / 0.18, 0, 1))), checkPt, checkW)
     : V.lerp(freeFL, tEnd.hands['F.L'], catchW);
 
   const hands = { 'L.R': rrPos, 'F.R': rrPos, 'L.L': llPos, 'F.L': flPos };
-  const activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: u >= 0.72 ? 'F.R_shoulder_front' : (rrPos[1] > 1.55 ? 'F.head_above' : 'between_mid'), grip: 'handshake' }];
-  if (checkW > 0.72 && V.len(V.sub(llPos, flPos)) < 0.035) {
+  const activeHolds = [{ pair: ['L.R', 'F.R'], pos: rrPos, place: u >= 0.70 ? 'F.R_shoulder_front' : (headFloorW > 0.35 ? 'F.head_above' : 'between_mid'), grip: 'handshake' }];
+  if (checkW > 0.78 && V.len(V.sub(llPos, flPos)) < 0.020) {
     activeHolds.push({ pair: ['L.L', 'F.L'], pos: V.lerp(llPos, flPos, 0.5), place: 'between_low', grip: 'L_under_F' });
-  } else if (catchW > 0.72 && V.len(V.sub(llPos, flPos)) < 0.032) {
+  } else if (catchW > 0.78 && V.len(V.sub(llPos, flPos)) < 0.020) {
     activeHolds.push({ pair: ['L.L', 'F.L'], pos: V.lerp(llPos, flPos, 0.5), place: 'between_mid', grip: 'L_under_F' });
   }
 
-  // Smooth C2 elbow pole for L.R (overhead scapular -> outward rear drape) + F.R bus-strap clearance during halo entry!
-  const wHaloPole = smoother(clamp((u - 0.10) / 0.12, 0, 1)) * (1 - smoother(clamp((u - 0.58) / 0.18, 0, 1)));
-  const wrapPoleW = smoother(clamp((u - 0.440) / 0.180, 0, 1));
-  const fBusW = smoother(clamp((u - 0.14) / 0.12, 0, 1)) * (1 - smoother(clamp((u - 0.44) / 0.16, 0, 1)));
+  // Smooth C2 elbow poles: brief overhead pass on t=1.05 & t=3.05 -> relaxed behind-back drape into Sweetheart!
+  const wHaloPole = clamp(softBounce(u, 0.130, 0.085) + softBounce(u, 0.382, 0.095), 0, 1);
+  const wrapPoleW = smoother(clamp((u - 0.520) / 0.180, 0, 1));
+  const fBusW = clamp(softBounce(u, 0.130, 0.075) + softBounce(u, 0.382, 0.095), 0, 1);
   let armPoleOverrides = null;
   const pOver = computeLeaderOverheadPizzaPole(L, F, dipLNow, 1, rrPos, wHaloPole);
-  const wrapDir = V.norm(V.add(V.mul(L.right, 0.92), V.add([0, 0.12, 0], V.mul(L.fwd, -0.42))));
+  const wrapDir = V.norm(V.add(V.mul(L.right, 0.92), V.add([0, 0.16, 0], V.mul(L.fwd, -0.46))));
   const totalW = clamp((pOver?.weight || 0) + wrapPoleW * 0.92, 0, 0.95);
   if (totalW > 0.02) {
     const blendDir = V.norm(V.add(V.mul(pOver?.dir || wrapDir, pOver?.weight || 0), V.mul(wrapDir, wrapPoleW * 0.92)));
@@ -459,7 +523,7 @@ function evaluateFullBarOpenSlotToSideLWrap(u, startSt, endSt, slotFlipped, tr, 
     };
   }
 
-  return { L, F, hands, activeHolds, contacts: [], feetL, feetF, beats: '123567', tr, armPoleOverrides };
+  return { L, F, hands, activeHolds, contacts: [], feetL, feetF, beats: '123567', tr, armPoleOverrides, fChestYawOff, fHeadYawOff };
 }
 
 function evaluateSideLOutsideTurnLL(u, startSt, endSt, slotFlipped, tr, carry = null) {
@@ -1115,7 +1179,11 @@ function evaluateStandardMove3D(move, startSt, endSt, slotFlipped, u, carry, tr,
     const fStartYaw = baseYawF + positionBaseYawOffsetF(startSt.position) + (startRel.F_yaw_deg || 0) * DEG;
     const turnFrac = clamp((fStartYaw - F.yaw) / (Math.PI * 2), 0, 1);
     fHeadYawOff = -evalSpotOffset(turnFrac, 65);
-    fChestYawOff = -12 * DEG * (Math.sin(Math.PI * smoothstep(clamp((u - 0.28) / 0.64, 0, 1))) ** 1.6);
+    // Counter-torque elastic check: chest compresses +5° CW into L's right palm on Beat 2, then pushes off
+    // leading the pelvis -13° CCW into the spin before squaring smoothly at Beat 4.
+    const cWind = 5 * DEG * (Math.sin(Math.PI * smoothstep(clamp((u - 0.14) / 0.30, 0, 1))) ** 2);
+    const cLead = -13 * DEG * (Math.sin(Math.PI * smoothstep(clamp((u - 0.32) / 0.62, 0, 1))) ** 1.6);
+    fChestYawOff = cWind + cLead;
     spinProgF = turnFrac;
   }
   if (Math.abs(turns.L_deg) === 360) {

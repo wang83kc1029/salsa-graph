@@ -400,8 +400,8 @@ function evaluateFollowerTurnHands(ctx) {
       const lrPrepPt = lrStartedHigh
         ? tStart.hands['L.L']
         : clampHandReach(V.mul(V.add(localToWorld(L, 0.28, 1.20, -0.17), localToWorld(F, 0.26, 1.20, 0.17)), 0.5), -1, 1);
-      const prepPos = V.lerp(tStart.hands['L.L'], lrPrepPt, smoother(clamp(u / 0.50, 0, 1)));
-      const inT = clamp((u - 0.48) / 0.14, 0, 1);
+      const prepPos = V.lerp(tStart.hands['L.L'], lrPrepPt, smoother(clamp(u / 0.38, 0, 1)));
+      const inT = clamp((u - 0.36) / 0.26, 0, 1);
       const outT = clamp((u - 0.68) / 0.31, 0, 1);
       const wIn = smoother(inT);
       const wOut = 0.60 * smoother(outT) + 0.40 * (0.5 - 0.5 * Math.cos(Math.PI * outT));
@@ -421,12 +421,17 @@ function evaluateFollowerTurnHands(ctx) {
       const lrMinY = lrRaw[1] + Math.max(0, (halo.minY + 0.036) - lrRaw[1]) * (haloW * haloW);
       const lrPos = clampHandReach(lrRaw, -1, 1, 0.630, lrMinY);
       hands['L.L'] = lrPos; hands['F.R'] = lrPos;
-      const checkMid = V.mul(V.add(localToWorld(L, 0.30, 1.24, 0.17), localToWorld(F, 0.25, 1.24, -0.17)), 0.5);
-      const checkComp = clampHandReach(V.add(checkMid, V.mul(L.fwd, -0.035)), 1, -1);
-      const checkRebound = clampHandReach(V.add(V.add(checkMid, V.mul(L.fwd, 0.045)), V.mul(L.right, 0.025)), 1, -1);
+      const prepCueRL = clampHandReach(localToWorld(L, 0.34, 1.28, 0.24), 1, -1);
+      const checkComp = clampHandReach(localToWorld(L, 0.34, 1.12, 0.26), 1, -1);
+      const checkRebound = clampHandReach(localToWorld(L, 0.37, 1.14, 0.26), 1, -1);
       const freeLR = anchorWorld('free_low', L, F, 'L', 1), freeFL = localToWorld(F, 0.25, 1.22, -0.07);
       if (u < 0.49) {
-        const rlPos = clampHandReach(V.lerp(tStart.hands['L.R'], checkComp, smoothstep(u / 0.49)), 1, -1);
+        const rlPos = clampHandReach(evalSplineKeys(u, [
+          [0.00, tStart.hands['L.R']],
+          [0.18, prepCueRL],
+          [0.38, checkComp],
+          [0.49, checkComp],
+        ], 0.40), 1, -1);
         hands['L.R'] = rlPos; hands['F.L'] = rlPos;
         activeHolds = [
           { pair: ['L.L', 'F.R'], pos: lrPos, place: lrStartedHigh ? 'between_high' : 'between_mid', grip: 'L_under_F' },
@@ -455,15 +460,27 @@ function evaluateFollowerTurnHands(ctx) {
           activeHolds.push({ pair: ['L.R', 'F.L'], pos: V.lerp(hands['L.R'], hands['F.L'], 0.5), place: endRL.place || 'between_mid', grip: endRL.grip || 'L_under_F' });
         }
       }
+      // Keep L's right upper arm neatly beside waist (~18° armpit space) with forearm pointing straight forward during Beat 1-2 block
+      const wBlkPoleL = smoother(clamp(u / 0.08, 0, 1)) * (1 - smoother(clamp((u - 0.48) / 0.10, 0, 1)));
+      if (wBlkPoleL > 0.01) {
+        const dirBlkL = V.norm(V.add(V.mul(L.fwd, -0.15), V.add([0, -0.96, 0], V.mul(L.right, 0.22))));
+        armPoleOverrides = { ...(armPoleOverrides || {}), 'L.R': { dir: dirBlkL, weight: wBlkPoleL * 0.92 } };
+      }
       contacts = [];
     } else if (style === 'f_left_turn_R') {
-      // Beat 1-2 (u=0..0.49): both +20° CW parallel, L.R blocks F.L at chest height with elastic compression (if Both, L.L-F.R stays connected until Beat 2.5->3!)
-      // Beat 2.5->3 (u=0.49..0.62): spring rebounds -> L.R-F.L scoops up onto F's crown halo, then peels down past F's stationary right ear (+bF0.right) via Minimum-Jerk!
-      const checkMid = V.mul(V.add(localToWorld(L, 0.30, 1.24, 0.17), localToWorld(F, 0.25, 1.24, -0.17)), 0.5);
-      const checkComp = clampHandReach(V.add(checkMid, V.mul(L.fwd, -0.035)), 1, -1);
+      // Beat 1 (u=0..0.18): clear gentle lift cue (y=1.35m) on L's right-shoulder lane to signal Left Turn;
+      // Beat 2 (u=0.18..0.36): lower to waist-chest check (y=1.12m, fwd=0.34, r=0.26) with upper arm beside waist & forearm pointing straight forward to block oncoming F;
+      // Beat 2&->3 (u=0.36..0.62): realistic 0.44s elastic rebound lift -> L.R-F.L clears F's head smoothly onto F's crown halo, then peels down past F's stationary right ear!
+      const prepCuePt    = clampHandReach(localToWorld(L, 0.34, 1.35, 0.25), 1, -1);
+      const checkBlockPt = clampHandReach(localToWorld(L, 0.34, 1.12, 0.26), 1, -1);
       const halo = evalHaloPoint(-1, true);
-      const prepPos = V.lerp(tStart.hands['L.R'], checkComp, smoother(clamp(u / 0.49, 0, 1)));
-      const inT = clamp((u - 0.48) / 0.14, 0, 1);
+      const prepPos = evalSplineKeys(clamp(u, 0, 0.40), [
+        [0.00, tStart.hands['L.R']],
+        [0.18, prepCuePt],
+        [0.35, checkBlockPt],
+        [0.40, checkBlockPt],
+      ], 0.40);
+      const inT = clamp((u - 0.36) / 0.26, 0, 1);
       const outT = clamp((u - 0.68) / 0.31, 0, 1);
       const wIn = smoother(inT);
       const wOut = 0.60 * smoother(outT) + 0.40 * (0.5 - 0.5 * Math.cos(Math.PI * outT));
@@ -477,6 +494,12 @@ function evaluateFollowerTurnHands(ctx) {
       const rlMinY = rlRaw[1] + Math.max(0, halo.minY - rlRaw[1]) * (haloW * haloW);
       const rlPos = clampHandReach(rlRaw, 1, -1, 0.630, rlMinY);
       hands['L.R'] = rlPos; hands['F.L'] = rlPos;
+      // Keep L's right upper arm neatly beside waist (~18° armpit space, zero chicken wing) with forearm pointing straight forward during Beat 1-2 cue & block
+      const wBlkPole = smoother(clamp(u / 0.08, 0, 1)) * (1 - smoother(clamp((u - 0.34) / 0.10, 0, 1)));
+      if (wBlkPole > 0.01) {
+        const dirBlk = V.norm(V.add(V.mul(L.fwd, -0.15), V.add([0, -0.96, 0], V.mul(L.right, 0.22))));
+        armPoleOverrides = { ...(armPoleOverrides || {}), 'L.R': { dir: dirBlk, weight: wBlkPole * 0.92 } };
+      }
       let lrHoldActive = null;
       if (sh === 'LR+RL') {
         const freeLL = anchorWorld('free_low', L, F, 'L', -1), freeFR = localToWorld(F, 0.25, 1.22, 0.07);
@@ -516,7 +539,7 @@ function evaluateFollowerTurnHands(ctx) {
     const fHeadTop = 1.598 + dipFNow * 0.75 + 0.108;
     const bF0 = dancerBasis(F.pos, baseYawF);
     const clampSR = (rawPt, minY = -99) => clampHandPairClavicle(L, F, dipLNow, dipFNow, rawPt, 1, 1, 0.625, minY);
-    const prepPt = clampSR(localToWorld(L, -0.08, fHeadTop - 0.02, 0.30));
+    const prepPt = clampSR(localToWorld(L, -0.04, fHeadTop - 0.04, 0.34));
     const haloAt = (sp) => {
       const ang = (-40 + 155 * smoother(clamp(sp, 0, 1))) * DEG;
       const c = Math.cos(ang), sT = Math.sin(ang);
@@ -565,8 +588,15 @@ function evaluateFollowerTurnHands(ctx) {
         'F.R': { dir: V.norm(V.add(V.mul(F.fwd, 0.72), V.add([0, -0.64, 0], V.mul(F.right, 0.14)))), weight: wSR * 0.82 },
       };
     }
+    const wLROut = 1 - smoother(clamp((u - 0.36) / 0.22, 0, 1));
     const pLRRel = computeLeaderSpinFreePole(L, F, dipLNow, 1, hands['L.R'], wLRDown * 0.85);
-    if (pLRRel) armPoleOverrides = { ...(armPoleOverrides || {}), 'L.R': pLRRel };
+    if (wLROut > 0.02) {
+      const outDir = V.norm(V.add(V.mul(L.right, 0.92), V.add([0, -0.24, 0], V.mul(L.fwd, 0.26))));
+      const dir = pLRRel ? V.norm(V.add(V.mul(outDir, wLROut), V.mul(pLRRel.dir, pLRRel.weight))) : outDir;
+      armPoleOverrides = { ...(armPoleOverrides || {}), 'L.R': { dir, weight: Math.max(wLROut * 0.88, pLRRel ? pLRRel.weight : 0) } };
+    } else if (pLRRel) {
+      armPoleOverrides = { ...(armPoleOverrides || {}), 'L.R': pLRRel };
+    }
     contacts = [];
   } else {
     return false;
